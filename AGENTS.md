@@ -24,3 +24,5 @@ This workspace is a 云·大肥鱼工作区 managed by the workspace-calendar pl
 
 
 This file is generated once by the plugin. Edit it freely; the plugin will not overwrite an existing file.
+
+<!-- dsh-cloud-workspace: managed by dsh-dafeiyu-workspace -->

@@ -142,3 +142,6 @@ dafeiyu-workspace is a 云·大肥鱼工作区 (cloud workspace) managed as a Gi
 
 ## Branch goal
 
+## Cloud workspace
+
+This workspace is a 云·大肥鱼工作区 managed by the workspace-calendar plugin. The plugin tracks it in the calendar and keeps its repository synchronized with the configured cloud remote. The `.dsh-cloud.json` marker identifies repositories created or adopted by the plugin.
