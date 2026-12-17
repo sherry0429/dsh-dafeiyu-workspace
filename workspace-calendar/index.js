@@ -71,6 +71,10 @@ export const Config = z.object({
   vscodeCommand: z.string().default('code'),
   /** Wait for task worktree preparation before the first model turn of a session. */
   prepareGate: z.boolean().default(true),
+  /** Create or update a review request automatically whenever a task is completed. Applies to every workspace. */
+  autoReview: z.boolean().default(false),
+  /** Keep the calendar TODOs local to this profile and never synchronize them with a cloud calendar repository. */
+  localCalendar: z.boolean().default(false),
 })
 
 /** Required Host services. */
@@ -212,6 +216,8 @@ function normalizeConfigPatch(input) {
   if (typeof input.githubPrivate === 'boolean') patch.githubPrivate = input.githubPrivate
   if (typeof input.autoPush === 'boolean') patch.autoPush = input.autoPush
   if (typeof input.prepareGate === 'boolean') patch.prepareGate = input.prepareGate
+  if (typeof input.autoReview === 'boolean') patch.autoReview = input.autoReview
+  if (typeof input.localCalendar === 'boolean') patch.localCalendar = input.localCalendar
   if (typeof input.vscodeCommand === 'string') patch.vscodeCommand = input.vscodeCommand.trim() || 'code'
   if (input.defaultArchiveDays !== undefined) {
     const days = Number(input.defaultArchiveDays)
@@ -2814,7 +2820,7 @@ function createRuntime(ctx, config) {
     const changed = diff.ok && diff.out.trim() !== ''
     let review = task.review ?? null
     let reviewError = null
-    if (record.autoReviewEnabled === true && changed) {
+    if (config.autoReview === true && changed) {
       try {
         const token = await resolveGithubToken()
         if (token === '') {
@@ -2859,7 +2865,7 @@ function createRuntime(ctx, config) {
       review: savedReview,
       reviewError,
       worktreeRemoved: removed.removed === true,
-      switchedMessage: record.autoReviewEnabled === true && changed && reviewError !== null
+      switchedMessage: config.autoReview === true && changed && reviewError !== null
         ? '完成并提交成功，但审查请求创建失败；请修复后重试。'
         : null,
     }
@@ -3030,47 +3036,6 @@ function createRuntime(ctx, config) {
     } finally {
       reviewRefreshRunning = false
     }
-  }
-
-  /** Persist the review switch locally and synchronously update marker metadata. */
-  async function setAutoReview(workspaceId, enabled) {
-    await ensureStateLoaded()
-    const workspace = ctx.workspaceRegistry.get(workspaceId)
-    if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
-    const record = state.workspaces[String(workspaceId)]
-    if (record?.managed !== true) throw cleanupError('not_managed', '只有大肥鱼工作区可设置自动审查请求', 400)
-    await withState(st => {
-      const current = st.workspaces[String(workspaceId)]
-      if (current !== undefined) current.autoReviewEnabled = enabled === true
-    })
-    let metadataSaved = false
-    try {
-      const currentBranch = await git(workspace.path, ['branch', '--show-current'])
-      const base = await detectDefaultBranch(workspace.path)
-      // Never put workspace settings on a task branch. If the canonical
-      // checkout is currently reviewing another branch, keep the local
-      // setting and leave the metadata commit for that checkout's branch
-      // switch; the default-branch file is not contaminated.
-      if (currentBranch.ok && currentBranch.out === base) {
-        const marker = path.join(workspace.path, MARKER_FILE)
-        const next = JSON.parse(JSON.stringify(markerPayload(workspace, state.workspaces[String(workspaceId)])))
-        await fs.writeFile(marker, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
-        const add = await git(workspace.path, ['add', '--', MARKER_FILE])
-        if (add.ok) {
-          const commit = await git(workspace.path, ['commit', '-m', `chore: ${enabled ? 'enable' : 'disable'} automatic review requests`, '--', MARKER_FILE])
-          metadataSaved = commit.ok || /nothing to commit/i.test(`${commit.err}\n${commit.out}`)
-        }
-        if (autoPush === true && metadataSaved) {
-          const token = await resolveGithubToken()
-          const remote = await remoteUrl(workspace.path)
-          const info = parseRemoteInfo(remote)
-          if (token !== '' && info?.kind === 'github') await pushBranch(workspace.path, base, token)
-        }
-      }
-    } catch (error) {
-      ctx.logger.warn(`workspace-calendar: could not persist auto-review metadata: ${String(error)}`)
-    }
-    return { ok: true, workspaceId: String(workspaceId), autoReviewEnabled: enabled === true, metadataSaved }
   }
 
   /** Enable task branches for a regular workspace; explicit init is the only way to add Git here. */
@@ -4330,6 +4295,9 @@ function createRuntime(ctx, config) {
     if (calendarSyncInFlight !== null) return calendarSyncInFlight
     calendarSyncInFlight = (async () => {
       await ensureStateLoaded()
+      if (config.localCalendar === true) {
+        throw cleanupError('local_calendar', '本地日历已开启，不进行云端 TODO 同步', 400)
+      }
       const target = await ensureTodoCloudRepository()
       const dirResponse = await githubRequest(`/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/contents/todos?ref=${encodeURIComponent(target.branch)}`)
       let entries = []
@@ -4430,6 +4398,81 @@ function createRuntime(ctx, config) {
       calendarSyncInFlight = null
     })
     return calendarSyncInFlight
+  }
+
+  /** Export the calendar TODOs as a portable JSON document. */
+  function exportCalendarTodos() {
+    const todos = Object.values(state.todos ?? {})
+      .filter(todo => todo !== null && typeof todo === 'object' && !todo.deletedAt)
+      .sort((left, right) => String(left.date ?? '').localeCompare(String(right.date ?? '')) || String(left.id ?? '').localeCompare(String(right.id ?? '')))
+      .map(todo => todoCloudPayload(todo))
+    return {
+      version: 1,
+      plugin: PLUGIN_NAME,
+      kind: 'dsh-workspace-calendar-todos',
+      exportedAt: new Date().toISOString(),
+      todos,
+    }
+  }
+
+  /** Merge TODO records from an exported calendar file into the local calendar. */
+  async function importCalendarTodos(input) {
+    await ensureStateLoaded()
+    const source = Array.isArray(input)
+      ? input
+      : input !== null && typeof input === 'object' && Array.isArray(input.todos)
+        ? input.todos
+        : input !== null && typeof input === 'object' && typeof input.title === 'string'
+          ? [input]
+          : null
+    if (source === null) throw cleanupError('invalid_request', '导入文件不是有效的日历导出文件', 400)
+    if (source.length > 5000) throw cleanupError('invalid_request', '一次最多导入 5000 条 TODO', 400)
+    const now = new Date().toISOString()
+    let added = 0
+    let updated = 0
+    let skipped = 0
+    await withState(st => {
+      for (const raw of source) {
+        if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) { skipped += 1; continue }
+        let fields
+        try { fields = normalizeTodoFields(raw) } catch { skipped += 1; continue }
+        const id = typeof raw.id === 'string' && raw.id.trim() !== '' ? raw.id : randomUUID()
+        const current = st.todos[id]
+        if (current !== undefined && !current.deletedAt) {
+          const currentAt = Date.parse(current.updatedAt ?? '') || 0
+          const incomingAt = Date.parse(raw.updatedAt ?? '') || 0
+          if (incomingAt > 0 && incomingAt < currentAt) { skipped += 1; continue }
+          st.todos[id] = {
+            ...current,
+            ...fields,
+            state: raw.state === 'converted' ? 'converted' : (current.state ?? 'open'),
+            convertedTo: raw.convertedTo !== null && typeof raw.convertedTo === 'object'
+              ? raw.convertedTo
+              : (current.convertedTo ?? null),
+            updatedAt: now,
+            revision: Number(current.revision ?? 1) + 1,
+            dirty: true,
+          }
+          updated += 1
+          continue
+        }
+        st.todos[id] = {
+          id,
+          schemaVersion: 1,
+          ...fields,
+          createdAt: typeof raw.createdAt === 'string' && raw.createdAt !== '' ? raw.createdAt : now,
+          updatedAt: now,
+          revision: 1,
+          state: raw.state === 'converted' ? 'converted' : 'open',
+          convertedTo: raw.convertedTo !== null && typeof raw.convertedTo === 'object' ? raw.convertedTo : null,
+          deletedAt: null,
+          dirty: true,
+          syncedRevision: 0,
+        }
+        added += 1
+      }
+    })
+    return { ok: true, added, updated, skipped, total: Object.values(state.todos ?? {}).filter(todo => !todo.deletedAt).length }
   }
 
   /** Delete one archived task: session, worktree, local branch, and remote branch. */
@@ -4919,6 +4962,8 @@ function createRuntime(ctx, config) {
         githubOwner,
         githubPrivate: config.githubPrivate !== false,
         autoPush,
+        autoReview: config.autoReview === true,
+        localCalendar: config.localCalendar === true,
         vscodeCommand,
       },
       vscodeInstalled,
@@ -5090,6 +5135,8 @@ function createRuntime(ctx, config) {
       defaultArchiveDays,
       autoPush,
       prepareGate: config.prepareGate !== false,
+      autoReview: config.autoReview === true,
+      localCalendar: config.localCalendar === true,
       vscodeCommand,
       githubTokenSet,
     }
@@ -5155,6 +5202,8 @@ function createRuntime(ctx, config) {
           defaultArchiveDays: config.defaultArchiveDays,
           autoPush: config.autoPush,
           prepareGate: config.prepareGate,
+          autoReview: config.autoReview === true,
+          localCalendar: config.localCalendar === true,
           vscodeCommand: config.vscodeCommand,
         },
       }
@@ -5206,6 +5255,59 @@ function createRuntime(ctx, config) {
     clientError = { message, at: new Date().toISOString() }
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify({ ok: true, clientError }))
+  }
+
+  /**
+   * A `resource` route is GET/HEAD-only by contract, so any mutation sent
+   * through it is rejected with 405 before our code runs. `handler` routes
+   * accept every method and write to the Node response, so adapt them here
+   * to the Fetch Request/Response shape handleApi already uses.
+   */
+  async function toFetchRequest(req) {
+    const method = String(req.method ?? 'GET').toUpperCase()
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    const headers = new Headers()
+    for (const [name, value] of Object.entries(req.headers ?? {})) {
+      if (value === undefined) continue
+      if (Array.isArray(value)) {
+        for (const item of value) headers.append(name, String(item))
+      } else {
+        headers.set(name, String(value))
+      }
+    }
+    let body
+    if (method !== 'GET' && method !== 'HEAD') {
+      const chunks = []
+      for await (const chunk of req) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk)
+      body = chunks.length === 0 ? undefined : Buffer.concat(chunks)
+    }
+    return new Request(url.href, { method, headers, body })
+  }
+
+  /** Write a Fetch Response back onto the Node webServer response. */
+  async function sendFetchResponse(res, response) {
+    if (res.headersSent) { res.end(); return }
+    const headers = {}
+    response.headers.forEach((value, name) => { headers[name] = value })
+    res.writeHead(response.status, headers)
+    if (response.body === null) { res.end(); return }
+    res.end(Buffer.from(await response.arrayBuffer()))
+  }
+
+  /** Node webServer handler for one API action. It accepts GET and POST alike. */
+  function actionHandler(action) {
+    return async (req, res) => {
+      try {
+        const request = await toFetchRequest(req)
+        const response = await handleApi(action, request)
+        await sendFetchResponse(res, response)
+      } catch (error) {
+        if (res.headersSent) { try { res.end() } catch { /* socket already gone */ } ; return }
+        const message = `请求 ${String(req.method ?? 'GET')} ${String(req.url ?? '')} 失败：${error instanceof Error ? error.message : String(error)}`
+        res.writeHead(500, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+        res.end(JSON.stringify({ ok: false, error: { code: 'workspace-calendar/request-adapter', message } }))
+      }
+    }
   }
 
   /** Handle one Client API request. */
@@ -5397,11 +5499,6 @@ function createRuntime(ctx, config) {
           if (workspaceId === null || workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
           return json(await openWorkspaceDirectory(workspaceId))
         }
-        case 'set-auto-review': {
-          const workspaceId = String(payload.workspaceId ?? '')
-          if (workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
-          return json(await setAutoReview(workspaceId, payload.enabled === true))
-        }
         case 'enable-task-branches': {
           const workspaceId = String(payload.workspaceId ?? '')
           if (workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
@@ -5462,6 +5559,11 @@ function createRuntime(ctx, config) {
           return json(await convertTodo(payload))
         case 'todo-sync':
           return json(await syncCalendarTodos())
+        case 'todo-export':
+          await ensureStateLoaded()
+          return json(exportCalendarTodos())
+        case 'todo-import':
+          return json(await importCalendarTodos(payload))
         default:
           return errorJson(new Error(`unknown action: ${action}`), 404)
       }
@@ -5576,11 +5678,11 @@ function createRuntime(ctx, config) {
         }
       })
     }), 'workspace-calendar: unarchive observer')
-    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'set-auto-review', 'enable-task-branches', 'complete-task', 'archive-task-final', 'archive-workspace-final', 'refresh-review', 'edit-message', 'clear-chat', 'todo-save', 'todo-delete', 'todo-convert', 'todo-sync']) {
+    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'complete-task', 'archive-task-final', 'archive-workspace-final', 'refresh-review', 'edit-message', 'clear-chat', 'todo-save', 'todo-delete', 'todo-convert', 'todo-sync', 'todo-export', 'todo-import']) {
       ctx.effect(() => ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/${action}`,
-        resource: request => handleApi(action, request),
+        handler: actionHandler(action),
       }), `workspace-calendar: ${action} route`)
     }
     ctx.effect(() => ctx.webServer.register({

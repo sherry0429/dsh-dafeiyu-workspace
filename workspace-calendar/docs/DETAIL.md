@@ -75,6 +75,8 @@ Open **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure**
 | `defaultArchiveDays` | Default workspace lifetime used by the calendar when no archive time exists. Defaults to `90`. |
 | `autoPush` | Push the repository after archive, promotion, or an explicit sync. Defaults to `true`. |
 | `prepareGate` | Wait up to 10 seconds for a task worktree before the first model turn. Defaults to `true`; disable it if a slow repository should never delay the first turn. |
+| `autoReview` | Global switch: when a completed task has code changes, create or update its GitHub review request automatically. Never merges. Defaults to `false`. |
+| `localCalendar` | Keep calendar TODOs local to this profile and stop syncing them with the cloud calendar repository. Defaults to `false`. Local calendar data can be exported and imported as JSON from the same settings form. |
 | `vscodeCommand` | Command used to launch VS Code. Defaults to `code`. |
 
 ## Pushes and credentials

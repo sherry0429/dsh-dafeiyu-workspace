@@ -34,9 +34,15 @@ Then open **Plugins → Installed plugins** in DeepSeek Harness and enable **云
 
 ## Configuration
 
-Open **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure** and set the fields you need: `workRoot`, `proxy`, `githubToken`, `githubOwner`, `githubPrivate`, `defaultArchiveDays`, `autoPush`, and `vscodeCommand`.
+Open **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure** and set the fields you need: `workRoot`, `proxy`, `githubToken`, `githubOwner`, `githubPrivate`, `defaultArchiveDays`, `autoPush`, `prepareGate`, `autoReview`, `localCalendar`, and `vscodeCommand`.
+
+`autoReview` is a plugin-wide switch: when a completed task has code changes, the plugin creates or updates its GitHub review request automatically. `localCalendar` keeps calendar TODOs on this machine only and disables cloud TODO sync; use the calendar export/import buttons in the same settings form for backups.
 
 The GitHub token is stored in the DSH credential store and is not written into repositories or exported configuration. New GitHub repositories are private by default.
+
+## Client source layout
+
+The browser half is split into package-local chunks so each concern stays small: `client.js` is the entry, `client.runtime.js` holds shared stores/API helpers/primitives, and `client.locale.js`, `client.browser.js`, `client.calendar.js`, `client.gitmap.js`, `client.config.js`, `client.slots.js`, and `client.styles.js` contain their named sections. Change the owning chunk instead of growing the entry file.
 
 ## Requirements
 
