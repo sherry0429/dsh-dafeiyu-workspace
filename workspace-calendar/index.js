@@ -1909,14 +1909,6 @@ function createRuntime(ctx, config) {
               task.archivedAt = null
             }
           }
-          const tasks = Object.values(record.tasks).filter(task => !task.deletedAt)
-          const allArchived = tasks.length > 0 && tasks.every(task => task.archivedAt)
-          if (allArchived) {
-            const latest = tasks.map(task => task.archivedAt).sort().at(-1)
-            if (record.archivedAt !== latest) record.archivedAt = latest
-          } else if (tasks.length > 0) {
-            record.archivedAt = null
-          }
         }
       })
       const taskWorkspaces = workspaces.filter(workspace => taskEnabled(state.workspaces[String(workspace.id)]))
