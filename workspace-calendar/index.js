@@ -3913,6 +3913,9 @@ function createRuntime(ctx, config) {
       }
     }
     const result = await deleteSessionRecord(sessionId)
+    if (result.fileDeleted) {
+      try { await ctx.workspaceRegistry.unarchiveSession(sessionId) } catch { /* stale archive ids are harmless and cleaned here */ }
+    }
     if (!result.fileDeleted) {
       await withState(st => {
         if (!Array.isArray(st.sessionCleanupQueue)) st.sessionCleanupQueue = []
@@ -3950,6 +3953,7 @@ function createRuntime(ctx, config) {
       try {
         const result = await deleteSessionRecord(entry.sessionId)
         if (result.fileDeleted) {
+          try { await ctx.workspaceRegistry.unarchiveSession(entry.sessionId) } catch { /* ignore */ }
           await withState(st => {
             st.sessionCleanupQueue = (st.sessionCleanupQueue ?? []).filter(item => String(item.sessionId) !== String(entry.sessionId))
           })
