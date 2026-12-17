@@ -3233,6 +3233,197 @@ window.__ModuleLoader__.load({
       'modal.promoting': 'Convertendo…',
     }
 
+    // New v1.1 strings. Chinese and English are translated explicitly; the
+    // other supported UI languages receive the English labels until their
+    // dedicated translations are added in a follow-up locale patch.
+    const NEW_LOCALE = {
+      zh: {
+        'workspace.openDirectory': '打开工作区所在目录',
+        'workspace.hide': '隐藏工作区',
+        'workspace.hideDesc': '将“{name}”的全部任务从活动列表隐藏并停止运行中的工作；不会删除分支、worktree 或文件，可随时恢复。',
+        'workspace.hiddenToast': '工作区已隐藏',
+        'workspace.autoReviewOn': '自动创建审查请求：已开启',
+        'workspace.autoReviewOff': '自动创建审查请求：已关闭',
+        'workspace.enableTaskBranches': '启用任务分支',
+        'workspace.enableTaskBranchesInit': '该目录不是 Git 仓库。是否初始化 Git 并启用任务分支？',
+        'workspace.autoReviewTitle': '自动创建审查请求（PR/MR）',
+        'workspace.autoReviewDescription': '任务完成后自动创建或更新审查请求。不会自动合并；没有代码改动时不会创建。',
+        'workspace.autoReviewUpdated': '自动审查请求设置已更新',
+        'workspace.taskBranchesEnabled': '已启用任务分支',
+        'workspace.finalizeArchive': '归档工作区（清理分支，只保留主分支）…',
+        'workspace.finalizeArchiveConfirm': '归档将删除本工作区中已经完成并合并的任务分支，只保留主分支；此操作不可恢复。继续吗？',
+        'workspace.finalizeArchiveDone': '工作区已归档，仅保留主分支',
+        'toast.directoryOpened': '已打开工作区所在目录',
+        'toast.directoryOpenFailed': '打开目录失败：{message}',
+        'task.complete': '完成任务',
+        'task.completeDirty': '任务还有未提交修改：{files}。是否将这些改动提交到任务分支并完成任务？',
+        'task.completeConfirm': '完成任务后将提交当前改动并释放运行 worktree。继续吗？',
+        'task.completing': '完成中…',
+        'task.phaseCompleted': '已完成',
+        'task.reviewOpen': '审查中',
+        'task.reviewMerged': '已合并',
+        'task.reviewClosed': '审查已关闭',
+        'task.reviewUnknown': '审查状态未知',
+        'task.reviewPending': '待审阅',
+        'task.reviewFailed': '审查请求未创建',
+        'task.reviewRefresh': '刷新审查状态',
+        'task.reviewOpenLink': '打开审查请求',
+        'task.completedToast': '任务已完成',
+        'task.completedNoReviewToast': '任务已完成，但审查请求未创建：{message}',
+        'task.completedAlreadyToast': '任务已经完成',
+        'task.archiveFinal': '归档任务并清理分支',
+        'task.archiveFinalToast': '任务已归档，分支已清理',
+        'task.hide': '隐藏任务',
+        'toast.taskHidden': '任务已隐藏',
+        'task.reviewRefreshFailed': '刷新审查状态失败：{message}',
+        'chat.editMessage': '编辑消息',
+        'chat.editTitle': '编辑并重新发送',
+        'chat.editDescription': '仅修改对话，不回退文件或提交。这条消息之后的所有消息会被永久删除，不保留历史。',
+        'chat.editSend': '重新发送',
+        'chat.editWorking': '正在重新发送…',
+        'chat.editPlaceholder': '编辑这条消息',
+        'chat.editWarningFiles': '以下文件不会回退：{files}',
+        'chat.fileNotReverted': '文件与提交不会回退',
+        'chat.clear': '清空聊天',
+        'chat.clearTitle': '清空聊天',
+        'chat.clearDesc': '将永久删除当前对话记录，并开启一个空白对话；无法恢复。不会切换 Git 分支，不会修改或删除文件。',
+        'chat.clearConfirm': '清空并删除',
+        'chat.clearWorking': '正在清空…',
+        'chat.clearFailed': '清空聊天失败：{message}',
+        'chat.editFailed': '编辑消息失败：{message}',
+        'chat.cleanupPending': '旧会话尚未完全删除，后台会继续重试。',
+        'chat.messageEdited': '已从编辑的消息开始新对话',
+        'chat.cleared': '聊天已清空',
+        'chat.emptyMessage': '消息内容不能为空',
+        'chat.editUnavailable': '这个会话仍在运行或等待输入，请先停止',
+        'calendar.todo.new': '新建 TODO',
+        'calendar.todo.edit': '编辑 TODO',
+        'calendar.todo.name': 'TODO 名称',
+        'calendar.todo.desc': 'TODO 描述',
+        'calendar.todo.namePlaceholder': '例如：整理发布清单',
+        'calendar.todo.descPlaceholder': '写下下次看到它就知道要做什么的细节。',
+        'calendar.todo.save': '保存 TODO',
+        'calendar.todo.delete': '删除 TODO',
+        'calendar.todo.deleteConfirm': '删除这个 TODO？已转化的 TODO 只删除日历记录，不会删除工作区。',
+        'calendar.todo.saved': 'TODO 已保存',
+        'calendar.todo.saveFailed': '保存 TODO 失败：{message}',
+        'calendar.todo.deleted': 'TODO 已删除',
+        'calendar.todo.sync': '同步 TODO',
+        'calendar.todo.syncing': '同步 TODO 中…',
+        'calendar.todo.syncLocal': '仅本地',
+        'calendar.todo.syncDone': '已同步',
+        'calendar.todo.syncConflicts': '{n} 个 TODO 有冲突',
+        'calendar.todo.syncFailed': '同步 TODO 失败：{message}',
+        'calendar.todo.converted': '已转化',
+        'calendar.todo.convertRegular': '转为普通工作区',
+        'calendar.todo.convertManaged': '转为大肥鱼工作区',
+        'calendar.todo.convertDirPrompt': '选择要转化的目录（必须已存在）',
+        'calendar.todo.convertInitConfirm': '该目录尚未初始化 Git。是否初始化 Git 并继续转化？',
+        'calendar.todo.convertDone': '已转为工作区',
+        'calendar.todo.convertFailed': '转化失败：{message}',
+        'calendar.todo.plus': '添加 TODO',
+        'calendar.todo.legend': 'TODO · 没有结束时间',
+        'calendar.todo.dateHint': '日期由点击的日期决定；没有结束时间。',
+        'calendar.todo.syncConflictHelp': '同一 TODO 在两台设备上同时修改时不会静默覆盖。',
+        'calendar.todo.conflictBadge': '冲突',
+        'calendar.todo.showConverted': '显示已转化',
+      },
+      en: {
+        'workspace.openDirectory': 'Open workspace folder',
+        'workspace.hide': 'Hide workspace',
+        'workspace.hideDesc': 'Hide every task of “{name}” from the active list and stop running work. No branch, worktree, or file is deleted; it can be restored.',
+        'workspace.hiddenToast': 'Workspace hidden',
+        'workspace.autoReviewOn': 'Auto-create review request: On',
+        'workspace.autoReviewOff': 'Auto-create review request: Off',
+        'workspace.enableTaskBranches': 'Enable task branches',
+        'workspace.enableTaskBranchesInit': 'This folder is not a Git repository. Initialize Git and enable task branches?',
+        'workspace.autoReviewTitle': 'Auto-create review request (PR/MR)',
+        'workspace.autoReviewDescription': 'Create or update a review request when a task is completed. Never auto-merge; no request when there are no code changes.',
+        'workspace.autoReviewUpdated': 'Auto-review setting updated',
+        'workspace.taskBranchesEnabled': 'Task branches enabled',
+        'workspace.finalizeArchive': 'Archive workspace (clean branches, keep main)…',
+        'workspace.finalizeArchiveConfirm': 'This removes completed and merged task branches from this workspace and keeps only the main branch. It cannot be undone. Continue?',
+        'workspace.finalizeArchiveDone': 'Workspace archived; only the main branch remains',
+        'toast.directoryOpened': 'Opened the workspace folder',
+        'toast.directoryOpenFailed': 'Could not open the folder: {message}',
+        'task.complete': 'Complete task',
+        'task.completeDirty': 'Uncommitted changes: {files}. Commit these changes to the task branch and complete the task?',
+        'task.completeConfirm': 'Completing the task commits its changes and releases the runtime worktree. Continue?',
+        'task.completing': 'Completing…',
+        'task.phaseCompleted': 'Completed',
+        'task.reviewOpen': 'In review',
+        'task.reviewMerged': 'Merged',
+        'task.reviewClosed': 'Review closed',
+        'task.reviewUnknown': 'Review status unknown',
+        'task.reviewPending': 'Awaiting review',
+        'task.reviewFailed': 'Review request not created',
+        'task.reviewRefresh': 'Refresh review status',
+        'task.reviewOpenLink': 'Open review request',
+        'task.completedToast': 'Task completed',
+        'task.completedNoReviewToast': 'Task completed, but the review request was not created: {message}',
+        'task.completedAlreadyToast': 'Task is already complete',
+        'task.archiveFinal': 'Archive task and clean branch',
+        'task.archiveFinalToast': 'Task archived and branch cleaned',
+        'task.hide': 'Hide task',
+        'toast.taskHidden': 'Task hidden',
+        'task.reviewRefreshFailed': 'Could not refresh review status: {message}',
+        'chat.editMessage': 'Edit message',
+        'chat.editTitle': 'Edit and resend',
+        'chat.editDescription': 'Only the conversation is rewritten; files and commits are not reverted. All messages after this one are permanently deleted, with no history.',
+        'chat.editSend': 'Resend',
+        'chat.editWorking': 'Resending…',
+        'chat.editPlaceholder': 'Edit this message',
+        'chat.editWarningFiles': 'These files will not be reverted: {files}',
+        'chat.fileNotReverted': 'files and commits are not reverted',
+        'chat.clear': 'Clear chat',
+        'chat.clearTitle': 'Clear chat',
+        'chat.clearDesc': 'Permanently delete the current conversation record and start a blank conversation. This cannot be undone. It does not switch branches or change/delete files.',
+        'chat.clearConfirm': 'Clear and delete',
+        'chat.clearWorking': 'Clearing…',
+        'chat.clearFailed': 'Could not clear chat: {message}',
+        'chat.editFailed': 'Could not edit the message: {message}',
+        'chat.cleanupPending': 'The old session is not fully deleted yet; cleanup will retry in the background.',
+        'chat.messageEdited': 'Started a new conversation from the edited message',
+        'chat.cleared': 'Chat cleared',
+        'chat.emptyMessage': 'Message text cannot be empty',
+        'chat.editUnavailable': 'This conversation is still running or waiting for input. Stop it first.',
+        'calendar.todo.new': 'New TODO',
+        'calendar.todo.edit': 'Edit TODO',
+        'calendar.todo.name': 'TODO name',
+        'calendar.todo.desc': 'TODO description',
+        'calendar.todo.namePlaceholder': 'e.g. Prepare release checklist',
+        'calendar.todo.descPlaceholder': 'Add enough detail for your future self.',
+        'calendar.todo.save': 'Save TODO',
+        'calendar.todo.delete': 'Delete TODO',
+        'calendar.todo.deleteConfirm': 'Delete this TODO? If it was converted, only the calendar record is removed; the workspace is kept.',
+        'calendar.todo.saved': 'TODO saved',
+        'calendar.todo.saveFailed': 'Could not save TODO: {message}',
+        'calendar.todo.deleted': 'TODO deleted',
+        'calendar.todo.sync': 'Sync TODOs',
+        'calendar.todo.syncing': 'Syncing TODOs…',
+        'calendar.todo.syncLocal': 'Local only',
+        'calendar.todo.syncDone': 'Synced',
+        'calendar.todo.syncConflicts': '{n} TODO conflict(s)',
+        'calendar.todo.syncFailed': 'TODO sync failed: {message}',
+        'calendar.todo.converted': 'Converted',
+        'calendar.todo.convertRegular': 'Convert to regular workspace',
+        'calendar.todo.convertManaged': 'Convert to cloud workspace',
+        'calendar.todo.convertDirPrompt': 'Choose an existing directory to convert',
+        'calendar.todo.convertInitConfirm': 'This directory has no Git repository. Initialize Git and continue?',
+        'calendar.todo.convertDone': 'Converted to a workspace',
+        'calendar.todo.convertFailed': 'Conversion failed: {message}',
+        'calendar.todo.plus': 'Add TODO',
+        'calendar.todo.legend': 'TODO · no end time',
+        'calendar.todo.dateHint': 'The clicked date is the TODO date. There is no end time.',
+        'calendar.todo.syncConflictHelp': 'Concurrent edits on two devices are never silently overwritten.',
+        'calendar.todo.conflictBadge': 'Conflict',
+        'calendar.todo.showConverted': 'Show converted',
+      },
+    }
+    Object.assign(zh, NEW_LOCALE.zh)
+    Object.assign(en, NEW_LOCALE.en)
+    for (const dictionary of [ja, es, fr, de, ru, pt]) Object.assign(dictionary, NEW_LOCALE.en)
+
     /* ------------------------------------------------------------------ */
     /* Shared stores and API                                              */
     /* ------------------------------------------------------------------ */
@@ -3287,6 +3478,23 @@ window.__ModuleLoader__.load({
       const response = await fetch(`${API}/${action}${search.size > 0 ? `?${search.toString()}` : ''}`, {
         headers: { accept: 'application/json' },
         cache: 'no-store',
+      })
+      let body
+      try { body = await response.json() } catch { body = undefined }
+      if (!response.ok || body?.ok === false) {
+        const error = new Error(body?.error?.message ?? `HTTP ${response.status}`)
+        error.code = body?.error?.code ?? `http-${response.status}`
+        throw error
+      }
+      return body
+    }
+
+    async function postApi(action, payload = {}) {
+      const response = await fetch(`${API}/${action}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify(payload ?? {}),
       })
       let body
       try { body = await response.json() } catch { body = undefined }
@@ -3395,6 +3603,21 @@ window.__ModuleLoader__.load({
     function FolderIcon(props) {
       return iconBase([
         h('path', { key: 'a', d: 'M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' }),
+      ], props)
+    }
+
+    function FishIcon(props) {
+      return iconBase([
+        h('path', { key: 'a', d: 'M2.8 12c2.9-4.2 6.4-5.7 9.8-4.4 2 .8 3.8 2.3 5.2 4.4-1.4 2.1-3.2 3.6-5.2 4.4-3.4 1.3-6.9-.2-9.8-4.4Z' }),
+        h('path', { key: 'b', d: 'm17.8 12 3.4-3.4v6.8L17.8 12Z' }),
+        h('circle', { key: 'c', cx: 7.8, cy: 11, r: .9, fill: 'currentColor', stroke: 'none' }),
+      ], props)
+    }
+
+    function TodoListIcon(props) {
+      return iconBase([
+        h('rect', { key: 'a', x: 4, y: 4, width: 16, height: 16, rx: 3, strokeDasharray: '2.5 2.5' }),
+        h('path', { key: 'b', d: 'M8 9h8M8 12h8M8 15h5' }),
       ], props)
     }
 
@@ -4338,6 +4561,7 @@ window.__ModuleLoader__.load({
         archiveTask, restoreTask,
         deleteTask, cleanupWorkspace, deleteCloudWorkspace, taskDeleteInfo,
         pickDirectory, inspectPath, prepareIntent, retryPrepare,
+        completeTask, archiveTaskFinal, archiveWorkspaceFinal, setAutoReview, enableTaskBranches,
       } = props
       // A replacing occupant of a single slot does not own the shipped entry's
       // child-slot declarations, so the renderer may not provide renderSlot.
@@ -4432,6 +4656,70 @@ window.__ModuleLoader__.load({
       const runAction = async (key, operation) => {
         setBusy(key)
         try { await operation() } finally { setBusy(current => current === key ? null : current) }
+      }
+      const openDirectory = workspaceId => {
+        void api('open-directory', { workspaceId }).then(() => notify(t('toast.directoryOpened'))).catch(error => {
+          notify(t('toast.directoryOpenFailed', { message: error instanceof Error ? error.message : String(error) }), 'error')
+        })
+      }
+      const runSetAutoReview = async (workspaceId, enabled) => {
+        await runAction(`autoReview:${workspaceId}`, async () => {
+          try {
+            await setAutoReview(workspaceId, enabled)
+            notify(t('workspace.autoReviewUpdated'))
+            void refresh()
+          } catch (error) { showError(error) }
+        })
+      }
+      const runEnableTaskBranches = async workspaceId => {
+        await runAction(`taskBranches:${workspaceId}`, async () => {
+          const go = async initialize => {
+            try {
+              await enableTaskBranches(workspaceId, { initialize })
+              notify(t('workspace.taskBranchesEnabled'))
+              void refresh()
+            } catch (error) {
+              if (!initialize && String(error?.code ?? '').endsWith('not_git_repo') && window.confirm(t('workspace.enableTaskBranchesInit'))) {
+                await go(true)
+                return
+              }
+              showError(error)
+            }
+          }
+          await go(false)
+        })
+      }
+      const runCompleteTask = async sessionId => {
+        await runAction(`complete:${sessionId}`, async () => {
+          try {
+            const preview = await completeTask(sessionId, { dryRun: true })
+            if (preview?.dirty && !window.confirm(t('task.completeDirty', { files: (preview.files ?? []).slice(0, 12).join(', ') }))) return
+            const result = await completeTask(sessionId, { confirmDirty: true })
+            if (result?.alreadyCompleted) notify(t('task.completedAlreadyToast'))
+            else if (result?.reviewError) notify(t('task.completedNoReviewToast', { message: result.reviewError }), 'error')
+            else notify(t('task.completedToast'))
+            void refresh()
+          } catch (error) { showError(error) }
+        })
+      }
+      const runArchiveTaskFinal = async sessionId => {
+        await runAction(`archiveFinal:${sessionId}`, async () => {
+          try {
+            await archiveTaskFinal(sessionId)
+            notify(t('task.archiveFinalToast'))
+            await refresh()
+          } catch (error) { showError(error) }
+        })
+      }
+      const runArchiveWorkspaceFinal = async workspaceId => {
+        if (!window.confirm(t('workspace.finalizeArchiveConfirm'))) return
+        await runAction(`archiveWorkspaceFinal:${workspaceId}`, async () => {
+          try {
+            await archiveWorkspaceFinal(workspaceId)
+            notify(t('workspace.finalizeArchiveDone'))
+            await refresh()
+          } catch (error) { showError(error) }
+        })
       }
       const handleAdd = () => {
         if (!flowAvailable) {
@@ -4547,6 +4835,25 @@ window.__ModuleLoader__.load({
         const title = summary?.displayTitle || summary?.title || t('task.untitled')
         const archived = archivedSet.has(sessionId)
         const managed = hostById.get(workspace.workspaceId)?.managed === true
+        const trackedTask = hostTask?.taskId !== undefined && hostTask?.taskId !== null
+        const taskPhase = hostTask?.phase ?? 'active'
+        const review = hostTask?.review ?? null
+        const reviewLabel = review === null || review === undefined
+          ? null
+          : review.state === 'open' ? t('task.reviewOpen')
+            : review.state === 'merged' ? t('task.reviewMerged')
+              : review.state === 'closed' ? t('task.reviewClosed')
+                : t('task.reviewUnknown')
+        const reviewBadge = trackedTask && taskPhase === 'completed'
+          ? (review !== null && review !== undefined
+            ? h('a', {
+              className: `wc-badge wc-badge-review wc-badge-review-${review.state ?? 'unknown'}`,
+              href: review.url ?? undefined, target: '_blank', rel: 'noreferrer',
+              onClick: event => event.stopPropagation(),
+              title: t('task.reviewOpenLink'),
+            }, reviewLabel)
+            : h('span', { className: 'wc-badge wc-badge-review', title: hostTask?.reviewError ?? '' }, hostTask?.reviewError ? t('task.reviewFailed') : t('task.reviewPending')))
+          : null
         const prepare = hostTask?.prepare
         const preparing = prepare?.status === 'queued' || prepare?.status === 'running'
         const prepareLabel = preparing
@@ -4586,6 +4893,7 @@ window.__ModuleLoader__.load({
                 title: prepare?.error ?? prepareLabel,
               }, prepareLabel)
               : null,
+            reviewBadge,
             renderSlotSafe('sidebar.session.row.trailing', { sessionId }),
           ),
           h('span', { className: 'wc-task-actions', onClick: event => { event.stopPropagation() } },
@@ -4594,15 +4902,29 @@ window.__ModuleLoader__.load({
               label: t('task.menu'),
               className: 'wc-icon-btn',
             }),
+            trackedTask && taskPhase === 'active' && !archived
+              ? h(IconButton, {
+                label: t('task.complete'),
+                disabled: busy === `complete:${sessionId}` || preparing,
+                onClick: () => { void runCompleteTask(sessionId) },
+              }, h(CheckIcon, { size: 15 }))
+              : null,
+            trackedTask && taskPhase === 'completed' && !archived
+              ? h(IconButton, {
+                label: t('task.archiveFinal'),
+                disabled: busy === `archiveFinal:${sessionId}`,
+                onClick: () => { void runArchiveTaskFinal(sessionId) },
+              }, h(ArchiveIcon, { size: 15 }))
+              : null,
             typeof renderSlot === 'function'
               ? renderSlot('sidebar.workspaces.session.row.action', { sessionId, displayTitle: title })
               : h(React.Fragment, null,
                 h(IconButton, {
-                  label: archived ? t('calendar.drawer.restoreTask') : t('calendar.drawer.archiveTask'),
+                  label: archived ? t('calendar.drawer.restoreTask') : t('task.hide'),
                   onClick: () => {
                     const operation = archived ? restoreTask(sessionId) : archiveTask(sessionId)
                     void operation.then(() => {
-                      notify(t(archived ? 'toast.taskRestored' : 'toast.taskArchived'))
+                      notify(t(archived ? 'toast.taskRestored' : 'toast.taskHidden'))
                       void refresh()
                     }).catch(error => showError(error))
                   },
@@ -4656,7 +4978,7 @@ window.__ModuleLoader__.load({
         const archived = workspaceArchived
         return h('div', { key: workspace.workspaceId, className: 'wc-workspace' },
           h('div', {
-            className: `wc-workspace-row ${expandedHere ? 'wc-workspace-open' : ''} ${syncing ? 'wc-workspace-syncing' : ''}`,
+            className: `wc-workspace-row ${expandedHere ? 'wc-workspace-open' : ''} ${syncing ? 'wc-workspace-syncing' : ''} ${host?.managed === true ? 'wc-workspace-row-managed' : ''}`,
             role: 'treeitem',
             'aria-expanded': expandedHere,
             onClick: () => setExpanded(current => ({ ...current, [workspace.workspaceId]: !expandedHere })),
@@ -4665,7 +4987,12 @@ window.__ModuleLoader__.load({
               label: expandedHere ? t('workspace.collapse') : t('workspace.expand'),
               onClick: () => setExpanded(current => ({ ...current, [workspace.workspaceId]: !expandedHere })),
             }, h(ChevronIcon, { size: 14, open: expandedHere })),
-            h('span', { className: 'wc-folder' }, h(FolderIcon, { size: 15 })),
+            h('span', {
+              className: 'wc-folder',
+              role: 'img',
+              'aria-label': host?.managed === true ? t('browser.managed') : t('browser.regular'),
+              title: host?.managed === true ? t('browser.managed') : t('browser.regular'),
+            }, host?.managed === true ? h(FishIcon, { size: 15 }) : h(FolderIcon, { size: 15 })),
             h('span', { className: 'wc-workspace-title' }, workspace.title),
             archived ? h('span', { className: 'wc-badge wc-badge-archived' }, t('workspace.archived')) : null,
             host?.pathMissing ? h('span', { className: 'wc-badge wc-badge-error' }, t('workspace.missing')) : null,
@@ -4695,11 +5022,25 @@ window.__ModuleLoader__.load({
           menu?.workspaceId === workspace.workspaceId ? h(Portal, null,
             h('div', { className: 'wc-menu-backdrop', onClick: () => setMenu(null) }),
             h('div', { className: 'wc-menu wc-menu-fixed', style: fixedMenuStyle(menu.rect), role: 'menu', onClick: event => event.stopPropagation() },
+              h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openDirectory(workspace.workspaceId) } },
+                h(FolderIcon, { size: 14 }), t('workspace.openDirectory')),
+              host?.managed === true
+                ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void runSetAutoReview(workspace.workspaceId, !host.autoReviewEnabled) } },
+                  h(CheckIcon, { size: 14 }), t(host.autoReviewEnabled ? 'workspace.autoReviewOn' : 'workspace.autoReviewOff'))
+                : null,
+              host?.managed !== true && host?.taskBranches !== true
+                ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void runEnableTaskBranches(workspace.workspaceId) } },
+                  h(BranchIcon, { size: 14 }), t('workspace.enableTaskBranches'))
+                : null,
               h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('rename', workspace.workspaceId, workspace.title) } },
                 h(EditIcon, { size: 14 }), t('workspace.rename')),
               h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void handleVscode({ workspaceId: workspace.workspaceId }) } },
                 h(VscodeIcon, { size: 14 }), t('workspace.vscode')),
-              archived
+              !archived && (host?.managed === true || host?.taskBranches === true)
+                ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void runArchiveWorkspaceFinal(workspace.workspaceId) } },
+                  h(ArchiveIcon, { size: 14 }), t('workspace.finalizeArchive'))
+                : null,
+              archived && host?.lifecycle !== 'archived'
                 ? h('button', {
                   type: 'button', className: 'wc-menu-item', disabled: busy === `restore:${workspace.workspaceId}`,
                   onClick: () => {
@@ -4714,8 +5055,10 @@ window.__ModuleLoader__.load({
                     })
                   },
                 }, h(ArchiveIcon, { size: 14 }), t('workspace.restore'))
-                : h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('archive', workspace.workspaceId, workspace.title) } },
-                  h(ArchiveIcon, { size: 14 }), t('workspace.archive')),
+                : archived
+                  ? null
+                  : h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('archive', workspace.workspaceId, workspace.title) } },
+                    h(ArchiveIcon, { size: 14 }), t('workspace.hide')),
               h('button', {
                 type: 'button', className: 'wc-menu-item', disabled: syncing,
                 onClick: () => {
@@ -4956,8 +5299,8 @@ window.__ModuleLoader__.load({
         }),
         h(Modal, {
           open: modal?.kind === 'archive',
-          title: t('modal.archiveWorkspace'),
-          description: t('modal.archiveDesc', { name: modal?.title ?? '' }),
+          title: t('workspace.hide'),
+          description: t('workspace.hideDesc', { name: modal?.title ?? '' }),
           onClose: () => setModal(null),
           footer: h(React.Fragment, null,
             h(TextButton, { onClick: () => setModal(null) }, t('modal.cancel')),
@@ -4971,7 +5314,7 @@ window.__ModuleLoader__.load({
                     const result = await archiveWorkspace(workspaceId)
                     setModal(null)
                     if (result.failures?.length > 0) notify(t('toast.archiveFailed', { n: result.failures.length }), 'error')
-                    else notify(t('toast.archived'))
+                    else notify(t('workspace.hiddenToast'))
                     void refresh()
                   } catch (error) { showError(error) }
                 })
@@ -5091,6 +5434,116 @@ window.__ModuleLoader__.load({
     /* Calendar panel                                                     */
     /* ------------------------------------------------------------------ */
 
+    function ChatUserEditAction(props) {
+      const { sessionId, messageId, useChat, useSessions, t, openSession, refresh } = props
+      const node = useChat(snapshot => snapshot.nodes.values().find(item => item.kind === 'user' && item.data?.messageId === messageId))
+      const running = useSessions(snapshot => snapshot.byId[sessionId]?.running === true)
+      const [open, setOpen] = React.useState(false)
+      const [draft, setDraft] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState(null)
+      if (messageId === undefined || messageId === null) return null
+      const content = Array.isArray(node?.data?.content) ? node.data.content : []
+      const textOnly = content.every(block => block?.type === 'text')
+      const originalText = content.filter(block => block?.type === 'text').map(block => block.text).join('\n')
+      const openEditor = () => {
+        if (node === undefined || !textOnly) return
+        setDraft(originalText)
+        setError(null)
+        setOpen(true)
+      }
+      const submit = async () => {
+        const text = draft.trim()
+        if (text === '') { setError(t('chat.emptyMessage')); return }
+        setBusy(true)
+        setError(null)
+        try {
+          const result = await postApi('edit-message', { sessionId, messageId, text })
+          setOpen(false)
+          if (result.cleanupPending) notify(t('chat.cleanupPending'), 'error')
+          else notify(t('chat.messageEdited'))
+          if (result.sessionId) openSession?.(result.sessionId)
+          refresh?.()
+        } catch (failure) {
+          setError(t('chat.editFailed', { message: failure instanceof Error ? failure.message : String(failure) }))
+        } finally {
+          setBusy(false)
+        }
+      }
+      return h(React.Fragment, null,
+        h(IconButton, {
+          label: t('chat.editMessage'),
+          disabled: running || node === undefined || !textOnly,
+          className: 'wc-chat-edit-trigger',
+          onClick: openEditor,
+        }, h(EditIcon, { size: 14 })),
+        h(Modal, {
+          open,
+          title: t('chat.editTitle'),
+          description: t('chat.editDescription'),
+          onClose: () => { if (!busy) setOpen(false) },
+          footer: h(React.Fragment, null,
+            h(TextButton, { disabled: busy, onClick: () => setOpen(false) }, t('modal.cancel')),
+            h(TextButton, { tone: 'primary', disabled: busy || draft.trim() === '', onClick: () => { void submit() } }, busy ? t('chat.editWorking') : t('chat.editSend')),
+          ),
+        },
+          h('label', { className: 'wc-chat-edit-label', htmlFor: `wc-chat-edit-${sessionId}` }, t('chat.editMessage')),
+          h('textarea', {
+            id: `wc-chat-edit-${sessionId}`,
+            className: 'wc-chat-edit-area',
+            value: draft,
+            onChange: event => setDraft(event.target.value),
+            placeholder: t('chat.editPlaceholder'),
+            rows: 6,
+            autoFocus: true,
+          }),
+          error ? h('div', { className: 'wc-chat-edit-error', role: 'alert' }, error) : null,
+          h('div', { className: 'wc-chat-edit-note' }, t('chat.fileNotReverted')),
+        ),
+      )
+    }
+
+    function ChatClearButton(props) {
+      const { sessionId, t, openSession, refresh } = props
+      const [open, setOpen] = React.useState(false)
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState(null)
+      const submit = async () => {
+        setBusy(true)
+        setError(null)
+        try {
+          const result = await postApi('clear-chat', { sessionId })
+          setOpen(false)
+          if (result.cleanupPending) notify(t('chat.cleanupPending'), 'error')
+          else notify(t('chat.cleared'))
+          if (result.sessionId) openSession?.(result.sessionId)
+          refresh?.()
+        } catch (failure) {
+          setError(t('chat.clearFailed', { message: failure instanceof Error ? failure.message : String(failure) }))
+        } finally {
+          setBusy(false)
+        }
+      }
+      return h(React.Fragment, null,
+        h('button', {
+          type: 'button',
+          className: 'wc-chat-clear-trigger',
+          onClick: () => { setError(null); setOpen(true) },
+          title: t('chat.clear'),
+        }, h(TrashIcon, { size: 14 }), h('span', null, t('chat.clear'))),
+        h(Modal, {
+          open,
+          title: t('chat.clearTitle'),
+          description: t('chat.clearDesc'),
+          onClose: () => { if (!busy) setOpen(false) },
+          footer: h(React.Fragment, null,
+            h(TextButton, { disabled: busy, onClick: () => setOpen(false) }, t('modal.cancel')),
+            h(TextButton, { tone: 'danger', disabled: busy, onClick: () => { void submit() } }, busy ? t('chat.clearWorking') : t('chat.clearConfirm')),
+          ),
+        }, error ? h('div', { className: 'wc-chat-edit-error', role: 'alert' }, error) : null),
+      )
+    }
+
     function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onArchive, onRestore, onDelete, onRetryPrepare }) {
       const [draft, setDraft] = React.useState(task.branch ?? '')
       React.useEffect(() => { setDraft(task.branch ?? '') }, [task.branch])
@@ -5141,7 +5594,7 @@ window.__ModuleLoader__.load({
             : null,
           task.archived
             ? h(TextButton, { tone: 'default', onClick: () => onRestore(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('calendar.drawer.restoreTask'))
-            : h(TextButton, { tone: 'default', onClick: () => onArchive(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('calendar.drawer.archiveTask')),
+            : h(TextButton, { tone: 'default', onClick: () => onArchive(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('task.hide')),
           task.archived
             ? h(TextButton, { tone: 'danger', onClick: () => onDelete?.(task.sessionId) }, h(TrashIcon, { size: 14 }), t('calendar.drawer.deleteTask'))
             : null,
@@ -5150,11 +5603,86 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function TodoDialog({ t, open, date, todo, error, busy, onClose, onSave, onDelete, onConvert }) {
+      const [title, setTitle] = React.useState('')
+      const [description, setDescription] = React.useState('')
+      React.useEffect(() => {
+        if (!open) return
+        setTitle(todo?.title ?? '')
+        setDescription(todo?.description ?? '')
+      }, [open, todo?.id, todo?.revision])
+      const isConverted = todo?.state === 'converted'
+      const displayDate = todo?.date ?? date ?? ''
+      const submit = () => {
+        if (isConverted || title.trim() === '') return
+        onSave?.({
+          ...(todo?.id === undefined ? {} : { id: todo.id, revision: todo.revision }),
+          title: title.trim(),
+          description,
+          date: displayDate,
+        })
+      }
+      return h(Modal, {
+        open,
+        title: todo === undefined ? t('calendar.todo.new') : t('calendar.todo.edit'),
+        description: t('calendar.todo.dateHint'),
+        onClose: busy ? undefined : onClose,
+        footer: h(React.Fragment, null,
+          h(TextButton, { disabled: busy, onClick: onClose }, t('modal.cancel')),
+          todo !== undefined
+            ? h(TextButton, {
+              tone: 'danger', disabled: busy,
+              onClick: () => { if (window.confirm(t('calendar.todo.deleteConfirm'))) onDelete?.(todo) },
+            }, t('calendar.todo.delete'))
+            : null,
+          isConverted
+            ? null
+            : h(TextButton, { tone: 'primary', disabled: busy || title.trim() === '', onClick: submit },
+              h(CheckIcon, { size: 14 }), t('calendar.todo.save')),
+        ),
+      },
+        h('div', { className: 'wc-todo-field' },
+          h('label', { htmlFor: 'wc-todo-title' }, t('calendar.todo.name')),
+          h('input', {
+            id: 'wc-todo-title', className: 'wc-input', value: title, maxLength: 120,
+            placeholder: t('calendar.todo.namePlaceholder'), autoFocus: true, readOnly: isConverted,
+            onChange: event => setTitle(event.target.value),
+            onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); submit() } },
+          }),
+        ),
+        h('div', { className: 'wc-todo-field' },
+          h('label', { htmlFor: 'wc-todo-description' }, t('calendar.todo.desc')),
+          h('textarea', {
+            id: 'wc-todo-description', className: 'wc-chat-edit-area', value: description, maxLength: 4000,
+            placeholder: t('calendar.todo.descPlaceholder'), readOnly: isConverted,
+            onChange: event => setDescription(event.target.value),
+          }),
+        ),
+        h('div', { className: 'wc-todo-date' },
+          h(CalendarIcon, { size: 15 }), h('span', { className: 'wc-todo-date-label' }, displayDate),
+          h('span', null, t('calendar.todo.dateHint')),
+        ),
+        todo === undefined
+          ? null
+          : isConverted
+            ? h('div', { className: 'wc-todo-converted' }, h(CheckIcon, { size: 14 }), t('calendar.todo.converted'))
+            : h('div', { className: 'wc-todo-convert' },
+              h('div', { className: 'wc-todo-convert-title' }, t('calendar.todo.convertRegular') + ' / ' + t('calendar.todo.convertManaged')),
+              h('div', { className: 'wc-todo-convert-actions' },
+                h(TextButton, { disabled: busy, onClick: () => onConvert?.('regular') }, t('calendar.todo.convertRegular')),
+                h(TextButton, { disabled: busy, onClick: () => onConvert?.('managed') }, t('calendar.todo.convertManaged')),
+              ),
+            ),
+        error ? h('div', { className: 'wc-chat-edit-error', role: 'alert' }, error) : null,
+      )
+    }
+
     function CalendarPanel(props) {
       const {
         useWorkspaces, useSessions, t,
         openTask, openVscode, archiveWorkspace, restoreWorkspace, syncWorkspace, syncStart, refresh, selectCalendar,
         startSession, archiveTask, restoreTask, assignBranch, retryPrepare, deleteTask, taskDeleteInfo,
+        pickDirectory, todoSave, todoDelete, todoSync, todoConvert,
       } = props
       const calendar = useStore(stateStore)
       const selection = useStore(selectionStore)
@@ -5165,6 +5693,11 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = React.useState(null)
       const [syncPending, setSyncPending] = React.useState(false)
       const [deleteTarget, setDeleteTarget] = React.useState(null)
+      const [todoEditor, setTodoEditor] = React.useState(null)
+      const [todoBusy, setTodoBusy] = React.useState(false)
+      const [todoError, setTodoError] = React.useState(null)
+      const [todoSyncBusy, setTodoSyncBusy] = React.useState(false)
+      const [showConverted, setShowConverted] = React.useState(false)
       const hostById = React.useMemo(() => {
         const map = new Map()
         for (const item of calendar.data?.workspaces ?? []) map.set(item.workspaceId, item)
@@ -5183,10 +5716,82 @@ window.__ModuleLoader__.load({
       }, [selection.workspaceId, calendar.data, selectedHost])
       React.useEffect(() => { void refresh() }, [])
       const monthLabel = `${month.getFullYear()}-${pad2(month.getMonth() + 1)}`
+      const dateKeyOf = day => `${day.getFullYear()}-${pad2(day.getMonth() + 1)}-${pad2(day.getDate())}`
+      const allTodos = calendar.data?.todos ?? []
+      const visibleTodos = allTodos.filter(todo => !todo.deletedAt && (showConverted || todo.state !== 'converted'))
+      const todosOnDay = day => visibleTodos.filter(todo => todo.date === dateKeyOf(day))
+      const todoSyncState = calendar.data?.todoSync ?? { repo: null, lastSyncAt: null, error: null, conflicts: [] }
+      const openNewTodo = day => {
+        setTodoError(null)
+        setTodoEditor({ date: dateKeyOf(day) })
+      }
+      const openExistingTodo = todo => {
+        setTodoError(null)
+        setTodoEditor({ todo })
+      }
+      const saveTodoEditor = async draft => {
+        setTodoBusy(true)
+        setTodoError(null)
+        try {
+          await todoSave(draft)
+          setTodoEditor(null)
+          notify(t('calendar.todo.saved'))
+          await refresh()
+        } catch (error) {
+          setTodoError(t('calendar.todo.saveFailed', { message: error instanceof Error ? error.message : String(error) }))
+        } finally { setTodoBusy(false) }
+      }
+      const removeTodoEditor = async todo => {
+        setTodoBusy(true)
+        setTodoError(null)
+        try {
+          await todoDelete({ id: todo.id, revision: todo.revision })
+          setTodoEditor(null)
+          notify(t('calendar.todo.deleted'))
+          await refresh()
+        } catch (error) {
+          setTodoError(error instanceof Error ? error.message : String(error))
+        } finally { setTodoBusy(false) }
+      }
+      const convertTodoEditor = async (todo, kind) => {
+        if (todo === undefined || todo === null) return
+        let target
+        try { target = await pickDirectory?.() } catch (error) { setTodoError(error instanceof Error ? error.message : String(error)); return }
+        if (target === undefined || target === null || target === '') return
+        setTodoBusy(true)
+        setTodoError(null)
+        try {
+          const submit = initialize => todoConvert({ id: todo.id, kind, path: target, initialize: initialize === true })
+          try {
+            await submit(false)
+          } catch (error) {
+            if (String(error?.code ?? '').endsWith('not_git_repo') && window.confirm(t('calendar.todo.convertInitConfirm'))) await submit(true)
+            else throw error
+          }
+          setTodoEditor(null)
+          notify(t('calendar.todo.convertDone'))
+          await refresh()
+        } catch (error) {
+          setTodoError(t('calendar.todo.convertFailed', { message: error instanceof Error ? error.message : String(error) }))
+        } finally { setTodoBusy(false) }
+      }
+      const runTodoSync = async () => {
+        if (todoSyncBusy) return
+        setTodoSyncBusy(true)
+        setTodoError(null)
+        try {
+          const result = await todoSync()
+          const conflicts = result?.conflicts ?? []
+          if (conflicts.length > 0) notify(t('calendar.todo.syncConflicts', { n: conflicts.length }), 'error')
+          else notify(t('calendar.todo.syncDone'))
+          await refresh()
+        } catch (error) {
+          notify(t('calendar.todo.syncFailed', { message: error instanceof Error ? error.message : String(error) }), 'error')
+        } finally { setTodoSyncBusy(false) }
+      }
       const filtered = workspaceSnapshot.items.filter(workspace => {
         const host = hostById.get(workspace.workspaceId)
         if (host === undefined) return false
-        if (host.managed !== true) return false
         const archived = host.archivedAt !== undefined && host.archivedAt !== null
         if (filter === 'unarchived') return !archived
         if (filter === 'archived') return archived
@@ -5241,18 +5846,20 @@ window.__ModuleLoader__.load({
           h('div', { className: 'wc-drawer-actions' },
             h(TextButton, { tone: 'primary', onClick: () => { startSession(selectedHost.workspaceId); void refresh() } }, h(PlusIcon, { size: 14 }), t('calendar.drawer.newTask')),
             h(TextButton, { tone: 'default', onClick: () => { void openVscode({ workspaceId: selectedHost.workspaceId }).then(() => notify(t('toast.vscodeOpened'))).catch(error => { if (error?.code === 'vscode-not-installed') vscodeMissingStore.set({ open: true, message: error.message }); else showError(error, `${t('toast.vscodeFailed')}: `) }) } }, h(VscodeIcon, { size: 14 }), t('calendar.drawer.openVscode')),
-            h(TextButton, {
-              tone: 'default', disabled: busy === 'archive',
-              onClick: () => {
-                const archived = selectedHost.archivedAt !== undefined && selectedHost.archivedAt !== null
-                setBusy('archive')
-                void (archived ? restoreWorkspace(selectedHost.workspaceId) : archiveWorkspace(selectedHost.workspaceId)).then(result => {
-                  if (result.failures?.length > 0) notify(t(archived ? 'toast.restoreFailed' : 'toast.archiveFailed', { n: result.failures.length }), 'error')
-                  else notify(t(archived ? 'toast.restored' : 'toast.archived'))
-                  void refresh()
-                }).catch(error => showError(error)).finally(() => setBusy(null))
-              },
-            }, h(ArchiveIcon, { size: 14 }), t(selectedHost.archivedAt ? 'calendar.drawer.restore' : 'calendar.drawer.archive')),
+            selectedHost.lifecycle === 'archived'
+              ? null
+              : h(TextButton, {
+                tone: 'default', disabled: busy === 'archive',
+                onClick: () => {
+                  const archived = selectedHost.archivedAt !== undefined && selectedHost.archivedAt !== null
+                  setBusy('archive')
+                  void (archived ? restoreWorkspace(selectedHost.workspaceId) : archiveWorkspace(selectedHost.workspaceId)).then(result => {
+                    if (result.failures?.length > 0) notify(t(archived ? 'toast.restoreFailed' : 'toast.archiveFailed', { n: result.failures.length }), 'error')
+                    else notify(t(archived ? 'toast.restored' : 'workspace.hiddenToast'))
+                    void refresh()
+                  }).catch(error => showError(error)).finally(() => setBusy(null))
+                },
+              }, h(ArchiveIcon, { size: 14 }), t(selectedHost.archivedAt ? 'calendar.drawer.restore' : 'workspace.hide')),
             h(TextButton, {
               tone: 'default', disabled: syncing,
               onClick: () => {
@@ -5294,7 +5901,7 @@ window.__ModuleLoader__.load({
                 onBranch: (sessionId, branch) => {
                   void assignBranch(sessionId, branch).then(() => { notify(t('toast.branchUpdated')); void refresh() }).catch(error => showError(error, `${t('toast.branchFailed')}: `))
                 },
-                onArchive: sessionId => { void archiveTask(sessionId).then(() => { notify(t('toast.taskArchived')); void refresh() }).catch(error => showError(error)) },
+                onArchive: sessionId => { void archiveTask(sessionId).then(() => { notify(t('toast.taskHidden')); void refresh() }).catch(error => showError(error)) },
                 onRestore: sessionId => { void restoreTask(sessionId).then(() => { notify(t('toast.taskRestored')); void refresh() }).catch(error => showError(error)) },
                 onRetryPrepare: sessionId => {
                   void retryPrepare(sessionId).then(() => { notify(t('toast.prepareRetryStarted')); void refresh() }).catch(error => showError(error, `${t('toast.prepareRetryFailed')}: `))
@@ -5326,10 +5933,17 @@ window.__ModuleLoader__.load({
             h(IconButton, { label: t('calendar.next'), onClick: () => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1)) }, h(ChevronIcon, { size: 16, direction: 'right' })),
             h(TextButton, { tone: 'default', onClick: () => setMonth(new Date(now.getFullYear(), now.getMonth(), 1)) }, t('calendar.today')),
             h(TextButton, { tone: 'default', onClick: () => { void refresh(); notify(t('toast.refreshed')) } }, h(RefreshIcon, { size: 14 }), t('calendar.refresh')),
+            h(TextButton, { tone: 'default', disabled: todoSyncBusy, onClick: () => { void runTodoSync() } }, h(SyncIcon, { size: 14 }), todoSyncBusy ? t('calendar.todo.syncing') : t('calendar.todo.sync')),
           ),
         ),
         h('div', { className: 'wc-calendar-legend' },
           h('span', { className: 'wc-legend-note' }, t('calendar.legend.managed')),
+          h('span', { className: 'wc-legend-note wc-todo-legend' }, h(TodoListIcon, { size: 12 }), t('calendar.todo.legend')),
+          h('span', { className: 'wc-legend-note' }, todoSyncState.lastSyncAt ? `${t('calendar.todo.syncDone')} · ${formatDateTime(todoSyncState.lastSyncAt)}` : t('calendar.todo.syncLocal')),
+          h('label', { className: 'wc-todo-show-converted' },
+            h('input', { type: 'checkbox', checked: showConverted, onChange: event => setShowConverted(event.target.checked) }),
+            t('calendar.todo.showConverted'),
+          ),
           calendar.data?.config?.workRoot ? h('span', { className: 'wc-legend-note' }, `workRoot: ${calendar.data.config.workRoot}`) : null,
           calendar.data?.config?.githubConfigured ? h('span', { className: 'wc-legend-note' }, t('calendar.githubConfigured')) : h('span', { className: 'wc-legend-note' }, t('calendar.githubTokenMissing')),
         ),
@@ -5337,6 +5951,9 @@ window.__ModuleLoader__.load({
         calendar.error ? h('div', { className: 'wc-banner wc-banner-error' },
           `${t('calendar.error', { message: calendar.error })} `,
           h('button', { type: 'button', className: 'wc-link', onClick: () => { void refresh() } }, t('calendar.retry')),
+        ) : null,
+        todoSyncState.conflicts?.length > 0 ? h('div', { className: 'wc-banner wc-banner-error' },
+          `${t('calendar.todo.syncConflicts', { n: todoSyncState.conflicts.length })} — ${t('calendar.todo.syncConflictHelp')}`,
         ) : null,
         h('div', { className: 'wc-calendar-scroll' },
           h('div', { className: 'wc-month-grid' },
@@ -5347,14 +5964,27 @@ window.__ModuleLoader__.load({
               week.map((day, dayIndex) => {
                 if (day === null) return h('div', { key: dayIndex, className: 'wc-month-day wc-month-day-empty' })
                 const items = dayWorkspaces(day)
+                const dayTodos = todosOnDay(day)
                 const weekend = day.getDay() === 0 || day.getDay() === 6
                 const today = sameDay(day, now)
-                return h('div', { key: dayIndex, className: `wc-month-day ${weekend ? 'wc-month-day-weekend' : ''} ${today ? 'wc-month-day-today' : ''}` },
+                return h('div', {
+                  key: dayIndex,
+                  className: `wc-month-day ${weekend ? 'wc-month-day-weekend' : ''} ${today ? 'wc-month-day-today' : ''}`,
+                  onDoubleClick: event => {
+                    if (event.target.closest('button')) return
+                    openNewTodo(day)
+                  },
+                },
                   h('div', { className: 'wc-month-day-head' },
                     h('span', { className: 'wc-month-day-number' }, String(day.getDate())),
+                    h('button', {
+                      type: 'button', className: 'wc-cal-add-todo',
+                      title: t('calendar.todo.plus'), 'aria-label': `${t('calendar.todo.plus')} ${dateKeyOf(day)}`,
+                      onClick: event => { event.stopPropagation(); openNewTodo(day) },
+                    }, '+'),
                   ),
                   h('div', { className: 'wc-month-day-items' },
-                    items.slice(0, 6).map(workspace => {
+                    items.slice(0, 4).map(workspace => {
                       const host = hostById.get(workspace.workspaceId)
                       const archived = host.archivedAt !== undefined && host.archivedAt !== null
                       const colorIndex = Number.isInteger(host.color) ? host.color : 0
@@ -5377,15 +6007,39 @@ window.__ModuleLoader__.load({
                           : t('calendar.createdDaysAgo', { n: ageDays })),
                       )
                     }),
-                    items.length > 6 ? h('div', { className: 'wc-cal-more' }, `+${items.length - 6}`) : null,
+                    dayTodos.slice(0, 4).map(todo => h('button', {
+                      key: `todo-${todo.id}`,
+                      type: 'button',
+                      className: `wc-todo-chip ${todoSyncState.conflicts?.includes(todo.id) ? 'wc-todo-chip-conflict' : ''}`,
+                      title: todo.title,
+                      onClick: event => { event.stopPropagation(); openExistingTodo(todo) },
+                    },
+                      h(TodoListIcon, { size: 11 }),
+                      h('span', { className: 'wc-cal-chip-title' }, todo.title),
+                    )),
+                    items.length + dayTodos.length > 8
+                      ? h('div', { className: 'wc-cal-more' }, `+${items.length + dayTodos.length - 8}`)
+                      : null,
                   ),
                 )
               }),
             )),
-            filtered.length === 0 ? h('div', { className: 'wc-timeline-empty' }, t('calendar.noWorkspaces')) : null,
+            filtered.length === 0 && visibleTodos.length === 0 ? h('div', { className: 'wc-timeline-empty' }, t('calendar.noWorkspaces')) : null,
           ),
         ),
         drawer,
+        h(TodoDialog, {
+          t,
+          open: todoEditor !== null,
+          date: todoEditor?.date,
+          todo: todoEditor?.todo,
+          error: todoError,
+          busy: todoBusy,
+          onClose: () => { if (!todoBusy) setTodoEditor(null) },
+          onSave: draft => { void saveTodoEditor(draft) },
+          onDelete: todo => { void removeTodoEditor(todo) },
+          onConvert: kind => { void convertTodoEditor(todoEditor?.todo, kind) },
+        }),
         h(TaskDeleteDialog, {
           t,
           open: deleteTarget !== null,
@@ -6310,6 +6964,9 @@ window.__ModuleLoader__.load({
       .wc-workspace-row { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 2px 4px; border-radius: 6px; cursor: pointer; }
       .wc-workspace-row:hover { background: var(--dsw-alias-bg-layer-2); }
       .wc-workspace-open { background: var(--dsw-alias-bg-layer-1); }
+      .wc-workspace-row-managed { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dsw-alias-brand-primary) 62%, transparent); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 4%, transparent); }
+      .wc-workspace-row-managed .wc-folder { color: var(--dsw-alias-brand-primary); }
+      .wc-workspace-row-managed.wc-workspace-open { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 8%, var(--dsw-alias-bg-layer-1)); }
       .wc-workspace-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 550; }
       .wc-workspace-created { flex: 0 0 auto; font-size: 10px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
       .wc-workspace-count { flex: 0 0 auto; font-size: 10px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
@@ -6371,6 +7028,22 @@ window.__ModuleLoader__.load({
       .wc-menu-item:hover { background: var(--dsw-alias-bg-layer-2); }
       .wc-menu-item:disabled { opacity: .5; cursor: default; }
       .wc-menu-danger { color: var(--dsw-alias-state-error-primary); }
+      .wc-chat-clear-trigger { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 6px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-size: 11px; cursor: pointer; white-space: nowrap; }
+      .wc-chat-clear-trigger:hover { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
+      .wc-chat-edit-label { display: block; margin-bottom: 5px; color: var(--dsw-alias-label-secondary); font-size: 11px; }
+      .wc-chat-edit-area { box-sizing: border-box; width: 100%; min-height: 120px; resize: vertical; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); padding: 8px 10px; font: inherit; font-size: 12px; line-height: 1.6; outline: none; }
+      .wc-chat-edit-area:focus { border-color: var(--dsw-alias-brand-primary); }
+      .wc-chat-edit-note { margin-top: 7px; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.5; }
+      .wc-chat-edit-error { margin-top: 7px; color: var(--dsw-alias-state-error-primary); font-size: 11px; line-height: 1.5; white-space: pre-wrap; }
+      .wc-todo-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 9px; }
+      .wc-todo-field label { font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-secondary); }
+      .wc-todo-field .wc-input { height: 30px; }
+      .wc-todo-date { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 7px 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.45; }
+      .wc-todo-date-label { font-weight: 600; color: var(--dsw-alias-label-primary); }
+      .wc-todo-converted { display: flex; align-items: center; gap: 5px; margin-top: 9px; padding: 7px 8px; border-radius: 6px; background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent); color: var(--dsw-alias-state-success-primary); font-size: 11px; }
+      .wc-todo-convert { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l1); }
+      .wc-todo-convert-title { font-size: 11px; color: var(--dsw-alias-label-secondary); margin-bottom: 5px; }
+      .wc-todo-convert-actions { display: flex; flex-wrap: wrap; gap: 6px; }
       .wc-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); padding: 20px; }
       .wc-modal { width: min(420px, 100%); max-height: 80vh; overflow: auto; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-overlay); box-shadow: 0 20px 60px rgba(0,0,0,.28); }
       .wc-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 14px 8px; }
@@ -6421,9 +7094,18 @@ window.__ModuleLoader__.load({
       .wc-month-day-today .wc-month-day-number { color: var(--dsw-alias-state-error-primary); font-weight: 700; }
       .wc-month-day-head { display: flex; align-items: center; justify-content: space-between; }
       .wc-month-day-number { font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-secondary); }
+      .wc-cal-add-todo { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 1px solid var(--dsw-alias-border-l1); border-radius: 5px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-size: 15px; line-height: 1; cursor: pointer; opacity: .34; }
+      .wc-month-day:hover .wc-cal-add-todo, .wc-cal-add-todo:focus-visible { opacity: 1; }
+      .wc-cal-add-todo:hover { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
       .wc-month-day-items { display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
       .wc-cal-chip { display: flex; align-items: center; gap: 5px; width: 100%; padding: 3px 5px; border: 0; border-radius: 5px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font-size: 10px; text-align: left; cursor: pointer; }
       .wc-cal-chip:hover { background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2)); }
+      .wc-todo-chip { display: flex; align-items: center; gap: 4px; box-sizing: border-box; width: 100%; padding: 3px 5px; border: 1px dashed var(--dsw-alias-state-warn-primary); border-radius: 5px; background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 9%, transparent); color: var(--dsw-alias-state-warn-primary); font-size: 10px; text-align: left; cursor: pointer; }
+      .wc-todo-chip:hover { background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent); }
+      .wc-todo-chip-conflict { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
+      .wc-todo-legend { gap: 4px; }
+      .wc-todo-legend::before { display: none; }
+      .wc-todo-show-converted { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dsw-alias-label-secondary); cursor: pointer; }
       .wc-cal-chip-archived { opacity: .6; }
       .wc-cal-dot { width: 6px; height: 6px; border-radius: 999px; flex: 0 0 auto; }
       .wc-cal-dot-0 { background: #4f46e5; }
@@ -6498,6 +7180,10 @@ window.__ModuleLoader__.load({
       .wc-config-saved { color: var(--dsw-alias-state-success-primary); font-size: 11px; }
       .wc-config-error { color: var(--dsw-alias-state-error-primary); font-size: 11px; }
       .wc-badge-cloud { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent); color: var(--dsw-alias-brand-primary); }
+      .wc-badge-review { text-decoration: none; max-width: 92px; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent); color: var(--dsw-alias-state-warn-primary); }
+      .wc-badge-review-open { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent); color: var(--dsw-alias-brand-primary); }
+      .wc-badge-review-merged { background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 15%, transparent); color: var(--dsw-alias-state-success-primary); }
+      .wc-badge-review-closed { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
       .wc-badge-regular { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
       .wc-badge-gitlab { background: color-mix(in srgb, #fc6d26 16%, transparent); color: #fc6d26; }
       .wc-cloud-status { font-size: 9px; white-space: nowrap; flex: 0 0 auto; padding: 0 4px; border-radius: 4px; }
@@ -6719,6 +7405,27 @@ window.__ModuleLoader__.load({
         const syncStart = workspaceId => api('sync-start', { workspaceId })
         const cancelBackgroundTask = taskId => api('background-cancel', { taskId })
         const retryPrepare = sessionId => api('prepare-retry', { sessionId })
+        const completeTask = (sessionId, options = {}) => postApi('complete-task', {
+          sessionId,
+          ...(options.dryRun === true ? { dryRun: true } : {}),
+          ...(options.confirmDirty === true ? { confirmDirty: true } : {}),
+        })
+        const archiveTaskFinal = (sessionId, options = {}) => postApi('archive-task-final', {
+          sessionId,
+          ...(options.discardUnmerged === true ? { discardUnmerged: true } : {}),
+        })
+        const archiveWorkspaceFinal = (workspaceId, options = {}) => postApi('archive-workspace-final', {
+          workspaceId,
+          ...(options.discardBranches === true ? { discardBranches: true } : {}),
+        })
+        const setAutoReview = (workspaceId, enabled) => postApi('set-auto-review', { workspaceId, enabled: enabled === true })
+        const enableTaskBranches = (workspaceId, options = {}) => postApi('enable-task-branches', {
+          workspaceId, initialize: options.initialize === true,
+        })
+        const todoSave = input => postApi('todo-save', input)
+        const todoDelete = input => postApi('todo-delete', input)
+        const todoSync = () => postApi('todo-sync', {})
+        const todoConvert = input => postApi('todo-convert', input)
         const taskDeleteInfo = sessionId => api('task-delete', { sessionId, dryRun: '1' })
         const deleteTask = (sessionId, options = {}) => api('task-delete', {
           sessionId,
@@ -6838,6 +7545,11 @@ window.__ModuleLoader__.load({
           refresh,
           assignBranch,
           retryPrepare,
+          completeTask,
+          archiveTaskFinal,
+          archiveWorkspaceFinal,
+          setAutoReview,
+          enableTaskBranches,
           promoteWorkspace,
           demoteWorkspace,
           linkWorkspace,
@@ -6943,6 +7655,11 @@ window.__ModuleLoader__.load({
             restoreTask: async sessionId => { await ctx.workspaces.unarchiveSession(sessionId) },
             deleteTask,
             taskDeleteInfo,
+            pickDirectory,
+            todoSave,
+            todoDelete,
+            todoSync,
+            todoConvert,
           }),
         }, CalendarPanel))
 
@@ -6954,6 +7671,28 @@ window.__ModuleLoader__.load({
           locale: NS,
           inject: () => ({ loadConfig, saveConfig }),
         }, ConfigForm))
+
+        ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+          name: 'conversation.session.header.utilities',
+          id: 'workspace-calendar.clear-chat',
+          order: 200,
+          locale: NS,
+          inject: () => ({
+            openSession: sessionId => ctx.uiWorkspace.openSession(sessionId),
+            refresh,
+          }),
+        }, ChatClearButton))
+
+        ctx.slots.inject('conversation.chat.user-actions', () => ctx.slots.register({
+          name: 'conversation.chat.user-actions',
+          id: 'workspace-calendar.edit-user-message',
+          order: 200,
+          locale: NS,
+          inject: () => ({
+            openSession: sessionId => ctx.uiWorkspace.openSession(sessionId),
+            refresh,
+          }),
+        }, ChatUserEditAction))
 
         startPolling()
         ctx.effect(() => () => { stopPolling() }, 'workspace-calendar: polling')

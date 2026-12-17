@@ -16,6 +16,10 @@
 
 > 本 README 优先使用中文；English version is available below.
 
+> **2.0 Breaking Change / 不兼容升级**
+>
+> 本版本不读取或导入 1.x 的插件状态、旧任务、旧归档和旧 worktree 归属，旧数据按不存在处理，也没有自动迁移按钮。请先阅读 [升级指南](workspace-calendar/docs/workspace-evolution-design.md#10-breaking-changes-与用户升级指南)：重新添加普通工作区，或从 GIT 地图找回/关联已有的大肥鱼仓库；旧任务分支和工作目录需人工检查、合并或清理，旧文件不会被自动删除。
+
 ## 中文
 
 ### 这是什么

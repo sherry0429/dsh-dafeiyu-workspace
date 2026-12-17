@@ -1,17 +1,18 @@
 /**
  * 云·大肥鱼工作区 — Host half.
  *
- * Owns the durable plugin state (cloud-workspace membership, workspace
- * lifetime, branch assignment, archive times), Git/GitHub automation, and the
- * HTTP endpoints the Client half reads. The Client half replaces the workspace
- * browser and adds the calendar and GIT map panels.
+ * Owns the v3 durable plugin state (workspaces, task branches, review
+ * requests, calendar TODOs), Git/GitHub automation, and the HTTP endpoints the
+ * Client half reads. The Client half replaces the workspace browser and adds
+ * the calendar, TODO and GIT map panels.
  *
- * Only workspaces explicitly promoted to a cloud workspace receive Git
- * automation, generated docs, a cloud marker, and calendar tracking. A regular
- * workspace registered through the shipped flow is left untouched.
+ * A workspace can opt into task branches without becoming a cloud workspace.
+ * Cloud workspaces additionally receive generated docs, a cloud marker and
+ * automatic review requests. `state.v3.json` is intentionally a breaking new
+ * model; old state.json data is never read or migrated.
  */
 import { promises as fs } from 'node:fs'
-import { existsSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { execFile, spawn } from 'node:child_process'
@@ -22,7 +23,7 @@ import { createRequire } from 'node:module'
 const execFileAsync = promisify(execFile)
 const dshRequire = createRequire(path.join(process.env.DSH_INSTALL_DIR ?? process.cwd(), 'package.json'))
 const z = dshRequire('@deepseek-ai/schemastery')
-const STATE_VERSION = 2
+const STATE_VERSION = 3
 const ROUTE_PREFIX = '/api/workspace-calendar'
 const GIT_TIMEOUT_MS = 120_000
 const GITHUB_TIMEOUT_MS = 20_000
@@ -44,6 +45,11 @@ const GIT_INFO_TTL_MS = 15_000
 const REPO_CACHE_TTL_MS = 120_000
 const GITMAP_CACHE_TTL_MS = 10_000
 const MAX_GITHUB_PAGES = 3
+const STATE_FILE = 'state.v3.json'
+const TODO_TITLE_MAX = 120
+const TODO_DESC_MAX = 4000
+const TODO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const TODO_SYNC_TTL_MS = 35_000
 
 /** Plugin configuration shown in Plugin Manager. */
 export const Config = z.object({
@@ -122,8 +128,12 @@ function gitOrThrow(result, context) {
 
 /** Compare two paths on the current platform. */
 function samePath(left, right) {
-  const a = path.resolve(left)
-  const b = path.resolve(right)
+  const canonical = value => {
+    const resolved = path.resolve(value)
+    try { return realpathSync.native(resolved) } catch { return resolved }
+  }
+  const a = canonical(left)
+  const b = canonical(right)
   return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
 }
 
@@ -269,11 +279,15 @@ function markerPayload(workspace, record) {
   return {
     plugin: PLUGIN_NAME,
     kind: MARKER_TOKEN,
-    version: 1,
+    version: 2,
     workspaceId: String(workspace.id),
+    workspaceKey: record.workspaceKey ?? String(workspace.id),
     workspaceTitle: workspace.title,
     origin: record.markerOrigin === 'created' ? 'created' : 'adopted',
     createdAt: workspace.createdAt,
+    settings: {
+      autoReviewEnabled: record.autoReviewEnabled === true,
+    },
   }
 }
 
@@ -340,7 +354,9 @@ function createRuntime(ctx, config) {
     : path.join(dshHome, 'workspace-calendar'))
   const proxy = (config.proxy || '').trim()
   activeProxy = proxy
-  const stateFile = path.join(dshHome, 'workspace-calendar', 'state.json')
+  // v3 is intentionally a new file: old state.json is not read, imported or
+  // rewritten. This is the breaking boundary described in the design docs.
+  const stateFile = path.join(dshHome, 'workspace-calendar', STATE_FILE)
   const githubOwner = (config.githubOwner || '').trim()
   const defaultArchiveDays = Number.isFinite(config.defaultArchiveDays) ? config.defaultArchiveDays : 90
   const autoPush = config.autoPush !== false
@@ -376,30 +392,62 @@ function createRuntime(ctx, config) {
   const backgroundTasks = new Map()
   const cleanupRunning = new Set()
   const cancelledCleanup = new Set()
+  const suppressedAutoPrepare = new Set()
   let cleanupRetryRunning = false
 
   async function ensureStateLoaded() {
     if (state !== undefined) return state
     if (stateLoading !== undefined) return stateLoading
     stateLoading = (async () => {
+      const freshState = () => ({
+        version: STATE_VERSION,
+        workspaces: {},
+        pending: {},
+        todos: {},
+        sessionCleanupQueue: [],
+        todoSync: { repo: null, lastSyncAt: null, error: null, conflicts: [] },
+      })
       await fs.mkdir(path.dirname(stateFile), { recursive: true })
       try {
         const parsed = JSON.parse(await fs.readFile(stateFile, 'utf8'))
-        if (parsed !== null && typeof parsed === 'object' && parsed.workspaces !== null && typeof parsed.workspaces === 'object') {
+        if (parsed !== null && typeof parsed === 'object' && parsed.version === STATE_VERSION && parsed.workspaces !== null && typeof parsed.workspaces === 'object') {
           state = parsed
         } else {
-          state = { version: STATE_VERSION, workspaces: {}, pending: {} }
+          state = freshState()
         }
       } catch (error) {
         if (error?.code !== 'ENOENT') {
           ctx.logger.warn(`workspace-calendar: state file unreadable, starting fresh: ${String(error)}`)
         }
-        state = { version: STATE_VERSION, workspaces: {}, pending: {} }
+        state = freshState()
       }
       if (!state.workspaces) state.workspaces = {}
       if (!state.pending || typeof state.pending !== 'object') state.pending = {}
+      if (!state.todos || typeof state.todos !== 'object') state.todos = {}
+      if (!Array.isArray(state.sessionCleanupQueue)) state.sessionCleanupQueue = []
+      if (!state.todoSync || typeof state.todoSync !== 'object') {
+        state.todoSync = { repo: null, lastSyncAt: null, error: null, conflicts: [] }
+      }
+      if (!Array.isArray(state.todoSync.conflicts)) state.todoSync.conflicts = []
       let recordsChanged = false
       for (const record of Object.values(state.workspaces)) {
+        if (typeof record.workspaceKey !== 'string' || record.workspaceKey === '') {
+          record.workspaceKey = randomUUID()
+          recordsChanged = true
+        }
+        if (typeof record.taskBranches !== 'boolean') {
+          record.taskBranches = record.managed === true
+          recordsChanged = true
+        }
+        if (record.visibility !== 'visible' && record.visibility !== 'hidden') {
+          record.visibility = 'visible'
+          recordsChanged = true
+        }
+        if (record.lifecycle !== 'archiving' && record.lifecycle !== 'archived') record.lifecycle = 'active'
+        if (typeof record.autoReviewEnabled !== 'boolean') {
+          record.autoReviewEnabled = false
+          recordsChanged = true
+        }
         if (record.markerReady === undefined) {
           record.markerReady = false
           recordsChanged = true
@@ -413,6 +461,34 @@ function createRuntime(ctx, config) {
           recordsChanged = true
         }
         for (const task of Object.values(record.tasks ?? {})) {
+          if (typeof task.taskId !== 'string' || task.taskId === '') {
+            task.taskId = randomUUID()
+            recordsChanged = true
+          }
+          if (typeof task.currentSessionId !== 'string' || task.currentSessionId === '') {
+            task.currentSessionId = task.sessionId
+            recordsChanged = true
+          }
+          if (!['active', 'completed', 'archiving', 'archived'].includes(task.phase)) {
+            task.phase = 'active'
+            recordsChanged = true
+          }
+          if (task.baseBranch === undefined) {
+            task.baseBranch = null
+            recordsChanged = true
+          }
+          if (task.completedAt === undefined) {
+            task.completedAt = null
+            recordsChanged = true
+          }
+          if (task.review === undefined) {
+            task.review = null
+            recordsChanged = true
+          }
+          if (task.merge === undefined) {
+            task.merge = { state: 'unmerged' }
+            recordsChanged = true
+          }
           if (task.deletedAt === undefined) {
             task.deletedAt = null
             recordsChanged = true
@@ -430,23 +506,6 @@ function createRuntime(ctx, config) {
             recordsChanged = true
           }
         }
-      }
-      if (state.version !== STATE_VERSION) {
-        // Legacy records were created by the pre-cloud plugin, which managed
-        // every workspace. Keep them managed so existing calendars survive.
-        for (const record of Object.values(state.workspaces)) {
-          if (typeof record.managed !== 'boolean') record.managed = true
-          if (record.markerOrigin === undefined) record.markerOrigin = record.remoteUrl ? 'adopted' : null
-          if (record.createdByPlugin === undefined) record.createdByPlugin = false
-          if (record.repoFullName === undefined) record.repoFullName = null
-          if (record.remoteHost === undefined) record.remoteHost = null
-          if (record.createRemote === undefined) record.createRemote = true
-          if (record.localOnly === undefined) record.localOnly = false
-          if (record.linkUrl === undefined) record.linkUrl = null
-          if (record.linkFullName === undefined) record.linkFullName = null
-        }
-        state.version = STATE_VERSION
-        recordsChanged = true
       }
       if (recordsChanged) await saveState()
       return state
@@ -499,11 +558,16 @@ function createRuntime(ctx, config) {
     if (record === undefined) {
       record = {
         workspaceId: id,
+        workspaceKey: randomUUID(),
         title: workspace.title,
         path: workspace.path,
         createdAt: workspace.createdAt,
         archivedAt: null,
         managed,
+        taskBranches: managed === true,
+        visibility: 'visible',
+        lifecycle: 'active',
+        autoReviewEnabled: false,
         repoName: slugify(workspace.title),
         remoteUrl: null,
         remoteHost: null,
@@ -532,17 +596,33 @@ function createRuntime(ctx, config) {
       if (record.repoName === undefined || record.repoName === null) record.repoName = slugify(workspace.title)
       if (!Number.isInteger(record.color) || record.color < 0 || record.color >= 500) record.color = assignWorkspaceColor(st)
       if (typeof record.managed !== 'boolean') record.managed = managed
-      if (managed) record.managed = true
+      if (managed) {
+        record.managed = true
+        record.taskBranches = true
+      }
+      if (typeof record.taskBranches !== 'boolean') record.taskBranches = record.managed === true
+      if (record.visibility !== 'hidden') record.visibility = 'visible'
+      if (record.lifecycle !== 'archiving' && record.lifecycle !== 'archived') record.lifecycle = 'active'
+      if (typeof record.autoReviewEnabled !== 'boolean') record.autoReviewEnabled = false
+      if (typeof record.workspaceKey !== 'string' || record.workspaceKey === '') record.workspaceKey = randomUUID()
     }
     return record
   }
 
   function ensureTaskRecord(st, workspace, sessionId, header) {
-    const record = ensureWorkspaceRecord(st, workspace, true)
+    let record = st.workspaces[String(workspace.id)]
+    if (record === undefined) record = ensureWorkspaceRecord(st, workspace, false)
     const id = String(sessionId)
     let task = record.tasks[id]
     if (task === undefined) {
       task = {
+        taskId: randomUUID(),
+        currentSessionId: id,
+        phase: 'active',
+        baseBranch: null,
+        completedAt: null,
+        review: null,
+        merge: { state: 'unmerged' },
         sessionId: id,
         branch: generatedBranch(id),
         worktreePath: null,
@@ -566,6 +646,13 @@ function createRuntime(ctx, config) {
     if (task.deletedAt === undefined) task.deletedAt = null
     if (task.cleanup === undefined) task.cleanup = null
     if (task.prepare === undefined) task.prepare = null
+    if (typeof task.taskId !== 'string' || task.taskId === '') task.taskId = randomUUID()
+    if (typeof task.currentSessionId !== 'string' || task.currentSessionId === '') task.currentSessionId = id
+    if (!['active', 'completed', 'archiving', 'archived'].includes(task.phase)) task.phase = 'active'
+    if (task.baseBranch === undefined) task.baseBranch = null
+    if (task.completedAt === undefined) task.completedAt = null
+    if (task.review === undefined) task.review = null
+    if (task.merge === undefined) task.merge = { state: 'unmerged' }
     if (header !== undefined && header !== null && (task.createdAt === undefined || task.createdAt === null)) {
       task.createdAt = new Date(header.createdAt).toISOString()
     }
@@ -952,7 +1039,7 @@ function createRuntime(ctx, config) {
         goalSection,
         '## Tasks and branches',
         '',
-        'This workspace is one Git repository. Each task is a separate Git branch; multiple tasks may share a branch. The plugin creates a worktree for a task when its agent starts, when it is opened in VS Code, or when it is explicitly opened.',
+        'This workspace is one Git repository. Each task is a separate Git branch. While a task runs, the plugin uses a hidden temporary worktree for isolation; opening a finished task in VS Code safely switches this canonical workspace to that branch, and archiving removes the branch.',
         '',
         '## Calendar',
         '',
@@ -973,7 +1060,7 @@ function createRuntime(ctx, config) {
         'This workspace is one Git repository. Tasks are Git branches, not separate repositories.',
         '',
         '- Work on the branch assigned to the task by the workspace-calendar plugin. Do not switch branches or create a new repository unless the task requires it.',
-        "- Use the task's worktree as the working directory. Keep changes scoped to the workspace.",
+        '- Tasks are Git branches. While a task runs, the plugin gives it a hidden temporary worktree as the working directory; the user-facing workspace remains one canonical directory. Keep changes scoped to the workspace.',
         '- Do not rewrite README.md or AGENTS.md unless the task requires it; the plugin generates them once.',
         '- Keep the repository history readable: commit coherent changes with descriptive messages.',
         "- The workspace calendar panel lists tasks and their branches; use it to open a task's conversation or VS Code worktree.",
@@ -1032,6 +1119,17 @@ function createRuntime(ctx, config) {
     }
     if (record.managed === true) record.pushNoteReady = true
     return true
+  }
+
+  /** Read plugin metadata from a workspace directory when present; malformed files are ignored. */
+  async function readCloudMarker(directory) {
+    try {
+      const raw = await fs.readFile(path.join(directory, MARKER_FILE), 'utf8')
+      const parsed = JSON.parse(raw)
+      return parsed !== null && typeof parsed === 'object' ? parsed : undefined
+    } catch {
+      return undefined
+    }
   }
 
   /** Remove the cloud marker and generated cloud sections from a demoted workspace. */
@@ -1198,6 +1296,11 @@ function createRuntime(ctx, config) {
           record.originChecked = true
         }
       }
+      const markerBefore = await readCloudMarker(directory)
+      if (markerBefore?.plugin === PLUGIN_NAME) {
+        if (typeof markerBefore.workspaceKey === 'string' && markerBefore.workspaceKey !== '') record.workspaceKey = markerBefore.workspaceKey
+        if (typeof markerBefore.settings?.autoReviewEnabled === 'boolean') record.autoReviewEnabled = markerBefore.settings.autoReviewEnabled
+      }
       const docsChanged = await ensureWorkspaceDocs(directory, workspace, record)
       if ((remoteCreated || docsChanged) && autoPush && currentRemote !== undefined) {
         const branchResult = await git(directory, ['branch', '--show-current'])
@@ -1215,6 +1318,8 @@ function createRuntime(ctx, config) {
           current.originChecked = record.originChecked === true
           current.pushNoteReady = record.pushNoteReady === true
           current.managed = true
+          if (record.workspaceKey !== undefined && record.workspaceKey !== null) current.workspaceKey = record.workspaceKey
+          if (typeof record.autoReviewEnabled === 'boolean') current.autoReviewEnabled = record.autoReviewEnabled
           if (record.remoteUrl !== undefined && record.remoteUrl !== null) current.remoteUrl = record.remoteUrl
           if (record.remoteHost !== undefined && record.remoteHost !== null) current.remoteHost = record.remoteHost
           if (record.repoName !== undefined && record.repoName !== null) current.repoName = record.repoName
@@ -1298,7 +1403,7 @@ function createRuntime(ctx, config) {
     if (agents === undefined || sessionTitle === undefined) return
     for (const workspace of workspaces) {
       const record = state.workspaces[String(workspace.id)]
-      if (record === undefined || record.managed !== true) continue
+      if (!taskEnabled(record)) continue
       for (const [sessionId, task] of Object.entries(record.tasks ?? {})) {
         if (task.deletedAt) continue
         if (task.autoBranch === false) continue
@@ -1790,7 +1895,7 @@ function createRuntime(ctx, config) {
           } else if (intent !== undefined) {
             delete st.pending[key]
           }
-          if (record === undefined || record.managed !== true) continue
+          if (!taskEnabled(record)) continue
           if (record.title !== workspace.title) record.title = workspace.title
           if (record.path !== workspace.path) record.path = workspace.path
           for (const sessionId of workspace.sessionIds) {
@@ -1814,9 +1919,10 @@ function createRuntime(ctx, config) {
           }
         }
       })
-      const managedWorkspaces = workspaces.filter(workspace => state.workspaces[String(workspace.id)]?.managed === true)
-      await autoNameTaskBranches(managedWorkspaces)
+      const taskWorkspaces = workspaces.filter(workspace => taskEnabled(state.workspaces[String(workspace.id)]))
+      await autoNameTaskBranches(taskWorkspaces)
       await retryPendingCleanups()
+      await retrySessionCleanups()
       pruneBackgroundTasks()
       for (const workspace of workspaces) {
         const record = state.workspaces[String(workspace.id)]
@@ -1836,7 +1942,7 @@ function createRuntime(ctx, config) {
           const workspace = workspaceForPath(header.cwd)
           if (workspace === undefined) continue
           const record = state.workspaces[String(workspace.id)]
-          if (record?.managed !== true) continue
+          if (!taskEnabled(record)) continue
           const task = record.tasks?.[String(agent.id)]
           if (task !== undefined && (task.deletedAt || task.archivedAt)) continue
           // Do not reset a live agent's working directory on every tick; only
@@ -1867,9 +1973,29 @@ function createRuntime(ctx, config) {
   function findTask(sessionId) {
     const id = String(sessionId)
     for (const record of Object.values(state.workspaces)) {
-      if (record.tasks?.[id] !== undefined) return { record, task: record.tasks[id] }
+      const direct = record.tasks?.[id]
+      if (direct !== undefined) return { record, task: direct }
+      for (const task of Object.values(record.tasks ?? {})) {
+        if (String(task.currentSessionId ?? '') === id || String(task.sessionId ?? '') === id) return { record, task }
+      }
     }
     return undefined
+  }
+
+  /** Locate a task by its stable plugin id. */
+  function findTaskById(taskId) {
+    const id = String(taskId)
+    for (const record of Object.values(state.workspaces)) {
+      for (const task of Object.values(record.tasks ?? {})) {
+        if (String(task.taskId ?? '') === id) return { record, task }
+      }
+    }
+    return undefined
+  }
+
+  /** Whether a workspace can use plugin-managed task branches. */
+  function taskEnabled(record) {
+    return record !== undefined && record !== null && (record.managed === true || record.taskBranches === true)
   }
 
   /** Ensure a branch worktree exists and return its path. */
@@ -1902,7 +2028,23 @@ function createRuntime(ctx, config) {
     const worktrees = await git(directory, ['worktree', 'list', '--porcelain'])
     if (worktrees.ok) {
       const entries = parseWorktrees(worktrees.out)
-      const existing = entries.find(entry => entry.branch === branch)
+      let existing = entries.find(entry => entry.branch === branch)
+      // A completed task may be checked out in the canonical directory for
+      // review. Running it must not reuse the user's canonical checkout:
+      // safely move that checkout back to the default branch, then create the
+      // hidden execution worktree that owns the task branch.
+      if (existing !== undefined && samePath(existing.path, directory) && taskEnabled(record)) {
+        const base = await detectDefaultBranch(directory)
+        if (base !== branch) {
+          const stateNow = await gitWorktreeStatus(directory)
+          if (stateNow.operation !== null || stateNow.dirty) {
+            throw new Error('工作区正在该任务分支上且有未提交修改（或处于 Git 操作中），请先处理后再继续任务')
+          }
+          const switched = await git(directory, ['switch', base])
+          if (!switched.ok) throw new Error(`could not release task branch from canonical workspace: ${switched.err || 'git switch failed'}`)
+          existing = undefined
+        }
+      }
       if (existing !== undefined) {
         task.worktreePath = await ensureTarget(existing.path)
         await ensureDocs(existing.path)
@@ -1950,21 +2092,21 @@ function createRuntime(ctx, config) {
     if (workspace === undefined) return undefined
     await ensureStateLoaded()
     const record = state.workspaces[String(workspaceId)]
-    if (record === undefined || record.managed !== true) return undefined
+    if (!taskEnabled(record)) return undefined
     let task
     await withState(st => {
       const current = st.workspaces[String(workspaceId)]
-      if (current === undefined || current.managed !== true) return
+      if (!taskEnabled(current)) return
       task = ensureTaskRecord(st, workspace, sessionId, undefined)
     })
     if (task === undefined) return undefined
     if (task.deletedAt) return task.worktreePath ?? workspace.path
     return withWorkspaceChain(workspaceId, async () => {
       const current = state.workspaces[String(workspaceId)]
-      if (current === undefined || current.managed !== true) return undefined
-      if (current.gitStatus !== 'ok') await ensureWorkspaceRepository(workspaceId)
+      if (!taskEnabled(current)) return undefined
+      if (current.managed === true && current.gitStatus !== 'ok') await ensureWorkspaceRepository(workspaceId)
       const refreshed = state.workspaces[String(workspaceId)]
-      if (refreshed === undefined || refreshed.managed !== true) return undefined
+      if (!taskEnabled(refreshed)) return undefined
       const currentTask = refreshed.tasks?.[String(sessionId)]
       if (currentTask === undefined) return undefined
       if (currentTask.deletedAt) return currentTask.worktreePath ?? workspace.path
@@ -1999,8 +2141,9 @@ function createRuntime(ctx, config) {
     const sessionId = target?.session?.id !== undefined
       ? String(target.session.id)
       : (target?.id === undefined ? undefined : String(target.id))
+    if (sessionId === undefined || suppressedAutoPrepare.has('*') || suppressedAutoPrepare.has(sessionId)) return Promise.resolve()
     const header = target?.session?.header ?? target?.header
-    if (sessionId === undefined || header === undefined || header === null || header.origin === 'subagent') return Promise.resolve()
+    if (header === undefined || header === null || header.origin === 'subagent') return Promise.resolve()
     const inFlight = preparationJobs.get(sessionId)
     if (inFlight !== undefined) return inFlight
     if (state === undefined) return Promise.resolve()
@@ -2009,7 +2152,7 @@ function createRuntime(ctx, config) {
     const workspaceId = String(workspace.id)
     const record = state.workspaces?.[workspaceId]
     const pending = state.pending?.[pathKey(workspace.path)]
-    if (record?.managed !== true && pending?.mode !== 'cloud') return Promise.resolve()
+    if (!taskEnabled(record) && pending?.mode !== 'cloud') return Promise.resolve()
     const task = record?.tasks?.[sessionId]
     if (task?.prepare?.status === 'cancelled') return Promise.resolve()
     if (task?.prepare?.status === 'ready' && typeof task.worktreePath === 'string' && existsSync(task.worktreePath)) {
@@ -2065,11 +2208,11 @@ function createRuntime(ctx, config) {
         throwIfPreparationCancelled(meta)
       }
       let record = state.workspaces?.[workspaceId]
-      if (record === undefined || record.managed !== true) return
+      if (!taskEnabled(record)) return
       let task
       await withState(st => {
         const current = st.workspaces[workspaceId]
-        if (current === undefined || current.managed !== true) return
+        if (!taskEnabled(current)) return
         task = ensureTaskRecord(st, liveWorkspace, sessionId, header)
         task.prepare = {
           status: 'running',
@@ -2078,6 +2221,10 @@ function createRuntime(ctx, config) {
           error: null,
           attempts: Number.isInteger(task.prepare?.attempts) ? task.prepare.attempts : 0,
           retryAt: null,
+        }
+        if (task.phase === 'completed' && task.merge?.state !== 'merged' && task.phase !== 'archived' && task.phase !== 'archiving') {
+          task.phase = 'active'
+          task.completedAt = null
         }
       })
       if (task === undefined) return
@@ -2088,7 +2235,7 @@ function createRuntime(ctx, config) {
       throwIfPreparationCancelled(meta)
       let worktree = task.worktreePath
       if (typeof worktree !== 'string' || worktree === '' || !existsSync(worktree)) {
-        if (record.gitStatus !== 'ok') {
+        if (record.managed === true && record.gitStatus !== 'ok') {
           await ensureWorkspaceRepository(workspaceId)
           record = state.workspaces?.[workspaceId]
           if (record === undefined || record.gitStatus !== 'ok') {
@@ -2158,7 +2305,7 @@ function createRuntime(ctx, config) {
     if (workspace === undefined) return
     await withState(st => {
       const current = st.workspaces[String(workspaceId)]
-      if (current === undefined || current.managed !== true) return
+      if (!taskEnabled(current)) return
       const task = ensureTaskRecord(st, workspace, sessionId, undefined)
       task.prepare = {
         status: 'cancelled',
@@ -2180,7 +2327,7 @@ function createRuntime(ctx, config) {
     preparationRetryAt.set(String(sessionId), now + delay)
     await withState(st => {
       const current = st.workspaces[String(workspaceId)]
-      if (current === undefined || current.managed !== true) return
+      if (!taskEnabled(current)) return
       const task = ensureTaskRecord(st, workspace, sessionId, header)
       task.error = message
       task.prepare = {
@@ -2217,7 +2364,7 @@ function createRuntime(ctx, config) {
     if (workspace === undefined) return
     const record = state.workspaces?.[String(workspace.id)]
     const pending = state.pending?.[pathKey(workspace.path)]
-    if (record?.managed !== true && pending?.mode !== 'cloud') return
+    if (!taskEnabled(record) && pending?.mode !== 'cloud') return
     const task = record?.tasks?.[String(agent.id)]
     if (task?.prepare?.status === 'ready' && typeof task.worktreePath === 'string' && existsSync(task.worktreePath)) return
     const settled = await waitForPromise(prepareSession(agent), PREPARE_GATE_TIMEOUT_MS)
@@ -2245,7 +2392,7 @@ function createRuntime(ctx, config) {
         target.autoBranch = false
       }
     })
-    if (found.record.managed !== true) return trimmed
+    if (!taskEnabled(found.record)) return trimmed
     const worktree = await ensureTaskWorktree(workspace.id, sessionId)
     if (worktree !== undefined) {
       const agents = ctx.get('agents')
@@ -2357,6 +2504,95 @@ function createRuntime(ctx, config) {
     return target
   }
 
+  /** Open the canonical workspace directory with the platform file manager. */
+  async function openWorkspaceDirectory(workspaceId) {
+    const workspace = ctx.workspaceRegistry.get(workspaceId)
+    if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+    const target = path.resolve(workspace.path)
+    let stat
+    try {
+      stat = await fs.stat(target)
+    } catch {
+      throw cleanupError('path_missing', `工作区目录不存在：${target}`, 404)
+    }
+    if (!stat.isDirectory()) throw cleanupError('path_missing', `工作区路径不是目录：${target}`, 400)
+    let command
+    let args
+    if (process.platform === 'darwin') {
+      command = 'open'
+      args = [target]
+    } else if (process.platform === 'win32') {
+      command = 'explorer.exe'
+      args = [target]
+    } else {
+      command = 'xdg-open'
+      args = [target]
+    }
+    try {
+      const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true })
+      child.on('error', error => {
+        ctx.logger.warn(`workspace-calendar: file manager failed for ${target}: ${String(error)}`)
+      })
+      child.unref()
+    } catch (error) {
+      throw cleanupError('open_failed', `无法打开工作区目录：${String(error?.message ?? error)}`, 500)
+    }
+    return { opened: true, workspaceId: String(workspace.id), path: target }
+  }
+
+  /** Explain recent Git state so branch switching never overwrites in-flight work. */
+  async function gitWorktreeStatus(directory) {
+    if (!existsSync(directory)) return { dirty: false, files: [], operation: null }
+    const status = await git(directory, ['status', '--porcelain'])
+    const files = status.ok
+      ? status.out.split(/\r?\n/).filter(Boolean).map(line => line.slice(3)).slice(0, 40)
+      : []
+    const gitDirResult = await git(directory, ['rev-parse', '--absolute-git-dir'])
+    let operation = null
+    if (gitDirResult.ok) {
+      const gitDir = gitDirResult.out
+      for (const [file, label] of [['MERGE_HEAD', 'merge'], ['REBASE_HEAD', 'rebase'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['BISECT_LOG', 'bisect']]) {
+        if (existsSync(path.join(gitDir, file))) { operation = label; break }
+      }
+      if (operation === null && existsSync(path.join(gitDir, 'rebase-merge'))) operation = 'rebase'
+    }
+    return { dirty: status.ok && status.out !== '', files, operation }
+  }
+
+  /** Check out a task branch into the canonical workspace directory without force. */
+  async function switchCanonicalToTaskBranch(workspace, branch) {
+    const directory = path.resolve(workspace.path)
+    const worktrees = await git(directory, ['worktree', 'list', '--porcelain'])
+    const entries = worktrees.ok ? parseWorktrees(worktrees.out).map(entry => ({ ...entry, path: path.resolve(entry.path) })) : []
+    const occupiedElsewhere = entries.find(entry => entry.branch === branch && !samePath(entry.path, directory))
+    if (occupiedElsewhere !== undefined) {
+      return { ok: false, code: 'branch_occupied', path: occupiedElsewhere.path, message: '该分支正在被另一个 worktree 检出' }
+    }
+    const current = await git(directory, ['branch', '--show-current'])
+    if (current.ok && current.out === branch) return { ok: true, switched: false, path: directory, branch }
+    const stateNow = await gitWorktreeStatus(directory)
+    if (stateNow.operation !== null) {
+      return { ok: false, code: 'git_operation_in_progress', message: `工作区正在 ${stateNow.operation}，不能切换分支`, operation: stateNow.operation }
+    }
+    if (stateNow.dirty) {
+      return { ok: false, code: 'dirty_worktree', message: '工作区有未提交修改，未切换分支', files: stateNow.files }
+    }
+    if (!(await branchExists(directory, branch))) {
+      const remote = await remoteUrl(directory)
+      const info = parseRemoteInfo(remote)
+      const token = await resolveGithubToken()
+      const fetch = await git(directory, [...githubAuthArgs(token, info?.kind), 'fetch', 'origin', `refs/heads/${branch}:refs/remotes/origin/${branch}`])
+      if (!fetch.ok) return { ok: false, code: 'branch_missing', message: `任务分支不存在：${branch}` }
+      const created = await git(directory, ['switch', '--track', `origin/${branch}`])
+      if (!created.ok) return { ok: false, code: 'git_failed', message: created.err || 'git switch failed' }
+      return { ok: true, switched: true, path: directory, branch, previousBranch: current.out || null }
+    }
+    const previousBranch = current.ok && current.out !== '' ? current.out : null
+    const switched = await git(directory, ['switch', branch])
+    if (!switched.ok) return { ok: false, code: 'git_failed', message: switched.err || 'git switch failed', previousBranch }
+    return { ok: true, switched: true, path: directory, branch, previousBranch }
+  }
+
   /** Open a task or workspace in VS Code. */
   async function openTarget(sessionId, workspaceId) {
     await ensureStateLoaded()
@@ -2381,15 +2617,488 @@ function createRuntime(ctx, config) {
         return { path: await openVscode(target), sessionId: String(sessionId), branch: found.task.branch }
       }
       if (workspace === undefined) throw new Error('workspace is no longer registered')
-      const worktree = found.record.managed === true ? await ensureTaskWorktree(workspace.id, sessionId) : undefined
+      if (!taskEnabled(found.record)) {
+        const target = found.task.worktreePath ?? found.record.path ?? workspace.path
+        if (!existsSync(target)) throw new Error(`directory is missing: ${target}`)
+        return { path: await openVscode(target), sessionId: String(sessionId), branch: found.task.branch }
+      }
+      if (found.task.phase === 'completed' || found.task.phase === 'archived') {
+        const switched = await switchCanonicalToTaskBranch(workspace, found.task.branch)
+        if (!switched.ok) {
+          throw cleanupError(switched.code ?? 'branch_switch_failed', switched.message ?? 'could not switch branch', 409)
+        }
+        return {
+          path: await openVscode(workspace.path),
+          sessionId: String(sessionId),
+          branch: found.task.branch,
+          switched: switched.switched === true,
+          previousBranch: switched.previousBranch ?? null,
+        }
+      }
+      const worktree = await ensureTaskWorktree(workspace.id, sessionId)
       const target = worktree ?? found.record.path ?? workspace.path
       if (!existsSync(target)) throw new Error(`directory is missing: ${target}`)
-      return { path: await openVscode(target), sessionId: String(sessionId), branch: found.task.branch }
+      return {
+        path: await openVscode(target),
+        sessionId: String(sessionId),
+        branch: found.task.branch,
+        switched: false,
+        mode: samePath(target, workspace.path) ? 'workspace' : 'runtime',
+      }
     }
     const workspace = ctx.workspaceRegistry.get(workspaceId)
     if (workspace === undefined) throw new Error(`unknown workspace: ${workspaceId}`)
     if (!existsSync(workspace.path)) throw new Error(`directory is missing: ${workspace.path}`)
     return { path: await openVscode(workspace.path), workspaceId: String(workspace.id) }
+  }
+
+  /** Human title for a task used by commit messages and review requests. */
+  function taskDisplayTitle(task) {
+    if (typeof task.goal === 'string' && task.goal.trim() !== '') return task.goal.trim().slice(0, 120)
+    try {
+      const session = ctx.get('sessions')?.get(task.currentSessionId)
+      const text = session === undefined ? '' : firstUserMessageText(session)
+      if (text !== '') return text.split(/\r?\n/).find(line => line.trim() !== '')?.trim().slice(0, 120) || task.branch
+    } catch { /* title is best-effort */ }
+    return task.branch || 'Task'
+  }
+
+  /** Fetch the current PR state and map it to the stored review record. */
+  async function refreshReviewRecord(review) {
+    if (review === null || review === undefined) return review
+    if (review.provider !== 'github') return { ...review, lastSyncedAt: new Date().toISOString() }
+    const segments = String(review.repository ?? '').split('/')
+    if (segments.length !== 2) return { ...review, lastError: 'invalid GitHub repository' }
+    const [owner, repo] = segments
+    const response = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${encodeURIComponent(review.number)}`)
+    if (!response.ok || response.body === undefined) {
+      return { ...review, lastError: `GitHub PR lookup failed (${response.status})`, lastSyncedAt: new Date().toISOString() }
+    }
+    const pr = response.body
+    const merged = pr.merged === true || pr.merged_at !== undefined && pr.merged_at !== null
+    const state = merged ? 'merged' : pr.state === 'open' ? 'open' : pr.state === 'closed' ? 'closed' : 'unknown'
+    return {
+      ...review,
+      state,
+      url: typeof pr.html_url === 'string' ? pr.html_url : review.url,
+      headSha: typeof pr.head?.sha === 'string' ? pr.head.sha : review.headSha,
+      lastSyncedAt: new Date().toISOString(),
+      lastError: null,
+    }
+  }
+
+  /** Create or reuse the open GitHub pull request for a completed task. */
+  async function ensureGithubReview(workspace, task, baseBranch) {
+    const remote = await remoteUrl(workspace.path)
+    const info = parseRemoteInfo(remote)
+    if (info?.kind !== 'github') {
+      const error = new Error('当前远端不支持自动创建审查请求（首期支持 GitHub）')
+      error.code = 'review_provider_unavailable'
+      throw error
+    }
+    const token = await resolveGithubToken()
+    if (token === '') {
+      const error = new Error('GitHub token is not configured; cannot create a review request')
+      error.code = 'github-not-configured'
+      throw error
+    }
+    const owner = info.owner
+    const repo = info.repo
+    const repository = info.fullName
+    const head = `${owner}:${task.branch}`
+    const listPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&head=${encodeURIComponent(head)}&base=${encodeURIComponent(baseBranch)}`
+    const listed = await githubRequest(listPath)
+    let pr
+    if (listed.ok && Array.isArray(listed.body) && listed.body.length > 0) pr = listed.body[0]
+    if (pr === undefined) {
+      const title = taskDisplayTitle(task)
+      const body = [
+        `Automated review request for task \`${task.taskId}\`.`,
+        '',
+        `Branch: \`${task.branch}\` → \`${baseBranch}\``,
+        '',
+        'Created by dsh-dafeiyu-workspace when the task was completed. This request is never merged automatically.',
+      ].join('\n')
+      const created = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title, head: task.branch, base: baseBranch, body }),
+      })
+      if (!created.ok || created.body === undefined) {
+        const raced = await githubRequest(listPath)
+        if (!(raced.ok && Array.isArray(raced.body) && raced.body.length > 0)) {
+          throw new Error(`GitHub pull request creation failed (${created.status}): ${created.body?.message ?? JSON.stringify(created.body)}`)
+        }
+        pr = raced.body[0]
+      } else {
+        pr = created.body
+      }
+    }
+    const merged = pr.merged === true || pr.merged_at !== undefined && pr.merged_at !== null
+    return {
+      provider: 'github',
+      repository,
+      number: Number(pr.number),
+      url: String(pr.html_url ?? ''),
+      state: merged ? 'merged' : pr.state === 'open' ? 'open' : pr.state === 'closed' ? 'closed' : 'unknown',
+      headBranch: task.branch,
+      baseBranch,
+      headSha: typeof pr.head?.sha === 'string' ? pr.head.sha : undefined,
+      lastSyncedAt: new Date().toISOString(),
+      lastError: null,
+    }
+  }
+
+  /** Remove a completed task's hidden runtime worktree, without touching canonical workspace files. */
+  async function removeRuntimeWorktreeForCompletion(workspace, task) {
+    const worktree = task.worktreePath
+    if (typeof worktree !== 'string' || worktree === '' || !existsSync(worktree)) return { removed: true, skipped: true }
+    if (samePath(worktree, workspace.path)) return { removed: true, skipped: true, canonical: true }
+    const status = await gitWorktreeStatus(worktree)
+    if (status.dirty) {
+      throw cleanupError('dirty_worktree', `worktree has uncommitted changes: ${status.files.slice(0, 5).join(', ')}`, 409)
+    }
+    const result = await git(workspace.path, ['worktree', 'remove', worktree])
+    if (!result.ok) {
+      await git(workspace.path, ['worktree', 'prune'])
+      if (!existsSync(worktree)) return { removed: true }
+      throw cleanupError('worktree_remove_failed', `git worktree remove failed: ${result.err || result.out || 'git failed'}`, 500)
+    }
+    await git(workspace.path, ['worktree', 'prune'])
+    return { removed: true }
+  }
+
+  /**
+   * Explicit task completion. Commits the runtime worktree to the task branch,
+   * releases it, and optionally creates/reuses a GitHub review request.
+   */
+  async function completeTask(sessionId, options = {}) {
+    await ensureStateLoaded()
+    const found = findTask(sessionId)
+    if (found === undefined) throw cleanupError('unknown_task', `unknown task: ${sessionId}`, 404)
+    const record = found.record
+    const task = found.task
+    if (!taskEnabled(record)) throw cleanupError('not_task_workspace', '该工作区未启用任务分支', 400)
+    if (task.deletedAt) throw cleanupError('task_deleted', '任务已删除', 400)
+    if (task.phase === 'archived' || task.phase === 'archiving') throw cleanupError('task_archived', '任务已归档，不能再完成任务', 400)
+    if (task.phase === 'completed') {
+      const alreadyReview = task.review === null || task.review === undefined ? null : task.review
+      return { ok: true, alreadyCompleted: true, taskId: task.taskId, phase: task.phase, review: alreadyReview, reviewError: task.reviewError ?? null }
+    }
+    const workspace = ctx.workspaceRegistry.get(record.workspaceId)
+    if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+    let worktree = task.worktreePath
+    if (typeof worktree !== 'string' || worktree === '' || !existsSync(worktree)) {
+      worktree = await ensureTaskWorktree(workspace.id, sessionId)
+    }
+    if (typeof worktree !== 'string' || worktree === '' || !existsSync(worktree)) {
+      throw cleanupError('worktree_missing', '找不到任务的运行 worktree', 409)
+    }
+    const current = await git(worktree, ['branch', '--show-current'])
+    if (!current.ok || current.out !== task.branch) {
+      throw cleanupError('wrong_branch', `任务 worktree 当前不在 ${task.branch} 上`, 409)
+    }
+    const status = await gitWorktreeStatus(worktree)
+    if (options.dryRun === true) {
+      return { ok: true, dryRun: true, taskId: task.taskId, branch: task.branch, phase: task.phase, dirty: status.dirty, files: status.files }
+    }
+    if (status.dirty && options.confirmDirty !== true) {
+      throw cleanupError('dirty_worktree', `任务 worktree 有未提交修改：${status.files.slice(0, 12).join(', ')}。确认后再完成任务。`, 409)
+    }
+    let committed = false
+    if (status.dirty) {
+      await ensureIdentity(worktree)
+      const added = await git(worktree, ['add', '-A'])
+      if (!added.ok) throw cleanupError('commit_failed', `git add failed: ${added.err || added.out || 'git failed'}`, 500)
+      const title = taskDisplayTitle(task)
+      const commit = await git(worktree, ['commit', '-m', `chore(task): ${title}`])
+      if (!commit.ok && !/nothing to commit|no changes added/i.test(`${commit.err}\n${commit.out}`)) {
+        throw cleanupError('commit_failed', `git commit failed: ${commit.err || commit.out || 'git failed'}`, 500)
+      }
+      committed = commit.ok
+    }
+    const baseBranch = task.baseBranch || await detectDefaultBranch(workspace.path)
+    const diff = await git(worktree, ['diff', '--name-only', `${baseBranch}...${task.branch}`])
+    const changed = diff.ok && diff.out.trim() !== ''
+    let review = task.review ?? null
+    let reviewError = null
+    if (record.autoReviewEnabled === true && changed) {
+      try {
+        const token = await resolveGithubToken()
+        if (token === '') {
+          const error = new Error('GitHub token is not configured; cannot create a review request')
+          error.code = 'github-not-configured'
+          throw error
+        }
+        const pushed = await pushBranch(worktree, task.branch, token)
+        if (!pushed.ok) throw new Error(`git push failed: ${pushed.error}`)
+        review = await ensureGithubReview(workspace, task, baseBranch)
+      } catch (error) {
+        reviewError = error instanceof Error ? error.message : String(error)
+        ctx.logger.warn(`workspace-calendar: review request failed for ${task.taskId}: ${reviewError}`)
+      }
+    }
+    const removed = await removeRuntimeWorktreeForCompletion(workspace, task)
+    const now = new Date().toISOString()
+    const merged = review?.state === 'merged'
+    let savedReview = review
+    await withState(st => {
+      const currentRecord = st.workspaces[String(record.workspaceId)]
+      const target = currentRecord?.tasks?.[String(sessionId)]
+      if (target === undefined) return
+      target.phase = 'completed'
+      target.completedAt = now
+      target.baseBranch = baseBranch
+      target.worktreePath = null
+      target.prepare = null
+      target.review = savedReview
+      target.reviewError = reviewError
+      target.merge = merged
+        ? { state: 'merged', detectedBy: 'provider', at: now }
+        : { state: 'unmerged' }
+    })
+    return {
+      ok: true,
+      taskId: task.taskId,
+      phase: 'completed',
+      branch: task.branch,
+      changed,
+      committed,
+      review: savedReview,
+      reviewError,
+      worktreeRemoved: removed.removed === true,
+      switchedMessage: record.autoReviewEnabled === true && changed && reviewError !== null
+        ? '完成并提交成功，但审查请求创建失败；请修复后重试。'
+        : null,
+    }
+  }
+
+  /** Finalise one completed task: refresh its review state, then remove its worktree and branches. */
+  async function archiveTaskFinal(sessionId, options = {}) {
+    await ensureStateLoaded()
+    const found = findTask(sessionId)
+    if (found === undefined) throw cleanupError('unknown_task', `unknown task: ${sessionId}`, 404)
+    const record = found.record
+    const task = found.task
+    const workspace = ctx.workspaceRegistry.get(record.workspaceId)
+    if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+    if (!taskEnabled(record)) throw cleanupError('not_task_workspace', '该工作区未启用任务分支', 400)
+    if (task.phase === 'archived') return { ok: true, alreadyArchived: true, taskId: task.taskId, branch: task.branch }
+    if (task.phase !== 'completed' && task.phase !== 'archiving') {
+      throw cleanupError('not_completed', '只有已完成的任务才能归档', 409)
+    }
+    let review = task.review ?? null
+    let reviewError = null
+    if (review !== null && (review.state === 'open' || review.state === 'unknown')) {
+      try { review = await refreshReviewRecord(review) } catch (error) { reviewError = error instanceof Error ? error.message : String(error) }
+    }
+    const baseBranch = task.baseBranch || await detectDefaultBranch(workspace.path)
+    const ancestry = await branchMergeInfo(workspace.path, task.branch, baseBranch)
+    const providerMerged = review?.state === 'merged'
+    if (!providerMerged && !ancestry.merged && options.discardUnmerged !== true) {
+      throw cleanupError('branch_unmerged', `任务分支 ${task.branch} 尚未合并到 ${baseBranch}。请先合并，或明确选择放弃改动后归档。`, 409)
+    }
+    const currentBranch = await git(workspace.path, ['branch', '--show-current'])
+    if (currentBranch.ok && currentBranch.out === task.branch) {
+      const canonicalStatus = await gitWorktreeStatus(workspace.path)
+      if (canonicalStatus.operation !== null || canonicalStatus.dirty) {
+        throw cleanupError('dirty_worktree', '工作区当前在该任务分支上且有未提交修改（或处于 Git 操作中），不能归档', 409)
+      }
+    }
+    if (task.worktreePath && existsSync(task.worktreePath) && !samePath(task.worktreePath, workspace.path)) {
+      const runtimeStatus = await gitWorktreeStatus(task.worktreePath)
+      if (runtimeStatus.dirty) throw cleanupError('dirty_worktree', '任务 worktree 仍有未提交修改，不能归档', 409)
+    }
+    const now = new Date().toISOString()
+    await withState(st => {
+      const target = st.workspaces[String(record.workspaceId)]?.tasks?.[String(sessionId)]
+      if (target === undefined) return
+      target.archivedAt = now
+      target.phase = 'archiving'
+      if (review !== null) target.review = review
+      target.reviewError = reviewError ?? target.reviewError ?? null
+      target.merge = providerMerged || ancestry.merged
+        ? { state: 'merged', detectedBy: providerMerged ? 'provider' : 'ancestry', at: now }
+        : target.merge ?? { state: 'unmerged' }
+      target.baseBranch = baseBranch
+    })
+    try {
+      await ctx.workspaceRegistry.archiveSession(sessionId, { stopActivity: true })
+    } catch (error) {
+      ctx.logger.warn(`workspace-calendar: could not hide archived task session ${sessionId}: ${String(error)}`)
+    }
+    try {
+      const info = await inspectCleanup(workspace.id, sessionId)
+      if (!info.canDelete) {
+        const blocker = info.blockers[0]
+        throw cleanupError(blocker?.code ?? 'cannot_archive', blocker?.message ?? 'task cannot be archived', 409)
+      }
+      const worktreeResult = await removeTaskWorktree(workspace, info, false)
+      const remoteResult = await deleteTaskRemoteBranch(workspace, info, options.remoteBranches)
+      const localResult = await deleteTaskBranch(workspace, info, providerMerged || options.discardUnmerged === true)
+      await withState(st => {
+        const target = st.workspaces[String(record.workspaceId)]?.tasks?.[String(sessionId)]
+        if (target === undefined) return
+        target.phase = 'archived'
+        target.archivedAt = now
+        target.cleanup = {
+          state: remoteResult.deleted || remoteResult.skipped ? 'done' : 'pending',
+          pendingSteps: remoteResult.deleted || remoteResult.skipped ? [] : ['remote-branch'],
+          lastError: remoteResult.pending?.lastError ?? remoteResult.error ?? null,
+          retryAt: null,
+        }
+      })
+      return {
+        ok: true,
+        taskId: task.taskId,
+        phase: 'archived',
+        branch: task.branch,
+        worktreeRemoved: worktreeResult.removed === true,
+        localBranchDeleted: localResult.deleted === true,
+        remoteBranchDeleted: remoteResult.deleted === true || remoteResult.skipped === true,
+        remotePending: remoteResult.deleted !== true && remoteResult.skipped !== true,
+        reviewError,
+      }
+    } catch (error) {
+      await withState(st => {
+        const target = st.workspaces[String(record.workspaceId)]?.tasks?.[String(sessionId)]
+        if (target !== undefined) target.phase = 'completed'
+      })
+      throw error
+    }
+  }
+
+  /** Finalise an entire workspace after all of its plugin tasks have been archived. */
+  async function archiveWorkspaceFinal(workspaceId, options = {}) {
+    await ensureStateLoaded()
+    const workspace = ctx.workspaceRegistry.get(workspaceId)
+    if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+    const record = state.workspaces[String(workspace.id)]
+    if (!taskEnabled(record)) throw cleanupError('not_task_workspace', '该工作区未启用任务分支', 400)
+    if (record.lifecycle === 'archived') return { ok: true, alreadyArchived: true, workspaceId: String(workspace.id) }
+    const active = Object.values(record.tasks ?? {}).filter(task => !task.deletedAt && task.phase !== 'archived')
+    if (active.length > 0) {
+      throw cleanupError('tasks_unfinished', `还有 ${active.length} 个任务未归档，不能归档整个工作区`, 409)
+    }
+    const status = await gitWorktreeStatus(workspace.path)
+    if (status.dirty || status.operation !== null) throw cleanupError('dirty_worktree', '工作区有未提交修改或 Git 操作进行中，不能归档', 409)
+    const branches = await listBranches(workspace.path)
+    const leftover = []
+    for (const branch of branches) {
+      if (branch === await detectDefaultBranch(workspace.path)) continue
+      const taskUses = Object.values(record.tasks ?? {}).some(task => task.branch === branch && task.branchCreatedByPlugin !== false)
+      if (taskUses) leftover.push(branch)
+    }
+    if (leftover.length > 0 && options.discardBranches !== true) {
+      throw cleanupError('branches_left', `仍有插件任务分支未清理：${leftover.join(', ')}`, 409)
+    }
+    if (leftover.length > 0) {
+      for (const branch of leftover) await git(workspace.path, ['branch', '-D', branch])
+    }
+    const now = new Date().toISOString()
+    await withState(st => {
+      const current = st.workspaces[String(workspace.id)]
+      if (current !== undefined) {
+        current.lifecycle = 'archived'
+        current.visibility = 'hidden'
+        current.archivedAt = now
+      }
+    })
+    return { ok: true, workspaceId: String(workspace.id), archivedAt: now, keptBranch: await detectDefaultBranch(workspace.path) }
+  }
+
+  /** Refresh GitHub state for open review requests (called opportunistically by polling). */
+  let reviewRefreshRunning = false
+  let reviewRefreshAt = 0
+  async function refreshPendingReviews() {
+    if (reviewRefreshRunning || Date.now() - reviewRefreshAt < TODO_SYNC_TTL_MS) return
+    reviewRefreshRunning = true
+    reviewRefreshAt = Date.now()
+    try {
+      await ensureStateLoaded()
+      for (const record of Object.values(state.workspaces)) {
+        for (const task of Object.values(record.tasks ?? {})) {
+          if (task.review === null || task.review === undefined) continue
+          if (task.review.state !== 'open' && task.review.state !== 'unknown') continue
+          try {
+            const updated = await refreshReviewRecord(task.review)
+            await withState(st => {
+              const target = st.workspaces[String(record.workspaceId)]?.tasks?.[task.currentSessionId]
+              if (target === undefined) return
+              target.review = updated
+              if (updated.state === 'merged') {
+                target.merge = { state: 'merged', detectedBy: 'provider', at: new Date().toISOString() }
+              }
+            })
+          } catch (error) {
+            ctx.logger.warn(`workspace-calendar: review refresh failed for ${task.taskId}: ${String(error)}`)
+          }
+        }
+      }
+    } finally {
+      reviewRefreshRunning = false
+    }
+  }
+
+  /** Persist the review switch locally and synchronously update marker metadata. */
+  async function setAutoReview(workspaceId, enabled) {
+    await ensureStateLoaded()
+    const workspace = ctx.workspaceRegistry.get(workspaceId)
+    if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+    const record = state.workspaces[String(workspaceId)]
+    if (record?.managed !== true) throw cleanupError('not_managed', '只有大肥鱼工作区可设置自动审查请求', 400)
+    await withState(st => {
+      const current = st.workspaces[String(workspaceId)]
+      if (current !== undefined) current.autoReviewEnabled = enabled === true
+    })
+    let metadataSaved = false
+    try {
+      const currentBranch = await git(workspace.path, ['branch', '--show-current'])
+      const base = await detectDefaultBranch(workspace.path)
+      // Never put workspace settings on a task branch. If the canonical
+      // checkout is currently reviewing another branch, keep the local
+      // setting and leave the metadata commit for that checkout's branch
+      // switch; the default-branch file is not contaminated.
+      if (currentBranch.ok && currentBranch.out === base) {
+        const marker = path.join(workspace.path, MARKER_FILE)
+        const next = JSON.parse(JSON.stringify(markerPayload(workspace, state.workspaces[String(workspaceId)])))
+        await fs.writeFile(marker, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+        const add = await git(workspace.path, ['add', '--', MARKER_FILE])
+        if (add.ok) {
+          const commit = await git(workspace.path, ['commit', '-m', `chore: ${enabled ? 'enable' : 'disable'} automatic review requests`, '--', MARKER_FILE])
+          metadataSaved = commit.ok || /nothing to commit/i.test(`${commit.err}\n${commit.out}`)
+        }
+        if (autoPush === true && metadataSaved) {
+          const token = await resolveGithubToken()
+          const remote = await remoteUrl(workspace.path)
+          const info = parseRemoteInfo(remote)
+          if (token !== '' && info?.kind === 'github') await pushBranch(workspace.path, base, token)
+        }
+      }
+    } catch (error) {
+      ctx.logger.warn(`workspace-calendar: could not persist auto-review metadata: ${String(error)}`)
+    }
+    return { ok: true, workspaceId: String(workspaceId), autoReviewEnabled: enabled === true, metadataSaved }
+  }
+
+  /** Enable task branches for a regular workspace; explicit init is the only way to add Git here. */
+  async function enableTaskBranches(workspaceId, options = {}) {
+    await ensureStateLoaded()
+    const workspace = ctx.workspaceRegistry.get(workspaceId)
+    if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+    const info = await workspaceGitInfo(workspace.path, { fresh: true })
+    if (!info.hasGit) {
+      if (options.initialize !== true) {
+        throw cleanupError('not_git_repo', '该目录不是 Git 仓库；确认后可初始化仓库并启用任务分支', 409)
+      }
+      await initializeRepository(workspace.path)
+    }
+    const record = ensureWorkspaceRecord(state, workspace, false)
+    await withState(st => {
+      const current = ensureWorkspaceRecord(st, workspace, false)
+      current.taskBranches = true
+    })
+    return { ok: true, workspaceId: String(workspaceId), taskBranches: true, initialized: !info.hasGit }
   }
 
   /** Push every branch of a workspace. */
@@ -2809,7 +3518,7 @@ function createRuntime(ctx, config) {
     const root = await cachedRepositoryRoot(workspacePath)
     const refs = []
     for (const [id, record] of Object.entries(state.workspaces)) {
-      if (record.managed !== true) continue
+      if (!taskEnabled(record)) continue
       const registered = ctx.workspaceRegistry.get(id)
       const directory = registered?.path ?? record.path
       if (directory === undefined || directory === null || directory === '' || !existsSync(directory)) continue
@@ -2865,7 +3574,7 @@ function createRuntime(ctx, config) {
     const workspace = ctx.workspaceRegistry.get(workspaceId)
     if (workspace === undefined) throw cleanupError('unknown-workspace', `unknown workspace: ${workspaceId}`, 404)
     const record = state.workspaces[String(workspace.id)]
-    if (record?.managed !== true) throw cleanupError('workspace-not-managed', 'workspace is not a cloud workspace', 400)
+    if (!taskEnabled(record)) throw cleanupError('not_task_workspace', 'workspace does not have task branches', 400)
     const task = record.tasks?.[String(sessionId)]
     if (task === undefined) throw cleanupError('unknown-task', `unknown task: ${sessionId}`, 404)
     const archived = task.archivedAt !== undefined && task.archivedAt !== null
@@ -3138,6 +3847,595 @@ function createRuntime(ctx, config) {
     return { live, fileDeleted, filePath, pending, warning }
   }
 
+  /** Read the raw event log for a session without requiring it to be live. */
+  async function readSessionEvents(sessionId) {
+    const query = ctx.get('sessionQuery')
+    if (query?.readSession !== undefined) {
+      try {
+        const snapshot = await query.readSession(sessionId)
+        if (Array.isArray(snapshot?.events)) return snapshot.events
+      } catch (error) {
+        ctx.logger.warn(`workspace-calendar: sessionQuery.readSession failed for ${sessionId}: ${String(error)}`)
+      }
+    }
+    const session = ctx.get('sessions')?.get?.(sessionId)
+    if (session !== undefined && typeof session.snapshotEvents === 'function') {
+      try { return session.snapshotEvents() } catch { return [] }
+    }
+    return []
+  }
+
+  /** If the session controller reports an active turn or pending input, block destructive conversation edits. */
+  async function sessionBusy(sessionId) {
+    const controller = ctx.get('sessionController')
+    if (controller?.state === undefined) return false
+    try {
+      const stateNow = await controller.state({ sessionId }, AbortSignal.timeout(5_000))
+      return stateNow?.running === true || (Array.isArray(stateNow?.pendingInput) && stateNow.pendingInput.length > 0)
+    } catch (error) {
+      ctx.logger.warn(`workspace-calendar: session state failed for ${sessionId}: ${String(error)}`)
+      return false
+    }
+  }
+
+  /** Find a durable user message event by the id the Chat UI passes to user-actions. */
+  function findUserMessageEvent(events, messageId) {
+    for (const event of events) {
+      if (event?.type !== 'user/message') continue
+      if (String(event.data?.id ?? '') !== String(messageId)) continue
+      return event
+    }
+    return undefined
+  }
+
+  /** Extract plain text from a DSH user message; reject messages with non-text attachments. */
+  function editableTextOfUserMessage(event) {
+    const content = Array.isArray(event?.data?.content) ? event.data.content : []
+    if (!content.every(block => block !== null && typeof block === 'object' && block.type === 'text')) {
+      throw cleanupError('unsupported_message', '带有图片或文件附件的消息暂不支持编辑', 400)
+    }
+    return content.map(block => typeof block.text === 'string' ? block.text : '').join('\n')
+  }
+
+  /** Select a completed-turn boundary before the target user message. */
+  function forkBoundaryBefore(events, targetSeq) {
+    const before = events.filter(event => Number(event?.seq) < Number(targetSeq)).sort((a, b) => Number(a.seq) - Number(b.seq))
+    const turnEnd = [...before].reverse().find(event => event.type === 'turn/end')
+    if (turnEnd !== undefined) return Number(turnEnd.seq)
+    const last = before.at(-1)
+    return last === undefined ? undefined : Number(last.seq)
+  }
+
+  /** Archive then physically delete one session; queue a retry when the durable file cannot be removed yet. */
+  async function removeReplacedSession(sessionId, taskId, reason) {
+    let sessionWorkspace
+    try {
+      sessionWorkspace = ctx.workspaceRegistry.list().find(workspace => workspace.sessionIds.includes(sessionId))
+    } catch { /* workspace lookup is best-effort during replacement */ }
+    try {
+      await ctx.workspaceRegistry.archiveSession(sessionId, { stopActivity: true })
+    } catch { /* the session may already be archived or cold */ }
+    if (sessionWorkspace !== undefined && typeof sessionWorkspace.detachSession === 'function') {
+      try { await sessionWorkspace.detachSession(sessionId) } catch (error) {
+        ctx.logger.warn(`workspace-calendar: could not detach replaced session ${sessionId}: ${String(error)}`)
+      }
+    }
+    const result = await deleteSessionRecord(sessionId)
+    if (!result.fileDeleted) {
+      await withState(st => {
+        if (!Array.isArray(st.sessionCleanupQueue)) st.sessionCleanupQueue = []
+        const existing = st.sessionCleanupQueue.find(entry => String(entry.sessionId) === String(sessionId))
+        if (existing === undefined) {
+          st.sessionCleanupQueue.push({
+            sessionId: String(sessionId),
+            taskId: taskId ?? null,
+            reason,
+            attempts: 1,
+            lastError: result.pending?.lastError ?? result.warning ?? 'session file could not be deleted',
+            at: new Date().toISOString(),
+          })
+        } else {
+          existing.attempts = Number(existing.attempts ?? 0) + 1
+          existing.lastError = result.pending?.lastError ?? existing.lastError ?? null
+        }
+      })
+    } else {
+      await withState(st => {
+        if (Array.isArray(st.sessionCleanupQueue)) {
+          st.sessionCleanupQueue = st.sessionCleanupQueue.filter(entry => String(entry.sessionId) !== String(sessionId))
+        }
+      })
+    }
+    return result
+  }
+
+  /** Retry physical deletion of sessions left behind by a failed edit/clear. */
+  async function retrySessionCleanups() {
+    await ensureStateLoaded()
+    const queue = Array.isArray(state.sessionCleanupQueue) ? [...state.sessionCleanupQueue] : []
+    if (queue.length === 0) return
+    for (const entry of queue) {
+      try {
+        const result = await deleteSessionRecord(entry.sessionId)
+        if (result.fileDeleted) {
+          await withState(st => {
+            st.sessionCleanupQueue = (st.sessionCleanupQueue ?? []).filter(item => String(item.sessionId) !== String(entry.sessionId))
+          })
+        } else {
+          await withState(st => {
+            const target = (st.sessionCleanupQueue ?? []).find(item => String(item.sessionId) === String(entry.sessionId))
+            if (target !== undefined) {
+              target.attempts = Number(target.attempts ?? 0) + 1
+              target.lastError = result.pending?.lastError ?? result.warning ?? 'session file could not be deleted'
+            }
+          })
+        }
+      } catch (error) {
+        ctx.logger.warn(`workspace-calendar: session cleanup retry failed for ${entry.sessionId}: ${String(error)}`)
+      }
+    }
+  }
+
+  /** Move a task record from its old session-id key to a replacement session. */
+  async function rebindTaskSession(oldSessionId, newSessionId, mutate = undefined) {
+    await withState(st => {
+      for (const record of Object.values(st.workspaces)) {
+        const current = record.tasks?.[String(oldSessionId)]
+        if (current === undefined) continue
+        delete record.tasks[String(oldSessionId)]
+        current.sessionId = String(newSessionId)
+        current.currentSessionId = String(newSessionId)
+        record.tasks[String(newSessionId)] = current
+        mutate?.(current)
+        return
+      }
+    })
+  }
+
+  /** Undo a temporary task/session rebind if a conversation replacement never reached prompt acceptance. */
+  async function rollbackTaskSession(oldSessionId, newSessionId, restored = undefined) {
+    await withState(st => {
+      for (const record of Object.values(st.workspaces)) {
+        const current = record.tasks?.[String(newSessionId)]
+        if (current === undefined) continue
+        delete record.tasks[String(newSessionId)]
+        current.sessionId = String(oldSessionId)
+        current.currentSessionId = String(oldSessionId)
+        record.tasks[String(oldSessionId)] = current
+        restored?.(current)
+        return
+      }
+    })
+  }
+
+  /** Edit a user message, fork a clean suffix, prompt it, then physically delete the old session. */
+  async function editMessageAndResend(input) {
+    await ensureStateLoaded()
+    const oldSessionId = String(input.sessionId ?? '')
+    const messageId = String(input.messageId ?? '')
+    const text = String(input.text ?? '').trim()
+    if (oldSessionId === '' || messageId === '') throw cleanupError('invalid_request', 'sessionId 和 messageId 必填', 400)
+    if (text === '') throw cleanupError('empty_message', '消息内容不能为空', 400)
+    if (await sessionBusy(oldSessionId)) throw cleanupError('active_turn', '当前会话仍在运行或等待用户输入，请先停止', 409)
+    const found = findTask(oldSessionId)
+    if (found !== undefined) {
+      if (found.task.phase === 'archived' || found.task.phase === 'archiving' || found.task.merge?.state === 'merged') {
+        throw cleanupError('not_editable', '已合并或已归档的任务不能编辑消息', 409)
+      }
+    }
+    const events = await readSessionEvents(oldSessionId)
+    const target = findUserMessageEvent(events, messageId)
+    if (target === undefined) throw cleanupError('message_not_found', '找不到这条用户消息，可能已经被替换或删除', 404)
+    editableTextOfUserMessage(target)
+    const boundary = forkBoundaryBefore(events, target.seq)
+    const controller = ctx.get('sessionController')
+    if (controller?.fork === undefined) throw cleanupError('session_controller_unavailable', '会话服务不可用', 503)
+    let newSessionId
+    suppressedAutoPrepare.add('*')
+    try {
+      if (boundary !== undefined) {
+        const forked = await controller.fork({ sessionId: oldSessionId, atSeq: boundary, allowMigration: false })
+        newSessionId = String(forked.sessionId)
+      } else {
+        const header = await sessionHeader(oldSessionId)
+        const ws = found !== undefined ? ctx.workspaceRegistry.get(found.record.workspaceId) : (header?.cwd ? workspaceForPath(header.cwd) : undefined)
+        const created = await controller.create({
+          ...(ws !== undefined ? { workspaceId: String(ws.id) } : (header?.cwd ? { cwd: header.cwd } : {})),
+          sessionId: `session-${randomUUID()}`,
+          ...(header?.agentPreset ? { agentPreset: header.agentPreset } : {}),
+        })
+        newSessionId = String(created.sessionId)
+      }
+      if (found !== undefined) {
+        await rebindTaskSession(oldSessionId, newSessionId)
+      }
+    } finally {
+      suppressedAutoPrepare.delete('*')
+    }
+    let promptAccepted = false
+    try {
+      if (controller?.prompt === undefined) throw cleanupError('session_controller_unavailable', '会话服务不可用', 503)
+      const accepted = await controller.prompt({
+        requestId: randomUUID(),
+        sessionId: newSessionId,
+        mode: 'queue',
+        content: [{ type: 'text', text }],
+      }, AbortSignal.timeout(30_000))
+      promptAccepted = accepted?.accepted === true
+      if (!promptAccepted) throw cleanupError('prompt_rejected', '发送编辑后的消息失败', 502)
+    } catch (error) {
+      if (found !== undefined) {
+        await rollbackTaskSession(oldSessionId, newSessionId, task => {
+          task.phase = found.task.phase
+          task.completedAt = found.task.completedAt ?? null
+        })
+      }
+      await removeReplacedSession(newSessionId, null, 'edit')
+      if (error?.code?.startsWith?.('workspace-calendar/')) throw error
+      throw cleanupError('prompt_rejected', `发送编辑后的消息失败：${error instanceof Error ? error.message : String(error)}`, 502)
+    }
+    if (found !== undefined) {
+      await withState(st => {
+        const targetTask = st.workspaces[String(found.record.workspaceId)]?.tasks?.[newSessionId]
+        if (targetTask !== undefined) {
+          targetTask.phase = 'active'
+          targetTask.completedAt = null
+        }
+      })
+    }
+    const deleteResult = await removeReplacedSession(oldSessionId, found?.task.taskId ?? null, 'edit')
+    return { ok: true, sessionId: newSessionId, oldSessionDeleted: deleteResult.fileDeleted === true, cleanupPending: deleteResult.fileDeleted !== true }
+  }
+
+  /** Clear a conversation by creating a blank session and physically deleting the old one. */
+  async function clearChat(input) {
+    await ensureStateLoaded()
+    const oldSessionId = String(input.sessionId ?? '')
+    if (oldSessionId === '') throw cleanupError('invalid_request', 'sessionId is required', 400)
+    if (await sessionBusy(oldSessionId)) throw cleanupError('active_turn', '当前会话仍在运行或等待用户输入，请先停止', 409)
+    const found = findTask(oldSessionId)
+    if (found !== undefined) {
+      if (found.task.phase === 'archived' || found.task.phase === 'archiving' || found.task.merge?.state === 'merged') {
+        throw cleanupError('not_editable', '已合并或已归档的任务不能清空聊天', 409)
+      }
+    }
+    const controller = ctx.get('sessionController')
+    if (controller?.create === undefined) throw cleanupError('session_controller_unavailable', '会话服务不可用', 503)
+    const header = await sessionHeader(oldSessionId)
+    const ws = found !== undefined ? ctx.workspaceRegistry.get(found.record.workspaceId) : (header?.cwd ? workspaceForPath(header.cwd) : undefined)
+    const nextSessionId = `session-${randomUUID()}`
+    suppressedAutoPrepare.add('*')
+    try {
+      const created = await controller.create({
+        ...(ws !== undefined ? { workspaceId: String(ws.id) } : (header?.cwd ? { cwd: header.cwd } : {})),
+        sessionId: nextSessionId,
+        ...(header?.agentPreset ? { agentPreset: header.agentPreset } : {}),
+      })
+      if (found !== undefined) {
+        await rebindTaskSession(oldSessionId, nextSessionId, task => { task.prepare = null })
+      }
+      if (String(created.sessionId) !== nextSessionId) {
+        throw cleanupError('create_failed', '会话服务返回了未预期的会话 id', 502)
+      }
+    } catch (error) {
+      suppressedAutoPrepare.delete('*')
+      if (found !== undefined) await rollbackTaskSession(oldSessionId, nextSessionId)
+      throw error
+    } finally {
+      suppressedAutoPrepare.delete('*')
+    }
+    const deleteResult = await removeReplacedSession(oldSessionId, found?.task.taskId ?? null, 'clear')
+    return { ok: true, sessionId: nextSessionId, oldSessionDeleted: deleteResult.fileDeleted === true, cleanupPending: deleteResult.fileDeleted !== true }
+  }
+
+  /** Validate and normalize a calendar TODO (date is a pure local calendar date). */
+  function normalizeTodoFields(input) {
+    const title = String(input?.title ?? '').trim()
+    const description = String(input?.description ?? '')
+    const date = String(input?.date ?? '').trim()
+    if (title === '' || title.length > TODO_TITLE_MAX) throw cleanupError('validation_failed', `TODO 名称必须为 1–${TODO_TITLE_MAX} 个字符`, 400)
+    if (description.length > TODO_DESC_MAX) throw cleanupError('validation_failed', `TODO 描述不能超过 ${TODO_DESC_MAX} 个字符`, 400)
+    if (!TODO_DATE_PATTERN.test(date)) throw cleanupError('validation_failed', '日期必须是 YYYY-MM-DD', 400)
+    const [year, month, day] = date.split('-').map(Number)
+    const probe = new Date(Date.UTC(year, month - 1, day))
+    if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
+      throw cleanupError('validation_failed', '日期不是有效的日历日', 400)
+    }
+    return { title, description, date }
+  }
+
+  /** Save a new TODO or update an existing one with a revision check. */
+  async function saveTodo(input) {
+    await ensureStateLoaded()
+    const fields = normalizeTodoFields(input)
+    const now = new Date().toISOString()
+    const result = await withState(st => {
+      const id = typeof input.id === 'string' && input.id !== '' ? input.id : randomUUID()
+      let current = st.todos[id]
+      if (current !== undefined) {
+        if (current.deletedAt) throw cleanupError('todo_deleted', 'TODO 已删除', 410)
+        if (current.state === 'converted') throw cleanupError('todo_converted', '已转化的 TODO 只读', 409)
+        if (input.revision !== undefined && Number(input.revision) !== Number(current.revision)) {
+          throw cleanupError('sync_conflict', 'TODO 已被其他设备更新，请刷新后再编辑', 409)
+        }
+        current = {
+          ...current,
+          ...fields,
+          revision: Number(current.revision ?? 1) + 1,
+          updatedAt: now,
+          dirty: true,
+        }
+      } else {
+        current = {
+          id,
+          schemaVersion: 1,
+          ...fields,
+          createdAt: now,
+          updatedAt: now,
+          revision: 1,
+          state: 'open',
+          convertedTo: null,
+          deletedAt: null,
+          dirty: true,
+          syncedRevision: 0,
+        }
+      }
+      st.todos[id] = current
+      return current
+    })
+    return { ok: true, todo: result }
+  }
+
+  /** Tombstone a TODO. The tombstone is synchronized to other devices; converted workspaces are never touched. */
+  async function deleteTodo(input) {
+    await ensureStateLoaded()
+    const id = String(input.id ?? '')
+    if (id === '') throw cleanupError('invalid_request', 'id is required', 400)
+    const result = await withState(st => {
+      const current = st.todos[id]
+      if (current === undefined) throw cleanupError('todo_not_found', 'TODO 不存在', 404)
+      if (current.deletedAt) return current
+      if (input.revision !== undefined && Number(input.revision) !== Number(current.revision)) {
+        throw cleanupError('sync_conflict', 'TODO 已被其他设备更新，请刷新后再删除', 409)
+      }
+      current.deletedAt = new Date().toISOString()
+      current.updatedAt = current.deletedAt
+      current.revision = Number(current.revision ?? 1) + 1
+      current.dirty = true
+      return current
+    })
+    return { ok: true, todo: result }
+  }
+
+  /** Convert an open TODO to a regular or managed workspace only after workspace creation succeeds. */
+  async function convertTodo(input) {
+    await ensureStateLoaded()
+    const id = String(input.id ?? '')
+    const kind = input.kind === 'managed' ? 'managed' : input.kind === 'regular' ? 'regular' : ''
+    const rawPath = String(input.path ?? '').trim()
+    if (id === '' || kind === '' || rawPath === '') throw cleanupError('invalid_request', 'id、kind 和 path 必填', 400)
+    const todo = state.todos[id]
+    if (todo === undefined) throw cleanupError('todo_not_found', 'TODO 不存在', 404)
+    if (todo.deletedAt) throw cleanupError('todo_deleted', 'TODO 已删除', 410)
+    if (todo.state !== 'open') throw cleanupError('todo_not_open', 'TODO 已经转化过了', 409)
+    const directory = path.resolve(rawPath)
+    let stat
+    try { stat = await fs.stat(directory) } catch { throw cleanupError('workspace_create_failed', `目录不存在：${directory}`, 400) }
+    if (!stat.isDirectory()) throw cleanupError('workspace_create_failed', `路径不是目录：${directory}`, 400)
+    const gitInfo = await workspaceGitInfo(directory, { fresh: true })
+    if (!gitInfo.hasGit) {
+      if (input.initialize !== true) throw cleanupError('not_git_repo', '该目录尚未初始化 Git；确认后可初始化并转化为工作区', 409)
+      await initializeRepository(directory)
+    }
+    let workspace = ctx.workspaceRegistry.list().find(item => pathKey(item.path) === pathKey(directory))
+    if (workspace === undefined) workspace = await ctx.workspaceRegistry.create(directory, todo.title)
+    const workspaceId = String(workspace.id)
+    await withState(st => {
+      const record = ensureWorkspaceRecord(st, workspace, kind === 'managed')
+      record.taskBranches = true
+      if (kind === 'managed') record.managed = true
+    })
+    let promoteResult = null
+    if (kind === 'managed') {
+      promoteResult = await promoteWorkspace(workspaceId, { create: true, origin: 'created' })
+      if (promoteResult?.error) throw cleanupError('workspace_create_failed', `大肥鱼工作区创建失败：${promoteResult.error}`, 502)
+    }
+    const record = state.workspaces[workspaceId]
+    const remote = record?.remoteUrl ?? gitInfo.remoteUrl ?? null
+    const remoteInfo = remote === null ? undefined : parseRemoteInfo(remote)
+    const converted = await withState(st => {
+      const current = st.todos[id]
+      if (current === undefined) return null
+      current.state = 'converted'
+      current.convertedTo = {
+        kind,
+        workspaceKey: record?.workspaceKey ?? null,
+        ...(remoteInfo === undefined ? {} : { remote: { provider: remoteInfo.kind, repository: remoteInfo.fullName, url: remoteInfo.webUrl } }),
+      }
+      current.updatedAt = new Date().toISOString()
+      current.revision = Number(current.revision ?? 1) + 1
+      current.dirty = true
+      return current
+    })
+    return { ok: true, workspaceId, workspaceKey: record?.workspaceKey ?? null, kind, todo: converted }
+  }
+
+  /** GitHub Contents API helpers for the dedicated cloud calendar repository. */
+  function todoCloudPayload(todo) {
+    const { dirty: _dirty, syncedRevision: _syncedRevision, ...payload } = todo
+    return payload
+  }
+
+  function todoContentEqual(left, right) {
+    const project = value => JSON.stringify({
+      title: value?.title,
+      description: value?.description,
+      date: value?.date,
+      state: value?.state,
+      deletedAt: value?.deletedAt ?? null,
+      convertedTo: value?.convertedTo ?? null,
+    })
+    return project(left) === project(right)
+  }
+
+  async function ensureTodoCloudRepository() {
+    const ownerInfo = await githubOwnerInfo()
+    const owner = ownerInfo.owner
+    const stored = state.todoSync?.repo
+    const fullName = typeof stored === 'string' && stored.includes('/') ? stored : `${owner}/dsh-dafeiyu-calendar`
+    const [repoOwner, repoName] = fullName.split('/')
+    let repo = await githubRequest(`/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}`)
+    let created = false
+    if (repo.status === 404) {
+      const createPath = ownerInfo.organization
+        ? `/orgs/${encodeURIComponent(owner)}/repos`
+        : '/user/repos'
+      const made = await githubRequest(createPath, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: repoName, private: true, auto_init: true, description: 'Cloud calendar TODOs for 云·大肥鱼工作区' }),
+      })
+      if (!made.ok || made.body === undefined) throw cleanupError('calendar_sync_failed', `无法创建云日历仓库（${made.status}）`, 502)
+      repo = made
+      created = true
+    } else if (!repo.ok || repo.body === undefined) {
+      throw cleanupError('calendar_sync_failed', `无法读取云日历仓库（${repo.status}）`, 502)
+    }
+    const branch = repo.body.default_branch || 'main'
+    const marker = await githubRequest(`/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/contents/.dsh-calendar.json?ref=${encodeURIComponent(branch)}`)
+    if (marker.status === 404) {
+      if (!created) throw cleanupError('calendar_repo_unrecognized', '该仓库没有云日历标记，无法作为 TODO 同步仓库', 409)
+      const content = Buffer.from(JSON.stringify({ plugin: PLUGIN_NAME, kind: 'dsh-calendar', schemaVersion: 1, createdAt: new Date().toISOString() }, null, 2) + '\n').toString('base64')
+      const put = await githubRequest(`/repos/${encodeURIComponent(repoOwner)}/${encodeURIComponent(repoName)}/contents/.dsh-calendar.json`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'Initialize 云·大肥鱼 calendar', content, branch }),
+      })
+      if (!put.ok) throw cleanupError('calendar_sync_failed', `无法初始化云日历仓库（${put.status}）`, 502)
+    } else if (!marker.ok) {
+      throw cleanupError('calendar_sync_failed', `无法读取云日历标记（${marker.status}）`, 502)
+    } else {
+      try {
+        const parsed = JSON.parse(Buffer.from(String(marker.body?.content ?? '').replace(/\s+/g, ''), 'base64').toString('utf8'))
+        if (parsed?.kind !== 'dsh-calendar') throw new Error('wrong marker')
+      } catch {
+        throw cleanupError('calendar_repo_unrecognized', '该仓库的云日历标记无效，已拒绝覆盖', 409)
+      }
+    }
+    await withState(st => {
+      st.todoSync = { ...(st.todoSync ?? {}), repo: `${repoOwner}/${repoName}`, conflicts: [] }
+    })
+    return { owner: repoOwner, repo: repoName, fullName: `${repoOwner}/${repoName}`, branch }
+  }
+
+  let calendarSyncInFlight = null
+  /** Synchronize local TODOs with the dedicated private GitHub calendar repo. */
+  function syncCalendarTodos() {
+    if (calendarSyncInFlight !== null) return calendarSyncInFlight
+    calendarSyncInFlight = (async () => {
+      await ensureStateLoaded()
+      const target = await ensureTodoCloudRepository()
+      const dirResponse = await githubRequest(`/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/contents/todos?ref=${encodeURIComponent(target.branch)}`)
+      let entries = []
+      if (dirResponse.status === 404) entries = []
+      else if (!dirResponse.ok || !Array.isArray(dirResponse.body)) throw cleanupError('calendar_sync_failed', `无法读取 TODO 列表（${dirResponse.status}）`, 502)
+      else entries = dirResponse.body.filter(entry => entry.type === 'file' && String(entry.name).endsWith('.json'))
+      const remote = new Map()
+      for (const entry of entries) {
+        const pathPart = String(entry.path ?? `todos/${entry.name}`).split('/').map(encodeURIComponent).join('/')
+        const file = await githubRequest(`/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/contents/${pathPart}?ref=${encodeURIComponent(target.branch)}`)
+        if (!file.ok || file.body === undefined) throw cleanupError('calendar_sync_failed', `无法读取云端 TODO ${entry.name}`, 502)
+        let parsed
+        try {
+          parsed = JSON.parse(Buffer.from(String(file.body.content ?? '').replace(/\s+/g, ''), 'base64').toString('utf8'))
+        } catch {
+          throw cleanupError('calendar_sync_failed', `云端 TODO ${entry.name} 不是有效 JSON`, 502)
+        }
+        if (parsed === null || typeof parsed !== 'object' || typeof parsed.id !== 'string') continue
+        remote.set(parsed.id, { todo: parsed, sha: file.body.sha ?? entry.sha })
+      }
+      const conflicts = []
+      const adoptions = []
+      const pushes = []
+      const localSnapshot = JSON.parse(JSON.stringify(state.todos ?? {}))
+      for (const [id, local] of Object.entries(localSnapshot)) {
+        const remoteEntry = remote.get(id)
+        if (remoteEntry === undefined) {
+          pushes.push({ id, sha: undefined })
+          continue
+        }
+        const rr = Number(remoteEntry.todo.revision ?? 0)
+        if (local.dirty === true) {
+          if (rr > Number(local.syncedRevision ?? 0)) {
+            if (todoContentEqual(local, remoteEntry.todo)) {
+              adoptions.push({ ...remoteEntry.todo, dirty: false, syncedRevision: rr })
+            } else {
+              conflicts.push(id)
+            }
+          } else {
+            pushes.push({ id, sha: remoteEntry.sha })
+          }
+        } else if (rr > Number(local.syncedRevision ?? 0) || rr > Number(local.revision ?? 0)) {
+          adoptions.push({ ...remoteEntry.todo, dirty: false, syncedRevision: rr })
+        }
+      }
+      for (const [id, remoteEntry] of remote) {
+        if (localSnapshot[id] !== undefined) continue
+        const rr = Number(remoteEntry.todo.revision ?? 0)
+        adoptions.push({ ...remoteEntry.todo, dirty: false, syncedRevision: rr })
+      }
+      await withState(st => {
+        for (const todo of adoptions) st.todos[todo.id] = todo
+        st.todoSync.conflicts = conflicts
+        st.todoSync.repo = target.fullName
+      })
+      for (const push of pushes) {
+        if (conflicts.includes(push.id)) continue
+        const local = state.todos[push.id]
+        if (local === undefined) continue
+        const content = Buffer.from(`${JSON.stringify(todoCloudPayload(local), null, 2)}\n`).toString('base64')
+        const response = await githubRequest(`/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/contents/todos/${encodeURIComponent(local.id)}.json`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ message: `Update TODO ${local.id} (revision ${local.revision})`, content, branch: target.branch, ...(push.sha === undefined ? {} : { sha: push.sha }) }),
+        })
+        if (!response.ok) {
+          if (response.status === 409 || response.status === 422) {
+            await withState(st => { st.todoSync.conflicts = [...new Set([...(st.todoSync.conflicts ?? []), local.id])] })
+            conflicts.push(local.id)
+          } else {
+            throw cleanupError('calendar_sync_failed', `写入云端 TODO 失败（${response.status}）`, 502)
+          }
+          continue
+        }
+        await withState(st => {
+          const current = st.todos[local.id]
+          if (current !== undefined && Number(current.revision) === Number(local.revision)) {
+            current.dirty = false
+            current.syncedRevision = current.revision
+          }
+        })
+      }
+      const uniqueConflicts = [...new Set(conflicts)]
+      await withState(st => {
+        st.todoSync = {
+          ...(st.todoSync ?? {}),
+          repo: target.fullName,
+          lastSyncAt: new Date().toISOString(),
+          error: uniqueConflicts.length > 0 ? '存在冲突，未覆盖任何一方' : null,
+          conflicts: uniqueConflicts,
+        }
+      })
+      return { ok: true, repo: target.fullName, pushed: pushes.length, adopted: adoptions.length, conflicts: uniqueConflicts, lastSyncAt: new Date().toISOString() }
+    })().catch(error => {
+      ctx.logger.warn(`workspace-calendar: TODO sync failed: ${String(error)}`)
+      throw error
+    }).finally(() => {
+      calendarSyncInFlight = null
+    })
+    return calendarSyncInFlight
+  }
+
   /** Delete one archived task: session, worktree, local branch, and remote branch. */
   async function deleteTask(sessionId, options = {}) {
     await ensureStateLoaded()
@@ -3145,7 +4443,7 @@ function createRuntime(ctx, config) {
     if (found === undefined) throw cleanupError('unknown-task', `unknown task: ${sessionId}`, 404)
     const workspace = ctx.workspaceRegistry.get(found.record.workspaceId)
     if (workspace === undefined) throw cleanupError('unknown-workspace', `unknown workspace: ${found.record.workspaceId}`, 404)
-    if (found.record.managed !== true) throw cleanupError('workspace-not-managed', 'workspace is not a cloud workspace', 400)
+    if (!taskEnabled(found.record)) throw cleanupError('not_task_workspace', 'workspace does not have task branches', 400)
     if (found.task.deletedAt) return { ok: true, sessionId: String(sessionId), alreadyDeleted: true }
     if (options.dryRun === true) {
       return inspectCleanup(workspace.id, sessionId, { skipRemoteCheck: options.skipRemoteCheck === true })
@@ -3222,7 +4520,7 @@ function createRuntime(ctx, config) {
     const workspace = ctx.workspaceRegistry.get(workspaceId)
     if (workspace === undefined) throw cleanupError('unknown-workspace', `unknown workspace: ${workspaceId}`, 404)
     const record = state.workspaces[String(workspace.id)]
-    if (record?.managed !== true) throw cleanupError('workspace-not-managed', 'workspace is not a cloud workspace', 400)
+    if (!taskEnabled(record)) throw cleanupError('not_task_workspace', 'workspace does not have task branches', 400)
     const candidates = []
     const seen = new Set()
     for (const sessionId of workspace.sessionIds) {
@@ -3328,7 +4626,7 @@ function createRuntime(ctx, config) {
       await ensureStateLoaded()
       const now = Date.now()
       for (const [workspaceId, record] of Object.entries(state.workspaces)) {
-        if (record.managed !== true) continue
+        if (!taskEnabled(record)) continue
         for (const [sessionId, task] of Object.entries(record.tasks ?? {})) {
           if (!task.deletedAt || task.cleanup === null || task.cleanup === undefined) continue
           const pendingRemote = task.cleanup.remotePending ?? null
@@ -3500,6 +4798,9 @@ function createRuntime(ctx, config) {
     await ensureStateLoaded()
     const workspace = ctx.workspaceRegistry.get(workspaceId)
     if (workspace === undefined) throw new Error(`unknown workspace: ${workspaceId}`)
+    if (state.workspaces[String(workspace.id)]?.lifecycle === 'archived') {
+      throw cleanupError('workspace_archived', '该工作区已经完成归档清理，不能恢复', 409)
+    }
     const failures = []
     for (const sessionId of workspace.sessionIds) {
       const existing = state.workspaces[String(workspace.id)]?.tasks?.[String(sessionId)]
@@ -3525,6 +4826,7 @@ function createRuntime(ctx, config) {
   /** Build the Client-facing workspace state. */
   async function statePayload() {
     await ensureStateLoaded()
+    void refreshPendingReviews().catch(error => ctx.logger.warn(`workspace-calendar: review refresh scheduling failed: ${String(error)}`))
     const workspaces = ctx.workspaceRegistry.list()
     const snapshots = await ctx.sessionPersistence.list()
     const headers = new Map(snapshots.map(snapshot => [String(snapshot.header.id), snapshot.header]))
@@ -3534,19 +4836,28 @@ function createRuntime(ctx, config) {
       const id = String(workspace.id)
       const record = state.workspaces[id]
       const managed = record?.managed === true
+      const taskCapable = taskEnabled(record)
       const gitInfo = await workspaceGitInfo(workspace.path)
-      const branches = managed && existsSync(workspace.path) ? await listBranches(workspace.path) : []
+      const branches = taskCapable && existsSync(workspace.path) ? await listBranches(workspace.path) : []
       const tasks = workspace.sessionIds.map(sessionId => {
         const sid = String(sessionId)
         const header = headers.get(sid)
-        const task = managed ? record?.tasks?.[sid] : undefined
+        const task = taskCapable ? record?.tasks?.[sid] : undefined
         if (task?.deletedAt) return null
         return {
+          taskId: task?.taskId ?? sid,
           sessionId: sid,
+          currentSessionId: task?.currentSessionId ?? sid,
           createdAt: header !== undefined ? new Date(header.createdAt).toISOString() : (task?.createdAt ?? null),
           cwd: header?.cwd ?? null,
           branch: task?.branch ?? null,
           worktreePath: task?.worktreePath ?? null,
+          phase: task?.phase ?? 'active',
+          baseBranch: task?.baseBranch ?? null,
+          completedAt: task?.completedAt ?? null,
+          review: task?.review ?? null,
+          reviewError: task?.reviewError ?? null,
+          merge: task?.merge ?? { state: 'unmerged' },
           archived: archived.has(sid),
           archivedAt: task?.archivedAt ?? null,
           prepare: task?.prepare ?? null,
@@ -3560,11 +4871,16 @@ function createRuntime(ctx, config) {
       }
       return {
         workspaceId: id,
+        workspaceKey: record?.workspaceKey ?? null,
         title: workspace.title,
         path: workspace.path,
         createdAt: workspace.createdAt,
         color: Number.isInteger(record?.color) ? record.color : 0,
         managed,
+        taskBranches: record?.taskBranches === true || managed,
+        autoReviewEnabled: record?.autoReviewEnabled === true,
+        visibility: record?.visibility === 'hidden' ? 'hidden' : 'visible',
+        lifecycle: record?.lifecycle ?? 'active',
         archivedAt: record?.archivedAt ?? null,
         defaultArchiveAt: addDays(workspace.createdAt, defaultArchiveDays),
         pathMissing: !existsSync(workspace.path),
@@ -3611,6 +4927,20 @@ function createRuntime(ctx, config) {
       },
       vscodeInstalled,
       workspaces: items,
+      todos: Object.values(state.todos ?? {}).sort((left, right) => String(left.date).localeCompare(String(right.date))),
+      todoSync: {
+        repo: state.todoSync?.repo ?? null,
+        lastSyncAt: state.todoSync?.lastSyncAt ?? null,
+        error: state.todoSync?.error ?? null,
+        conflicts: Array.isArray(state.todoSync?.conflicts) ? state.todoSync.conflicts : [],
+      },
+      sessionCleanup: Array.isArray(state.sessionCleanupQueue) ? state.sessionCleanupQueue.map(entry => ({
+        sessionId: entry.sessionId,
+        taskId: entry.taskId ?? null,
+        reason: entry.reason ?? null,
+        attempts: entry.attempts ?? 0,
+        lastError: entry.lastError ?? null,
+      })) : [],
     }
   }
 
@@ -3887,6 +5217,15 @@ function createRuntime(ctx, config) {
     try {
       const url = new URL(request.url)
       const query = url.searchParams
+      let payload = {}
+      if (request.method === 'POST' && action !== 'client-error') {
+        try {
+          const raw = await request.text()
+          payload = raw === '' ? {} : JSON.parse(raw)
+        } catch {
+          payload = {}
+        }
+      }
       switch (action) {
         case 'health':
           return json({ ok: true, now: new Date().toISOString(), clientError })
@@ -4057,6 +5396,76 @@ function createRuntime(ctx, config) {
             force: query.get('force') === '1',
           }))
         }
+        case 'open-directory': {
+          const workspaceId = query.get('workspaceId')
+          if (workspaceId === null || workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
+          return json(await openWorkspaceDirectory(workspaceId))
+        }
+        case 'set-auto-review': {
+          const workspaceId = String(payload.workspaceId ?? '')
+          if (workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
+          return json(await setAutoReview(workspaceId, payload.enabled === true))
+        }
+        case 'enable-task-branches': {
+          const workspaceId = String(payload.workspaceId ?? '')
+          if (workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
+          return json(await enableTaskBranches(workspaceId, { initialize: payload.initialize === true }))
+        }
+        case 'complete-task': {
+          const sessionId = String(payload.sessionId ?? query.get('sessionId') ?? '')
+          if (sessionId === '') throw cleanupError('invalid_request', 'sessionId is required', 400)
+          const result = await completeTask(sessionId, {
+            dryRun: payload.dryRun === true || query.get('dryRun') === '1',
+            confirmDirty: payload.confirmDirty === true || query.get('confirmDirty') === '1',
+          })
+          return json(result)
+        }
+        case 'archive-task-final': {
+          const sessionId = String(payload.sessionId ?? '')
+          if (sessionId === '') throw cleanupError('invalid_request', 'sessionId is required', 400)
+          return json(await archiveTaskFinal(sessionId, {
+            discardUnmerged: payload.discardUnmerged === true,
+          }))
+        }
+        case 'archive-workspace-final': {
+          const workspaceId = String(payload.workspaceId ?? '')
+          if (workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
+          return json(await archiveWorkspaceFinal(workspaceId, {
+            discardBranches: payload.discardBranches === true,
+          }))
+        }
+        case 'refresh-review': {
+          const found = payload.taskId !== undefined ? findTaskById(payload.taskId) : findTask(String(payload.sessionId ?? ''))
+          if (found === undefined) throw cleanupError('unknown_task', 'unknown task', 404)
+          if (found.task.review === null || found.task.review === undefined) {
+            return json({ ok: true, review: null })
+          }
+          const updated = await refreshReviewRecord(found.task.review)
+          await withState(st => {
+            for (const record of Object.values(st.workspaces)) {
+              for (const task of Object.values(record.tasks ?? {})) {
+                if (String(task.taskId) !== String(found.task.taskId)) continue
+                task.review = updated
+                if (updated.state === 'merged') {
+                  task.merge = { state: 'merged', detectedBy: 'provider', at: new Date().toISOString() }
+                }
+              }
+            }
+          })
+          return json({ ok: true, review: updated })
+        }
+        case 'edit-message':
+          return json(await editMessageAndResend(payload))
+        case 'clear-chat':
+          return json(await clearChat(payload))
+        case 'todo-save':
+          return json(await saveTodo(payload))
+        case 'todo-delete':
+          return json(await deleteTodo(payload))
+        case 'todo-convert':
+          return json(await convertTodo(payload))
+        case 'todo-sync':
+          return json(await syncCalendarTodos())
         default:
           return errorJson(new Error(`unknown action: ${action}`), 404)
       }
@@ -4171,7 +5580,7 @@ function createRuntime(ctx, config) {
         }
       })
     }), 'workspace-calendar: unarchive observer')
-    for (const action of ['health', 'state', 'ensure', 'open', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup']) {
+    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'set-auto-review', 'enable-task-branches', 'complete-task', 'archive-task-final', 'archive-workspace-final', 'refresh-review', 'edit-message', 'clear-chat', 'todo-save', 'todo-delete', 'todo-convert', 'todo-sync']) {
       ctx.effect(() => ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/${action}`,

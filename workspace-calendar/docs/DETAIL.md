@@ -1,5 +1,7 @@
 # 云·大肥鱼工作区
 
+> **2.0 Breaking Change：** this release starts from a fresh `state.v3.json` and does not read, transform, or import 1.x plugin state, tasks, archives, or worktree ownership. See the [detailed design and manual upgrade guide](./workspace-evolution-design.md#10-breaking-changes-与用户升级指南). The new behavior in that document supersedes the older 1.x descriptions below where they differ.
+
 This bundle turns selected DeepSeek Harness workspaces into cloud workspaces, keeps their tasks on Git branches, and adds a calendar plus a GIT map for browsing their lifetimes and cloud-repository status.
 
 Install it from npm with `npm install dsh-dafeiyu-workspace`, then enable **云·大肥鱼工作区** in the DSH plugin manager.
