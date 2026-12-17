@@ -2,11 +2,13 @@
 
 > 配套 HTML 设计稿：[workspace-evolution-design.html](./workspace-evolution-design.html)
 >
-> 状态：设计基线 · v1.0 · 2026-12-16
+> 状态：设计基线 · v1.1 · 2026-12-17（根据评审反馈修订）
 >
 > 范围：`dsh-dafeiyu-workspace` 插件，以及其在 DeepSeek Harness 中呈现的工作区列表、任务、聊天入口和日历
 >
 > 当前版本：`1.4.5`
+>
+> **BREAKING CHANGES：** 本设计不与 1.x 的数据模型兼容；旧状态、旧任务、旧 worktree 归属和旧归档记录一律视为不存在。新插件不读取、不转换、不导入，亦不自动删除旧文件。升级方法见 [第 10 节](#10-breaking-changes-与用户升级指南)。
 
 ## 目录
 
@@ -19,7 +21,7 @@
 7. [Host 逻辑接口与并发控制](#7-host-逻辑接口与并发控制)
 8. [云日历 TODO 与跨设备同步](#8-云日历-todo-与跨设备同步)
 9. [自动创建审查请求](#9-自动创建审查请求)
-10. [迁移与兼容](#10-迁移与兼容)
+10. [Breaking Changes 与用户升级指南](#10-breaking-changes-与用户升级指南)
 11. [安全、失败处理与降级](#11-安全失败处理与降级)
 12. [验收标准与测试计划](#12-验收标准与测试计划)
 13. [实施切片与代码影响](#13-实施切片与代码影响)
@@ -62,6 +64,7 @@ flowchart LR
 - “归档”是合并后的清理动作，不等同于仅隐藏列表。另保留非破坏性的“隐藏”。
 - 日历 TODO 跨工作区存在，因此使用独立的私有云日历仓库，不放进某一个工作区的仓库。
 - 自动创建审查请求只属于大肥鱼工作区；默认关闭；只创建 PR/MR，不自动合并。
+- 这是主版本级的 breaking change：旧数据不迁移，不保留兼容读取；用户按升级指南重新建立新模型下的工作区。
 
 ---
 
@@ -71,10 +74,10 @@ flowchart LR
 
 | 编号 | 用户问题 | 本设计的落点 |
 | --- | --- | --- |
-| 1 | 大肥鱼工作区和普通工作区难区分 | 用托管状态驱动的图标、边缘强调色与“云”标记 |
+| 1 | 大肥鱼工作区和普通工作区难区分 | 用托管状态驱动的图标与颜色标识；不增加文字徽标，不挤压工作区名称 |
 | 2 | `…` 菜单缺少打开目录 | 增加“打开工作区所在目录”，由 Host 解析固定路径 |
 | 3 | 工作区与 worktree 分离，列表膨胀 | 工作区只保留一份规范目录；worktree 变为后台临时执行目录 |
-| 4 | 聊天不能编辑、不能清空 | 编辑用户消息并分叉会话；右上角增加清空聊天 |
+| 4 | 聊天不能编辑、不能清空 | 编辑用户消息并物理替换会话；右上角增加清空聊天并物理删除旧会话 |
 | 5 | 日历弱，不能创建 TODO，也不能云端同步 | 独立 TODO 实体、双击创建、转化、独立云同步 |
 | 6 | 大肥鱼缺自动审查请求开关 | 工作区级开关、完成时幂等创建 PR/MR、不自动合并 |
 
@@ -86,7 +89,7 @@ flowchart LR
 - 用户编辑或清空对话不会产生分支、切换分支、修改文件或生成新的任务卡。
 - 日历 TODO 即使没有工作区、没有打开任何项目，也可以在换设备后同步。
 - 任务完成、审查、合并、归档的状态可追踪；危险动作先预览再执行。
-- 旧数据可迁移，迁移本身不自动删除目录或分支。
+- 旧版本数据按不存在处理：不设计迁移器，不保留兼容读取；在说明中明确 breaking change 并提供人工升级步骤。
 
 ### 2.3 非目标
 
@@ -95,6 +98,7 @@ flowchart LR
 - 不要求“同一物理目录里同时运行多个写文件任务”；该限制无法由普通 Git 工作目录规避。
 - 不删除用户自己创建、插件没有记录的 Git 分支。
 - 本期不做跨用户的日历共享或团队审批流。
+- 不做旧版本的数据迁移、兼容适配或回滚兼容。
 - 不在本轮实施代码；本文与 HTML 稿是后续实施的约束。
 
 ### 2.4 术语
@@ -105,7 +109,7 @@ flowchart LR
 | 运行 worktree（runtime worktree） | 插件在后台为正在运行的任务创建的临时 Git worktree。不进入工作区列表，不是 DSH 工作区 |
 | 任务分支 | 每个任务拥有的 Git 分支；`task/<slug>-<short-id>` |
 | 默认分支 | 工作区仓库作为合并目标的默认分支，通常是 `main`，不能写死为 `main` |
-| 会话版本 | 同一个任务下的一段聊天会话；编辑或清空后会产生新的会话版本 |
+| 会话替换 | 编辑或清空时用新会话替换任务当前会话；替换成功后旧会话从持久化存储中物理删除，不保留历史版本 |
 | 审查请求 | GitHub Pull Request 或 GitLab Merge Request 的统一称呼 |
 | 归档 | 合并后删除插件拥有的任务分支、worktree 并隐藏任务；不可恢复分支 |
 | 隐藏 | 仅从活动列表隐藏；保留分支、worktree 与会话，可恢复 |
@@ -119,7 +123,7 @@ flowchart LR
 ```mermaid
 erDiagram
   WORKSPACE ||--o{ TASK : contains
-  TASK ||--o{ SESSION_VERSION : "current + history"
+  TASK ||--|| SESSION : "currently bound"
   TASK ||--o| REVIEW_REQUEST : has
   CALENDAR_TODO }o--o| WORKSPACE : "converts to"
 
@@ -134,6 +138,9 @@ erDiagram
     string branchName
     string state
     string currentSessionId
+  }
+  SESSION {
+    string sessionId
   }
   REVIEW_REQUEST {
     string provider
@@ -166,10 +173,6 @@ interface WorkspaceRecord {
   autoReviewEnabled: boolean  // 仅 managed 有意义；以仓库元数据为准
   createdAt: string
   archivedAt: string | null
-  legacy?: {                  // 旧数据迁移信息，不参与新规则
-    oldWorkspaceId?: string
-    oldArchivedAt?: string
-  }
 }
 ```
 
@@ -177,7 +180,7 @@ interface WorkspaceRecord {
 
 - `rootPath` 是整个设计中唯一对用户可见的工作区目录。
 - `dshWorkspaceId` 只在本机使用。跨设备引用大肥鱼工作区时使用仓库元数据和 `workspaceKey`，不能把本机 ID 写进云日历。
-- 普通工作区的 `taskBranches` 默认保持关闭，避免改变原插件“不碰普通工作区”的旧行为。用户在菜单中显式启用，或通过 TODO 转化时确认启用。启用要求目录是 Git 仓库；不是时先询问是否初始化，不能直接初始化。
+- 普通工作区的 `taskBranches` 默认关闭，避免无意改写原生工作区。用户在菜单中显式启用，或通过 TODO 转化时确认启用。启用要求目录是 Git 仓库；不是时先询问是否初始化，不能直接初始化。
 - `visibility` 与 `lifecycle` 分开：`hidden` 不影响 Git，`archived` 是清理后的终态。不能用一个 `archivedAt` 同时表达二者。
 - `taskBranches` 只控制是否可使用分支任务；大肥鱼身份由 `kind === 'managed'` 决定，自动审查开关只在 `managed` 下可用。
 
@@ -195,18 +198,12 @@ interface TaskRecord {
   branchCreatedByPlugin: boolean
   state: 'active' | 'completed' | 'archiving' | 'archived'
   currentSessionId: string
-  sessionHistory: Array<{
-    sessionId: string
-    reason: 'edit' | 'clear'
-    replacedAt: string
-  }>
   review?: ReviewRequestRecord | null
   merge?: {
     state: 'unmerged' | 'merged' | 'unknown'
     detectedBy?: 'provider' | 'ancestry'
     at?: string
   }
-  legacySharedBranch?: boolean
   completedAt?: string | null
   archivedAt?: string | null
   cleanup?: {
@@ -218,11 +215,23 @@ interface TaskRecord {
 }
 ```
 
+顶层的 `sessionCleanupQueue` 只保存“尚待物理删除”的会话 id、所属任务、原因和重试信息，是短期运维队列，不是用户可见的历史：
+
+```ts
+interface SessionCleanupEntry {
+  sessionId: string
+  taskId: string
+  reason: 'edit' | 'clear'
+  attempts: number
+  lastError?: string
+}
+```
+
 约定：
 
 - `taskId` 由插件生成。会话可替换，任务不换。
-- 新规则下 `branchName` 在同一个工作区内唯一；多个任务不能再共享同一分支。旧数据中已共享的分支保留并标记 `legacySharedBranch`，不自动拆分或删除；该分支的归档操作要等共享它的任务都处理完。
-- `currentSessionId` 是当前会话版本；旧的编辑/清空版本进入 `sessionHistory`。会话版本不是 Git 分支。
+- 新规则下 `branchName` 在同一个工作区内唯一；多个任务不能共享同一分支。
+- `currentSessionId` 是任务当前唯一的有效会话。编辑/清空成功后，旧会话不进入任何“历史”字段，也不出现在任务列表或聊天历史入口；它会被物理删除。删除失败时只在 `sessionCleanupQueue` 留 id 重试，不保留其消息内容，也不把旧会话当成可切换版本。
 - 任务是否正在运行不落盘为权威字段，实时读取 DSH 会话状态（`running`、待处理审批/问题等）。界面不能把“session 存在”当成“任务正在运行”。
 - 运行 worktree 路径不写进任务主记录。它由 `workspaceKey + taskId` 派生，是可回收缓存，不是任务身份。
 
@@ -278,24 +287,23 @@ interface CalendarTodo {
 
 | 数据 | 位置 | 说明 |
 | --- | --- | --- |
-| 插件状态 | `$DSH_HOME/workspace-calendar/state.json` | 现有顶层 `version` 从 2 升到 3；工作区、任务、迁移标记、清理队列 |
+| 插件状态 | `$DSH_HOME/workspace-calendar/state.v3.json` | 新文件，顶层 `version: 3`；工作区、任务、会话清理队列、分支清理队列。旧 `state.json` 完全不读取 |
 | 日历本地工作副本 | `$DSH_HOME/workspace-calendar/calendar/` | 独立于任何工作区；TODO 文件、outbox、同步元数据 |
 | 云日历仓库 | 插件配置的 GitHub 私有仓库，例如 `dsh-dafeiyu-calendar` | 每个 TODO 一个文件；不写入代码编辑器的工作区 |
 | 大肥鱼仓库元数据 | 默认分支上的 `.dsh-cloud.json` | 扩展出 `workspaceKey`、`settings.autoReviewEnabled`，是开关的跨设备事实源 |
 | 运行 worktree | `workRoot` 下的独立执行目录 | 派生缓存，不注册为 DSH workspace，不写入云日历 |
 
-`state.json` 沿用现有顶层 `version` 字段表示结构版本（2 → 3），并保留现有 `workspaces`、`pending` 字段的迁移兼容层。已有状态文件先备份为 `state.v2.backup.json`，新结构写入前不删除任何旧路径。
+新模型不读取旧 `state.json`，也没有迁移/兼容读取分支。`state.v3.json` 从空状态开始；旧文件留在原处，不在启动时解析、改名或删除。
 
 ### 3.7 `.dsh-cloud.json` 元数据 v2
 
-保持现有字段兼容，新增的字段只在需要时写入：
+这是新的元数据格式（`version: 2`），不把旧的 v1 文件当作兼容输入：
 
 ```json
 {
   "plugin": "dsh-dafeiyu-workspace",
   "kind": "dsh-cloud-workspace",
   "version": 2,
-  "workspaceId": "本机旧的 workspace id",
   "workspaceKey": "跨设备稳定 UUID",
   "workspaceTitle": "示例项目",
   "origin": "created",
@@ -402,7 +410,7 @@ stateDiagram-v2
 - `state === 'completed'`，运行中的会话已经停止；
 - 没有待提交或未跟踪且未忽略的改动；
 - `review.state === 'merged'`，或本地默认分支已包含该分支（`merge-base --is-ancestor`）；
-- 该分支没有其他任务共享（新模型不应产生；旧数据要检查 `legacySharedBranch`）；
+- 该分支没有其他任务共享（新模型一条分支只属于一个任务）；
 - 没有活跃工作区操作占用该任务。
 
 执行步骤（在按 workspace 串行化的队列中）：
@@ -413,7 +421,7 @@ stateDiagram-v2
 4. 删除本地任务分支（不强制 `-D`，除非用户执行了放弃确认并有记录）。
 5. 仅在 provider 返回 merged 或已确认合并时，才删除远端任务分支；远端清理使用插件 token，不禁用已有保护。
 6. 若远端分支已被 GitHub/GitLab 自动删除，视为成功跳过，不报错。
-7. 所有步骤完成后写入 `state = 'archived'`、`archivedAt`。将当前及历史会话置为该任务的归档会话，保留可查看，不默认 `session-delete`。
+7. 所有步骤完成后写入 `state = 'archived'`、`archivedAt`。任务的当前会话随任务只读归档并保留可查看，不默认 `session-delete`；编辑或清空时已经物理删除的旧会话不在归档范围内。
 8. 部分步骤失败时保留 `archiving`，记录 `lastError`，后台重试；不能把页面显示为“已归档”而实际未清理完。
 
 “隐藏”是另一条路：只设置 `visibility = hidden`，不改分支与 worktree，可恢复。界面上的“隐藏”和“归档”必须用不同图标和文案，不能只放在同一个省略号菜单里让人误点。
@@ -432,7 +440,7 @@ stateDiagram-v2
 - 删除所有属于该工作区、仍存在的插件任务 worktree 与分支；已经归档的任务无需重复。
 - 不删除默认分支；不删除云端仓库；不删除没有插件归属记录的本地分支。
 - 设置 `lifecycle = 'archived'`、`archivedAt`，并隐藏活动列表。
-- 保留已归档任务的历史会话与评审链接，不能因为“清空任务”而物理删除聊天。
+- 保留已归档任务的当前会话与评审链接，不能因为“清空任务”而物理删除当前聊天。
 - 若默认分支之外还有非插件分支，对话框明确列出“未删除：N 个由用户创建的分支”。用户要求的“只保留主分支”指本插件管理的任务分支全部清除，不授权删除用户自己的未知分支。
 
 ---
@@ -525,7 +533,7 @@ Host 接口先返回预检，再由用户确认一个动作：
 前置条件：
 
 - 任务不是 `archived`；
-- 该消息属于当前 `currentSessionId`，不是历史会话版本或被编辑后作废的版本；
+- 该消息属于任务当前唯一的 `currentSessionId`；
 - 会话处于空闲状态，没有正在生成的 turn，也没有待处理的审批/问题；否则先提示停止/处理；
 - 能找到“目标用户消息之前”的稳定事件边界（上一轮完整结束后的最后一个事件）。不能截在工具调用中间、assistant 流式输出中间或审批等待中；
 - 消息是普通用户文本（不是命令、系统卡片、仅工具审批）。
@@ -535,17 +543,19 @@ Host 接口先返回预检，再由用户确认一个动作：
 1. 客户端按消息序号提交，不按文本搜索，因为内容可能重复。
 2. Host 调 DSH `sessionController.fork({ sessionId, atSeq })`，`atSeq` 为上一轮的安全边界。这个调用只读取并复制前缀，不修改原会话。
 3. 读取 fork 子会话 id；用 `sessionController.prompt` 把编辑后的内容发给子会话。新内容默认使用 queue 模式；如果用户要求立即替换正在排队的输入，再显式使用 steer。
-4. 两项都成功并得到 DSH 接收确认后，Host 才原子更新任务：旧会话加入 `sessionHistory`（reason: `edit`），`currentSessionId` 指向新会话；旧版本归档为可查看历史，但不再作为任务当前上下文。
-5. 若 fork 成功但 prompt 被拒绝/失败：旧任务状态不变，子会话记为待清理的孤儿；界面显示没有发生重发，允许重试。
-6. 相同的编辑重试需要幂等键，避免双击产生两个子会话。
+4. prompt 得到 DSH 接收确认后，Host 才原子把任务的 `currentSessionId` 指向新会话，并从任务当前引用中移除旧会话。
+5. **随后直接物理删除旧会话。** 通过 DSH 支持的会话删除能力删除旧会话的持久化日志、记录与索引，不归档、不保留可切换的历史。新会话仍引用前缀中的消息和附件：共享附件由 DSH 的引用/归属语义保留，不能手工连附件一起删。
+6. 若旧会话删除失败：任务已经使用新会话；旧会话立即从所有界面和任务列表隐藏，写入 `sessionCleanupQueue`，后台重试并在界面显示“旧会话正在删除/清理失败”。在真正删除成功之前不得把整个编辑操作报告为完全成功，也不得提供历史入口；不保留旧消息内容作为“版本”。
+7. 若 fork 成功但 prompt 被拒绝/失败：旧任务状态不变，不切换当前会话；刚创建的子会话立即物理删除。删除子会话失败时同样进入清理队列，界面显示没有发生重发并允许重试。
+8. 相同的编辑重试需要幂等键，避免双击产生两个子会话。
 
 消息与文件的关系：
 
-- 新会话只看到编辑前的对话前缀和编辑后的消息。原消息之后的消息不进入新会话，即“作废”。
+- 新会话只看到编辑前的对话前缀和编辑后的消息。原消息之后的消息不进入新会话，并随旧会话一起被物理删除，即“作废且不保留”。
 - 文件不会受到影响：`git status`、当前分支、未提交修改、已提交内容都不变。
 - 如果被作废的区间里存在写文件的工具调用，或当前工作树有变化，Host 通过 DSH 的 workspace changes/事件信息列出涉及的路径，编辑确认框里显示“以下文件不会回退”。
 - 不提供“编辑消息同时还原代码”。如果用户需要代码回滚，应使用 Git 操作或另开任务。
-- 旧会话不物理删除；在任务卡的“对话历史”里可查看。需要彻底删除仍使用已有的会话删除入口。
+- 没有“旧版本”“历史版本”或“对话历史”入口；编辑完成后不能找回被替换的旧用户文本、后续消息或旧会话。若需要保留文本，必须在编辑前自行导出。
 
 新增对话后的任务状态：
 
@@ -560,17 +570,18 @@ Host 接口先返回预检，再由用户确认一个动作：
 
 流程：
 
-1. 点击聊天右上角的“清空聊天…”，先展示确认说明。确认后若当前正在运行，先按用户选择停止（或让用户取消）。
+1. 点击聊天右上角的“清空聊天…”，确认说明写明“将永久删除当前对话记录，无法恢复”。确认后若当前正在运行，先按用户选择停止（或让用户取消）。
 2. 为同一个 `taskId` 创建一个新的空会话：使用当前任务的工作目录/预设，不复制旧对话消息，不创建新的任务分支。
 3. 如果任务处于 `completed` 且没有运行 worktree，不因“清空”本身强制创建新 worktree；新会话的第一条消息仍走首次 turn 的门控，需要真正运行 agent 时再取得运行 worktree。
-4. 新会话创建成功后，旧会话放入 `sessionHistory`（reason: `clear`），`currentSessionId` 指向新会话。旧会话归档，可在任务历史中查看。
-5. 取消或创建失败时，当前会话保持不变。
+4. 新会话创建成功后，把 `currentSessionId` 指向新会话，并立即物理删除旧会话的持久化日志、记录与索引；旧会话不归档、不进入历史列表。
+5. 旧会话删除失败时，新空会话仍为当前会话；旧会话从所有列表隐藏并进入 `sessionCleanupQueue` 后台重试。界面显示“旧会话尚未删除”，直到物理删除成功。
+6. 取消或新会话创建失败时，当前会话保持不变；若只是新会话创建成功而旧会话后续删除失败，不回滚新会话。
 
 边界：
 
 - 清空不是取消任务运行，不会自动切分支、commit、删除 worktree、改 MR/PR。
 - 清空不会删除已经写出的文件或 Git 提交；界面要直白写出这一点。
-- 清空后，旧会话里的消息不能自动重新进入上下文；用户继续发新消息即可在空上下文中工作（或在需要时手动重新引用旧会话）。
+- 清空后，旧会话里的消息已经物理删除，不能在空上下文中“重新引用旧会话”；继续发新消息即可在空上下文中工作。
 
 ### 5.6 日历 TODO 到工作区
 
@@ -622,14 +633,15 @@ sequenceDiagram
 顶层工作区行：
 
 ```text
-[鱼图标] 产品站          云 · 大肥鱼     3 个任务   [ … ]
-[文件夹] 随手笔记       普通工作区                  [ … ]
+[鱼图标] 产品站        3 个任务   [ … ]
+[文件夹] 随手笔记                  [ … ]
 ```
 
-- 大肥鱼：名称左侧是鱼形 SVG 图标（`aria-hidden`），行有主题强调色边缘和“云”文字；背景仍使用主题 surface token。
-- 普通：名称左侧是中性文件夹图标，无鱼的标记。
+- 大肥鱼：只把名称左侧的文件夹图标替换成鱼形 SVG 图标，并使用主题强调色边缘/图标色。**不显示“云”“大肥鱼”“云·大肥鱼”等文字徽标**，避免长名称被挤压或难读。
+- 普通：名称左侧是中性文件夹图标，无鱼的标记，也没有类型徽标。
+- 无可见文字的类型提示可以放在 `<svg role="img" aria-label="...">` 或 `title` 中，服务于读屏和悬停提示；它们不占布局，不改变视觉密度。
 - 识别依据是 `kind === 'managed'` / 托管记录，不是名称前缀、颜色、研发中硬编码的路径。
-- 颜色只能是辅助。在浅色、深色和高对比主题中，图标和文字必须保持可辨；不能只靠绿/灰区分。
+- 识别首先靠图标形状（鱼与文件夹不同），颜色只是第二层提示。在浅色、深色和高对比主题中，图标和强调色边缘都要可辨；不能只靠绿/灰区分。
 - 任务缩进在工作区下方，属于工作区的子项，展示分支名、状态和审阅入口。任务不是另一个顶层工作区。
 - 工作区菜单保留现有动作，在合适的分组加入“打开工作区所在目录”：
   - 点击后由 Host 使用 `rootPath` 调系统文件管理器。
@@ -648,15 +660,15 @@ sequenceDiagram
 
 1. 点击“编辑”后，原消息进入 textarea，保留原文并定位光标，不把消息变成新的聊天消息。
 2. 操作区显示“取消”“重发并从这里开始新对话”。
-3. 如果开启编辑会导致后续消息作废，必须提示：“这条消息之后的消息不再进入新对话。”并在有文件影响时追加文件清单。
+3. 如果开启编辑会导致后续消息作废，必须提示：“这条消息之后的消息将被永久删除，不会进入新会话，也不会保留在历史中。”并在有文件影响时追加文件清单。
 4. 提交期间按钮锁定；成功后在会话中显示新对话，并可能滚动到最新用户消息；失败时原消息、编辑框内容都保留，方便重试。
-5. 新会话应有一个小的“从历史消息编辑而来”标记，但不能把它当成新的 Git 任务。
+5. 新会话不显示“旧版本”“历史版本”等入口；它继续绑定同一个 task 和分支，不能被当成新的 Git 任务。
 
 **清空交互**
 
-- 确认对话框正文必须包含：“将开启一个空白对话；当前对话进入历史。不会切换 Git 分支，不会修改或删除文件。”
+- 确认对话框正文必须包含：“将永久删除当前对话记录，并开启一个空白对话；无法恢复。不会切换 Git 分支，不会修改或删除文件。”
 - 当前运行中被停止是显式的用户选择；不要用清空按钮暗中取消正在生成的内容。
-- 清空成功后显示空白聊天。可以在任务的历史入口里看到旧会话版本，但旧的后续消息不会进入当前上下文。
+- 清空成功后显示空白聊天；旧会话物理删除，界面上不提供找回或历史查看入口。旧会话删除尚在重试时显示清理状态，而不是把它当成历史。
 
 ### 6.3 日历 TODO
 
@@ -706,7 +718,7 @@ sequenceDiagram
 | 动作 | 触发条件 | 影响 | 可逆性 |
 | --- | --- | --- | --- |
 | 隐藏 | 任意可见工作区/任务 | 仅从活动列表隐藏 | 可恢复，不改 Git |
-| 归档任务 | completed + 已合并 + 干净 | 删除运行 worktree、任务分支；会话归档 | 分支删除不可逆 |
+| 归档任务 | completed + 已合并 + 干净 | 删除运行 worktree、任务分支；当前会话随任务只读归档 | 分支删除不可逆 |
 | 放弃并归档任务 | 未合并/dirty 且用户二次确认 | 强制清理，可能丢改动 | 不可逆，必须显式列出将丢什么 |
 | 归档工作区 | 所有插件任务已归档 + 干净 | 删除剩余插件任务分支/worktree；仅保留默认分支 | 不可逆，云端仓库保留 |
 
@@ -715,7 +727,7 @@ sequenceDiagram
 - 任务名、分支名、base 分支；
 - 将被删除的 worktree（仅路径 basename 即可，避免太长）；
 - 将被删除的本地/远端分支；
-- 不删除的对象（默认分支、云端仓库、用户分支、聊天历史）；
+- 不删除的对象（默认分支、云端仓库、用户分支、任务当前会话与已有评审链接）；
 - 用户在未合并情况下选择了什么风险。
 
 ### 6.6 状态、空态与可访问性
@@ -733,7 +745,7 @@ sequenceDiagram
 
 ### 7.1 逻辑操作
 
-所有 Git、文件系统与云端写入都在 Host 完成；客户端只展示预检和结果。新增修改操作使用 POST/JSON（旧 GET action 保留兼容），响应均为有字段的结构化结果。
+所有 Git、文件系统与云端写入都在 Host 完成；客户端只展示预检和结果。新模型中的修改操作统一使用 POST/JSON，不承诺兼容旧版 GET action；响应均为有字段的结构化结果。
 
 | 操作 | 主要输入 | 成功结果 | 主要失败码 |
 | --- | --- | --- | --- |
@@ -742,11 +754,11 @@ sequenceDiagram
 | `previewCompleteTask` | `taskId` | 预检、diff 摘要、commitPlanToken（如有脏改动） | `active_turn`, `not_git_task` |
 | `completeTask` | `taskId`, `commitPlanToken?`, `requestId` | completed、review（或有原因的失败） | `active_turn`, `stale_preflight`, `commit_failed`, `review_failed` |
 | `previewArchiveTask` | `taskId` | 删除清单与 blob 级 token | `not_completed`, `unmerged`, `dirty` |
-| `archiveTask` | `taskId`, `previewToken`, `discardUnmerged?`, `requestId` | archiving/completed 清理结果 | `stale_preflight`, `unmerged`, `branch_shared`, `cleanup_failed` |
+| `archiveTask` | `taskId`, `previewToken`, `discardUnmerged?`, `requestId` | archiving/completed 清理结果 | `stale_preflight`, `unmerged`, `cleanup_failed` |
 | `archiveWorkspace` | `workspaceId`, `previewToken`, `requestId` | 清理结果 | `tasks_unfinished`, `dirty`, `cleanup_failed` |
 | `openTaskInVscode` | `taskId` | 已切分支并打开，或预检结果 | `branch_occupied`, `dirty_worktree`, `branch_missing` |
-| `editMessageAndResend` | `taskId`, `messageSeq`, `content`, `requestId` | 新 session id、旧版本归档 | `not_editable`, `active_turn`, `unsafe_cut`, `fork_failed`, `prompt_rejected` |
-| `clearChat` | `taskId`, `requestId` | 新空白 session id | `archived_task`, `create_failed` |
+| `editMessageAndResend` | `taskId`, `messageSeq`, `content`, `requestId` | 新 session id；旧会话物理删除结果 | `not_editable`, `active_turn`, `unsafe_cut`, `fork_failed`, `prompt_rejected`, `session_delete_failed` |
+| `clearChat` | `taskId`, `requestId` | 新空白 session id；旧会话物理删除结果 | `archived_task`, `create_failed`, `session_delete_failed` |
 | `listTodos` / `saveTodo` / `deleteTodo` | TODO 字段、revision | 新 revision、同步状态 | `validation_failed`, `sync_conflict` |
 | `convertTodo` | `todoId`, `kind`, `requestId` | workspaceKey 与关联 | `todo_not_open`, `workspace_create_failed`, `conversion_failed` |
 | `syncCalendar` | 可选 `force` | 同步摘要与冲突列表 | `auth_missing`, `remote_unavailable`, `sync_conflict` |
@@ -796,7 +808,7 @@ sequenceDiagram
 | 规范目录 dirty 时切分支 | 显示 dirty 清单，分支不变 | 不 stash、不 reset |
 | 归档时远端删除失败 | 显示 archiving/重试 | 本地不假装清理完成 |
 | 日历同步冲突 | 保留双方，冲突可处理 | 不用后写覆盖先写 |
-| 旧 `state.json` 读不懂 | 进入安全模式，显示备份路径与错误 | 停止写入，不自动重建空状态 |
+| 编辑/清空后旧会话删除失败 | 新会话继续使用；旧会话从界面隐藏并显示“旧会话正在删除/清理失败” | 只在 `sessionCleanupQueue` 保留 id 重试，不保留旧消息内容、不提供历史入口 |
 
 ---
 
@@ -918,36 +930,47 @@ interface ReviewProvider {
 
 ---
 
-## 10. 迁移与兼容
+## 10. Breaking Changes 与用户升级指南
 
-### 10.1 状态迁移 `version: 2 → 3`
+> **这是 breaking change。** 新模型不读取、不转换、不导入旧版本插件的 `state.json`、任务、归档/隐藏记录、worktree 归属或旧日历记录。旧数据对新版本视为不存在；不设计迁移器，也没有兼容读取分支。实现时按主版本发布（建议 `2.0.0`），在 README、安装/更新提示和升级文档中显著标注。
 
-在插件启动且没有正在进行的工作区操作时执行。先备份到 `state.v2.backup.json`（带时间戳），然后：
+### 10.1 不兼容范围
 
-1. **工作区**：为每个已有 `workspaces[id]` 生成 `workspaceKey`（已有云端元数据中的 key 优先；没有则生成），保留 `oldWorkspaceId` 以便回滚。
-2. **旧归档**：`archivedAt` 映射为 `visibility = 'hidden'` / legacy 标记，**不映射成新的 `lifecycle = archived`**；旧归档当前只是隐藏会话，不具有清理后的语义。旧“恢复”仍工作。
-3. **任务**：`workspaces[workspaceId].tasks[sessionId]` 转成 `taskId` 记录，原 sessionId 成为 `currentSessionId`；原 `branch` 和现有状态保留。
-4. **旧 worktree**：`worktreePath` 不成为新的 workspace 记录；若目录存在，作为该任务的 adopted runtime worktree，继续作为后台目录。不要为了统一路径而移动正在使用的目录。任务释放后，下次按新目录规则重建。
-5. **旧 worktree 工作区记录**：扫描 DSH workspace registry 中与任务 worktree 路径相同的项，生成 `derivedFrom` 映射；从插件工作区列表隐藏，并提示用户可解绑。没有明确确认前，不删除注册和磁盘目录。
-6. **共享分支**：多个任务指向同一 branch 的旧记录标记 `legacySharedBranch`。新任务不再共享分支；归档清理对该分支要等共享任务全部处理完，避免删了别的任务还在用的 branch。
-7. **自动审查**：所有已有工作区默认关闭，不写元数据提交；只在用户打开或设置后写入。
-8. **普通工作区任务能力**：新转换或显式启用才设置 `taskBranches = true`；已有普通工作区的普通会话不动。
-9. **日历**：不迁移到 `state.json`；首次启用云日历时创建独立本地工作副本。
+| 旧版本对象 | 新版本的处理 |
+| --- | --- |
+| `$DSH_HOME/workspace-calendar/state.json`（version 2） | 完全不读取；新状态写入独立的 `state.v3.json`。旧文件留在原处，不改名、不解析、不删除 |
+| 旧 `workspaces[].tasks[sessionId]`、旧归档/隐藏记录 | 视为不存在；不导入成新 `WorkspaceRecord` / `TaskRecord`，也没有 `legacy` 字段或兼容层 |
+| 旧插件创建的任务 worktree 及其 workspace 注册 | 新插件不认领、不接管、不自动清理；见 10.2 由用户判断哪些还需要保留 |
+| 旧 `.dsh-cloud.json` v1 | 不当作迁移输入；用户重新创建/关联后，只写新的 v2 元数据（`workspaceKey`、`settings`） |
+| 旧日历视图 | 不导入；从新 `CalendarTodo` 和新的云日历仓库开始 |
+| 旧任务会话 | 不自动挂到新任务上；它们仍是 DSH 自己管理的会话，用户需要时应在升级前保存或导出 |
 
-### 10.2 迁移安全
+关键点：**不做自动迁移，也不把“当作不存在”理解为自动删除。** 新插件的启动路径不会打开旧 `state.json` 或解释其中的字段。旧仓库、文件、分支和会话留在原处，由用户按升级指南决定是否保留或清理。
 
-- 迁移前后都校验 JSON schema；任一 field 无法安全迁移时进入只读保护模式，显示错误，不能把缺失字段默认为空并继续。
-- 迁移过程不是“清理工具”：不删除 worktree、不删 branch、不删 session、不 push。
-- 迁移结果提供只读测试/预览输出（迁移摘要和 `state.v2.backup.json` 路径），让用户能在首次启动后看到变化。
-- 回滚：保留旧备份与旧结构读取器；迁移后用户若需降级，插件停止写入并要求恢复备份。已发生的 Git 操作不自动回滚。
-- 状态更新必须是原子的（写临时文件、fsync、rename），旧 state 文件不原地覆盖。
+### 10.2 用户升级步骤
 
-### 10.3 文档与生成文件
+升级前建议先留一份人工备份与信息清单；新版本不会自动使用它们，但需要手动迁移或回退时会有用：
 
-- 更新插件 README、DETAIL 与生成的 `AGENTS.md` 模板：不再说“每个任务有一个用户可见 worktree 作为工作目录”，改成“工作区一份规范目录；运行中的任务有插件管理的隔离目录”。
-- 已有工作区生成过的 AGENTS/README 不强制重写；下一次用户执行相关插件操作或明确迁移时，给出可预览的文案更新。
-- 新增文档链接：设计文档、HTML 稿、迁移与回滚说明。
-- 新增 locale key 覆盖现有 8 种语言：`zh`、`en`、`ja`、`es`、`fr`、`de`、`ru`、`pt`。
+1. **记录在意的内容**：工作区根目录、未合并的分支、旧任务中仍需的文件改动、重要聊天。可备份 `$DSH_HOME/workspace-calendar/state.json` 和旧 worktree 目录；如果不需要，可跳过。
+2. **安装新主版本（2.x）**。第一次启动创建空的 `state.v3.json`；旧 `state.json` 被忽略，插件不提供“迁移旧数据”按钮或导入向导。升级前先阅读 README 的 breaking change 说明。
+3. **重新添加工作区**：
+   - 普通工作区：用“添加工作区”选择原来的项目目录。目录和文件不会因升级改变；需要使用任务分支时，显式启用 task branches。
+   - 大肥鱼工作区：通过 GIT 地图“找回为工作区/关联已有仓库”，或创建流程选择已有远程并指定原来的目录。不会重建或改指远程；新模型写入新的 `.dsh-cloud.json` v2，自动审查默认关闭。
+4. **处理旧任务分支和 worktree**：
+   - 先用 `git worktree list`、`git status` 检查旧目录；把要保留的提交合并、cherry-pick 或导出补丁到默认分支。确认没有未提交修改、没有需要保留的内容后，才用 `git worktree remove <path>` 清理。
+   - 新插件不把旧任务导入成新任务；需要继续的工作先回到默认分支，再在工作区里新建任务。
+   - 若 DSH 自己的工作区注册表仍列出旧 worktree 目录，在 DSH 的工作区管理里移除这些多余的工作区项；这一步不删除目录本身。
+5. **旧会话**：新插件不会自动把旧会话挂到新任务上。需要的话在升级或删除前查看/导出。新模型的“编辑消息/清空聊天”只会物理删除它自己创建的任务会话。
+6. **日历**：新 TODO 从零开始；在设置中启用云日历即可开始同步。旧版本由工作区派生出的日历时间线不会导入。
+7. **降级**：不支持无缝回退。若需回到旧版本，先恢复之前备份的环境；新版写出的 `state.v3.json` 和 `.dsh-cloud.json` v2 不保证旧版本能理解。
+
+### 10.3 发布与文案
+
+- 版本号必须反映 breaking：建议 `2.0.0`，不能用 patch/minor 伪装成兼容升级。
+- `README.md`、`DETAIL.md` 顶部增加“升级前必读 / Breaking Changes”；链接到本节和 HTML 稿的升级区块。
+- 不在代码中检测旧 `state.json`，也不根据旧文件是否存在弹出迁移提示；升级说明由 README、DETAIL、发布说明和本设计稿承载，避免暗示存在自动迁移。
+- 更新生成的 `AGENTS.md` / `README` 模板：写成“工作区一份规范目录；运行中的任务有插件管理的隔离目录”；新模板不覆盖旧工作区里已经生成的文件，这在 Breaking 说明中注明即可。
+- 新增文案进入 `zh`、`en`、`ja`、`es`、`fr`、`de`、`ru`、`pt`。不提供迁移入口、迁移预览或兼容回滚 UI。
 
 ---
 
@@ -972,14 +995,15 @@ interface ReviewProvider {
 | 创建 PR/MR | 保留 completed 和提交，review 记录标 failed/待重试，不声称有 request |
 | 删除 worktree | 若因占用失败，任务保留 archiving + cleanup retry，不删 branch |
 | 删除 branch | 如果删除失败，保留 archiving，不能把任务显示为 archived |
-| 编辑 fork | 旧任务不变，孤儿 session 待清理，用户可重试 |
-| 清空聊天 | 新 session 创建成功后才切 current；失败保留旧会话 |
+| 编辑 fork/prompt 失败 | 旧任务和旧会话不变；新子会话立即物理删除，删除失败进入 `sessionCleanupQueue`，用户可重试编辑 |
+| 编辑成功但旧会话删除失败 | 任务使用新会话；旧会话隐藏并进入清理队列重试，不提供历史入口，不保留旧消息内容 |
+| 清空聊天 | 新空会话创建成功后才切 current；旧会话物理删除，删除失败进入清理队列；新会话创建失败时保留旧会话 |
 | 云日历保存 | 本地成功、待同步；冲突时保留双方；不自动覆盖 |
 
 ### 11.3 可观测性
 
 - 每个状态转换记录 `taskId`、`workspaceKey`、操作名、结果与耗时摘要，日志不包含完整对话或 token。
-- 清理后台任务保留 `lastError`、下一次重试时间与用户可见撤销/重试入口。
+- 清理后台任务保留 `lastError`、下一次重试时间与用户可见重试入口；会话物理删除不提供撤销。
 - UI 在显示“已同步/已合并/已归档”前必须读取 Host 返回值或最新状态，不靠乐观状态直接显示最终结果。
 
 ---
@@ -990,7 +1014,7 @@ interface ReviewProvider {
 
 | ID | Given / When | Then |
 | --- | --- | --- |
-| A1 | 一个 managed 和一个 regular 工作区并排 | managed 显示鱼图标 + 云文字；regular 显示文件夹；不只靠颜色 |
+| A1 | 一个 managed 和一个 regular 工作区并排 | managed 是鱼图标 + 强调色，regular 是中性文件夹；没有“云/大肥鱼”等文字徽标；靠图标形状而非只靠颜色 |
 | A2 | 点击工作区 `…` → “打开工作区所在目录” | 打开 `rootPath`；路径缺失时禁用并给原因 |
 | A3 | 规范目录 dirty，点击打开任务到 VS Code | 不切分支；列出 dirty 文件；原文件保持 |
 | A4 | 同工作区两个任务并发 | 各自运行 worktree；顶层列表仍只一份工作区 |
@@ -1001,25 +1025,25 @@ interface ReviewProvider {
 | A9 | 未合并/有 dirty 的任务点归档 | 阻止；除非显式“放弃并归档”二次确认 |
 | A10 | 合并后归档任务 | 删 worktree、插件任务本地/远端分支，会话归档；默认分支不动 |
 | A11 | 所有任务归档后归档工作区 | 只删插件任务分支，默认分支与云端仓库保留，用户分支不误删 |
-| A12 | 在用户消息点编辑后重发 | 新会话只含前缀 + 编辑消息；原后续消息不在新上下文；旧版本在历史 |
+| A12 | 在用户消息点编辑后重发 | 新会话只含前缀 + 编辑消息；旧会话（含原消息及后续消息）从持久化存储和索引物理删除，不可再从界面查看或恢复 |
 | A13 | 编辑之前之后有文件改动 | 文件、分支、提交完全不变；界面列出受影响文件 |
-| A14 | 清空聊天 | 新空会话绑定同一 task/分支；不切分支、不改文件；旧会话进历史 |
+| A14 | 清空聊天 | 新空会话绑定同一 task/分支；不切分支、不改文件；旧会话被物理删除，界面没有历史入口 |
 | A15 | 双击日历空白日期并保存 TODO | 新 TODO 出现在该日期；无结束时间；可离线保存 |
 | A16 | 两台设备编辑同一 TODO / 一台删除 | 冲突保留双方或冲突提示；删除通过墓碑传播；不静默覆盖 |
 | A17 | 新电脑登录并同步日历 | TODO 按日期出现；已转化的大肥鱼关联远端身份正确 |
 | A18 | TODO 转化成功 / 失败 | 成功后才 `converted` 并链接；失败仍 open；重复提交不建两个工作区 |
-| A19 | v2 state 升级 | 旧数据无损迁移，旧归档仍是可恢复隐藏，旧 worktree 不被自动删除 |
-| A20 | 旧共享分支的两个任务 | 标记 legacyShared；在共享解决前不自动删除分支 |
+| A19 | 升级说明与版本号 | 发布说明明确标注 BREAKING CHANGE 和手动升级步骤；主版本号、README、DETAIL 与设计稿互相一致；没有“迁移旧数据”入口 |
+| A20 | 新版本启动时存在旧 `state.json` | 新模型不读取、不转换旧文件；从空 `state.v3.json` 启动；旧记录不显示成新任务，旧文件不被改名或删除 |
 
 ### 12.2 测试层次
 
 1. **纯领域单测**：状态机转换、schema 校验、date 解析、revision/幂等、分支归属规则。不访问真实 GitHub、Git 或 DSH。
 2. **Git 集成测试**：在临时仓库用真实 `git` 验证 switch / worktree / merge-base / dirty / squash merge 后的判断；每个测试独立 tmpdir。
 3. **Host 服务测试**：用假的 provider、文件系统和 session service 验证完成 saga、失败回滚、后台重试、并发锁。
-4. **DSH 会话集成测试**：验证 `sessionController.fork` 的前缀、编辑后续消息不进入、清空新建空会话且 task 不变；所有测试用临时 session。测试环境不依赖真实用户会话。
+4. **DSH 会话集成测试**：验证 `sessionController.fork` 的前缀、编辑后续消息不进入新会话；旧会话持久化记录和索引在编辑/清空后被物理删除；删除失败时只进清理队列并可重试；没有历史列表。所有测试用临时 session，不依赖真实用户会话。
 5. **同步集成测试**：两个本地 clone 模拟两个设备，覆盖并行编辑、删除墓碑、离线 outbox、冲突、新设备首次拉取；不依赖真实网络。
 6. **UI 手工/E2E**：对上述 A 用例做键盘、触屏、深色主题和减少动态效果检查。新增测试脚本使用 Node 内置 test 或团队约定的测试框架；当前包尚无测试脚本，需在实施时添加。
-7. **迁移演练**：使用匿名的 v2 fixture 和真实旧状态样本（先脱敏），验证备份、dry-run 摘要、失败保护、回滚说明。
+7. **Breaking 升级验证**：准备一个 v2 状态 fixture，启动新版本并断言从未读取/转换它，也没有基于旧文件存在的迁移提示；确认新状态文件生成、README 升级说明可达。另做一遍人工升级演练，按 10.2 的步骤重建一个普通和一个大肥鱼工作区。
 
 公开网络验证（真实 GitHub/GitLab 建 PR）应在拥有测试仓库和凭据的受控环境进行，不能污染用户仓库。
 
@@ -1031,10 +1055,10 @@ interface ReviewProvider {
 
 | 切片 | 内容 | 依赖 | 可独立验收 |
 | --- | --- | --- | --- |
-| S0 基础设施 | `state.version: 3`、领域类型、状态机纯函数、迁移备份、并发布局 | 无 | 迁移摘要、领域单测 |
-| S1 工作区体验 | 鱼/文件夹图标、云标记、打开目录菜单、可见性/类型 UI | S0 的工作区字段 | A1、A2 |
-| S2 分支与生命周期 | 规范目录/运行 worktree、分支归属、显式完成、归档预检和清理 | S0 | A3–A5、A9–A11、A19–A20 |
-| S3 对话操作 | 消息编辑重发、清空聊天、会话历史版本 | S0；需要 S2 的任务/分支映射 | A12–A14 |
+| S0 基础设施 | `state.v3.json`、领域类型、状态机纯函数、并发布局；不包含旧数据迁移代码 | 无 | 领域单测、升级说明 |
+| S1 工作区体验 | 鱼图标替换文件夹图标 + 颜色标识（无文字徽标）、打开目录菜单、可见性/类型 UI | S0 的工作区字段 | A1、A2 |
+| S2 分支与生命周期 | 规范目录/运行 worktree、分支归属、显式完成、归档预检和清理 | S0 | A3–A5、A9–A11 |
+| S3 对话操作 | 消息编辑重发、清空聊天、会话替换与物理删除 | S0；需要 S2 的任务/分支映射 | A12–A14 |
 | S4 自动审查 | provider 接口、GitHub，然后 GitLab、设置同步、幂等请求 | S2 | A6–A8 |
 | S5 云日历 | TODO 实体、双击创建、日历 UI、云同步、转化 | S0；转化入口接 S2 | A15–A18 |
 
@@ -1049,24 +1073,24 @@ interface ReviewProvider {
 - **Host**
   - `lib/domain/`：任务、工作区、TODO 的纯类型/状态转换/校验，不依赖 DSH 与 Git。
   - `lib/git/`：canonical/runtime worktree 管理、branch switch 规则、merge 检查、owner 判定。
-  - `lib/services/`：任务生命周期、归档、会话历史、TODO 转化。
+  - `lib/services/`：任务生命周期、归档、会话替换与物理删除、TODO 转化。
   - `lib/providers/`：GitHub/GitLab review provider 适配器。
   - `lib/calendar/`：TODO 仓库读写、outbox、冲突。
-  - `index.js` 继续做依赖注入、路由注册与现有插件的装配；旧逻辑可渐进删除，不在一个提交里重写全部 4k 行。
+  - `index.js` 继续做依赖注入、路由注册与新插件的装配；旧 1.x 数据兼容/迁移分支直接删除，不把一个 4k 行文件继续堆大。
 - **Client**
   - 保持现有 `window.__ModuleLoader__` 装载方式不变；新增的 UI/纯状态模块可以按当前 Loader 支持的 require 入口组织，最终由 `client.js` 的 factory 装配，不引入未验证的构建链。
   - 所有新字符串加入 locale 字典；工作区行的大肥鱼标识复用现有 `record.managed` 判断，不复制另一套“看名字猜类型”的逻辑。
 - **package/files/docs**
   - 新增 Host 子模块纳入 package 的 `files`；`docs/` 随包发布；
   - `README.md`、`DETAIL.md`、`AGENTS.md` 生成模板要在实现切片中同步更新；
-  - 更新 `DETAIL.md` 中“每个任务创建 worktree”“归档只是恢复”等过时说明；
+  - 更新 `DETAIL.md` 中“每个任务创建 worktree”“归档只是恢复”等过时说明，并在顶部链接 breaking change 与升级指南；
   - 为设计文档保留两套格式：本 Markdown 是规范，HTML 是面向评审与理解的可视化稿；两者变更时同步。
 
-### 13.3 与现有设计的关系
+### 13.3 与旧版设计的关系
 
-- 现有 [任务清理设计](./task-cleanup-design.md) 里“归档是隐藏、删除是显式清理”的规则仍然区分；本设计新增“新归档是合并后的清理”，需要保留一个明确的可逆隐藏入口，避免把旧归档静默变成破坏性操作。
-- 现有 [新会话准备设计](./session-preparation-design.md) 中“首次模型 turn 前准备 worktree”的机制保留；路径来源改为运行 worktree，并由分支所有权检查保护。
-- 现存 `workRoot/worktrees/<repo>/<branch>` 的旧目录在迁移时视为已采纳的 runtime worktree，不会永久占用可见工作区列表。旧 workspace registry 条目的隐藏/解绑要提供预览。
+- 这是新的主版本设计基线，不是 1.x 的兼容扩展。旧版 [任务清理设计](./task-cleanup-design.md) 与 [新会话准备设计](./session-preparation-design.md) 保留为历史资料，不再作为实现约束；新实现按本文的“隐藏/归档分离”和“物理删除旧会话”执行。
+- “首次模型 turn 前准备 worktree”的思路可以继续参考，但**不继承旧的 workspace/task 数据，也不接管旧 worktree 路径**。
+- 旧 `workRoot/worktrees/<repo>/<branch>` 目录不会在升级时被识别或清理；用户按 [10.2 升级步骤](#102-用户升级步骤) 自行判断。
 
 ---
 
@@ -1077,6 +1101,6 @@ interface ReviewProvider {
 - 工作区是稳定项目和一个规范目录；
 - 任务是分支和会话的生命周期；
 - 日历 TODO 是还没有进入开发的工作意图；
-- worktree、会话版本、同步缓存都是实现手段，不上升成用户需要管理的对象。
+- worktree、会话替换与同步缓存都是实现手段，不上升成用户需要管理的对象。
 
-确认的三个决策（后台临时 worktree、显式完成、对话回退不等于文件回退）是所有流程的前提。按本设计实施时，最重要的保护是：**不自动覆盖用户文件，不删未合并分支，不把未知状态显示成成功，不把旧数据迁移成不可恢复的清理。**
+确认的三个决策（后台临时 worktree、显式完成、对话回退不等于文件回退）是所有流程的前提。按本设计实施时，最重要的保护是：**不自动覆盖用户文件，不删未合并分支，不把未知状态显示成成功，不在编辑/清空后保留旧会话，不把 breaking change 伪装成兼容升级。**

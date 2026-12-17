@@ -388,10 +388,10 @@
     .msg-row.assistant .msg-bubble { background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-2); border-bottom-left-radius: 4px; }
     .msg-edit { position: absolute; right: 7px; top: 7px; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: color-mix(in srgb, var(--on-accent) 16%, transparent); color: inherit; }
     .msg-edit svg { width: 12px; height: 12px; }
-    .void-zone { margin-top: 5px; padding: 9px 10px 10px; border: 1px dashed var(--coral-line); border-radius: 11px; background: var(--coral-soft); }
-    .void-zone .void-label { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; color: var(--coral); font-size: 10px; font-weight: 650; }
-    .void-zone .void-label::before { content: "↯"; font-size: 13px; }
-    .void-zone .msg-bubble { opacity: .57; filter: saturate(.45); }
+    .delete-zone { margin-top: 5px; padding: 9px 10px 10px; border: 1px dashed var(--coral-line); border-radius: 11px; background: var(--coral-soft); }
+    .delete-zone .delete-label { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; color: var(--coral); font-size: 10px; font-weight: 650; }
+    .delete-zone .delete-label::before { content: "×"; font-size: 14px; line-height: 1; }
+    .delete-zone .msg-bubble { opacity: .57; filter: saturate(.45); }
     .chat-composer { margin: 4px 15px 15px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); font-size: 11px; display: flex; align-items: center; justify-content: space-between; background: var(--surface); }
     .chat-composer .send-dot { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 7px; background: var(--surface-2); color: var(--muted); }
     .edit-rail { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 17px; }
@@ -668,7 +668,7 @@
       <span class="brand-mark" aria-hidden="true"><svg><use href="#i-fish"></use></svg></span>
       <span class="brand-text">dsh-dafeiyu-workspace<small>DESIGN DOCUMENT</small></span>
     </a>
-    <span class="topbar-meta">v1.4.5 → 设计基线 v1.0 · 2026-12-16</span>
+    <span class="topbar-meta">v1.4.5 → 设计基线 v1.1 · 2026-12-17</span>
     <span class="topbar-spacer"></span>
     <div class="topbar-actions">
       <a class="top-link" href="./workspace-evolution-design.md"><svg aria-hidden="true"><use href="#i-spark"></use></svg>Markdown 规范</a>
@@ -689,7 +689,7 @@
         <a href="#calendar"><span class="toc-num">06</span>日历 TODO</a>
         <a href="#review"><span class="toc-num">07</span>审查与归档</a>
         <a href="#engineering"><span class="toc-num">08</span>数据与接口</a>
-        <a href="#rollout"><span class="toc-num">09</span>迁移与实施</a>
+        <a href="#rollout"><span class="toc-num">09</span>Breaking Changes 与实施</a>
       </div>
       <div class="toc-foot">
         <strong>配套规范</strong>
@@ -699,7 +699,7 @@
 
     <main id="main">
       <section class="hero" id="overview" aria-labelledby="hero-title">
-        <span class="eyebrow">DESIGN BASELINE · v1.0 · 2026-12-16</span>
+        <span class="eyebrow">DESIGN BASELINE · v1.1 · 2026-12-17</span>
         <h1 id="hero-title">工作区、任务与<br><span class="accented">日历 TODO</span><br>重构设计</h1>
         <p class="hero-lede">把工作区还给一份稳定的代码目录，把任务变成一条可审阅的分支，把 TODO 放回真正属于它的日期。</p>
         <div class="hero-actions">
@@ -717,6 +717,10 @@
           <span><b>范围</b> dsh-dafeiyu-workspace</span>
           <span><b>配套</b> Markdown 详细规范 · 自包含 HTML 设计稿</span>
           <span><b>状态</b> 设计基线，不含实施改动</span>
+        </div>
+        <div class="callout danger" style="position:relative;z-index:1;max-width:860px;margin-top:22px">
+          <span class="callout-icon" aria-hidden="true"><svg><use href="#i-warn"></use></svg></span>
+          <div><strong>BREAKING CHANGE · 不与 1.x 数据模型兼容。</strong> 旧状态、旧任务、旧 worktree 归属和旧归档记录一律视为不存在；新插件不读取、不转换、不导入，也不自动删除旧文件。升级前请阅读 <a href="#rollout">Breaking Changes 与升级步骤</a>。</div>
         </div>
         <svg class="hero-watermark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fish"></use></svg>
       </section>
@@ -744,7 +748,7 @@
             <div class="decision-top"><span class="decision-icon" aria-hidden="true"><svg><use href="#i-pen"></use></svg></span><span class="tag accent">已确认</span></div>
             <span class="big-no" aria-hidden="true">03</span>
             <h3>编辑只回退对话</h3>
-            <p>通过 DSH session fork 在安全事件边界重开会话。后续消息不再进入新上下文；文件、未提交修改、Git 提交和分支都保持原样。</p>
+            <p>通过 DSH session fork 在安全事件边界重开会话，随后物理删除旧会话。没有历史版本；文件、未提交修改、Git 提交和分支都保持原样。</p>
             <div class="decision-footer"><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg>不回滚文件，不 reset，不 stash</div>
           </article>
         </div>
@@ -754,6 +758,7 @@
           <span class="tag">默认 · 云日历用独立私有仓库</span>
           <span class="tag">默认 · 自动请求只创建 PR/MR，不自动合并</span>
           <span class="tag">默认 · 普通工作区可显式启用任务分支</span>
+          <span class="tag coral">Breaking · 旧数据不迁移、不兼容</span>
         </div>
       </section>
 
@@ -779,9 +784,9 @@
                   <div class="mock-header"><span>工作区</span><span class="mock-count">2</span><span class="mock-spacer"></span><span class="mock-context">DSH sidebar</span></div>
                   <div class="mock-body">
                     <div class="ws-row managed">
-                      <span class="ws-icon managed" aria-hidden="true"><svg><use href="#i-fish"></use></svg></span>
+                      <span class="ws-icon managed" role="img" aria-label="大肥鱼工作区" title="大肥鱼工作区"><svg aria-hidden="true"><use href="#i-fish"></use></svg></span>
                       <div class="ws-main">
-                        <div class="ws-title"><strong>产品站</strong><span class="tag accent"><svg aria-hidden="true"><use href="#i-fish"></use></svg>云 · 大肥鱼</span></div>
+                        <div class="ws-title"><strong>产品站</strong></div>
                         <div class="ws-sub">main · 3 个任务 · 已同步</div>
                       </div>
                       <span class="mock-ellipsis" aria-hidden="true">…</span>
@@ -798,9 +803,9 @@
                       <div class="menu-item"><svg aria-hidden="true"><use href="#i-archive"></use></svg>归档工作区…</div>
                     </div>
                     <div class="ws-row">
-                      <span class="ws-icon" aria-hidden="true"><svg><use href="#i-folder"></use></svg></span>
+                      <span class="ws-icon" role="img" aria-label="普通工作区" title="普通工作区"><svg aria-hidden="true"><use href="#i-folder"></use></svg></span>
                       <div class="ws-main">
-                        <div class="ws-title"><strong>随手笔记</strong><span class="tag">普通工作区</span></div>
+                        <div class="ws-title"><strong>随手笔记</strong></div>
                         <div class="ws-sub">2 个会话</div>
                       </div>
                       <span class="mock-ellipsis" aria-hidden="true">…</span>
@@ -812,9 +817,9 @@
                   <h3>一眼识别，<br>少一次寻找。</h3>
                   <p>工作区是仓库级对象。任务缩进在其下，不再和 worktree 一起制造第二层“工作区列表”。</p>
                   <ul class="spec-list">
-                    <li><strong>大肥鱼 = 鱼图标 + 云文字 + 强调色边缘。</strong>由托管状态判断，不靠名称猜测。</li>
-                    <li><strong>普通工作区 = 中性文件夹图标。</strong>不带鱼，也不借助工作区名称前缀。</li>
-                    <li><strong>颜色不是唯一线索。</strong>图标、文字和高对比主题都保持可辨。</li>
+                    <li><strong>大肥鱼 = 鱼图标替换文件夹图标 + 强调色边缘。</strong>不显示“云”“大肥鱼”等文字徽标，长名称不再被挤压。由托管状态判断，不靠名称猜测。</li>
+                    <li><strong>普通工作区 = 中性文件夹图标。</strong>没有鱼的图标，也没有类型文字徽标。</li>
+                    <li><strong>先看形状，再看颜色。</strong>鱼与文件夹形状不同；强调色只是第二层提示，高对比主题下也要可辨。</li>
                     <li><strong>菜单新增“打开工作区所在目录”。</strong>Host 用 workspace id 找 rootPath，再由系统文件管理器打开。</li>
                     <li><strong>目录缺失、未挂载或已归档时显示原因。</strong>不会静默失败，也不会打开别的目录。</li>
                   </ul>
@@ -916,8 +921,8 @@
                       </div>
                       <div class="msg-row assistant"><div class="msg-bubble">我会先检查当前的错误处理路径，再补充对应测试。</div></div>
                       <div class="msg-row assistant"><div class="msg-bubble">已完成：修改了错误提示，并新增了 3 个测试用例。</div></div>
-                      <div class="void-zone">
-                        <div class="void-label">编辑后，这些消息不再进入新对话</div>
+                      <div class="delete-zone">
+                        <div class="delete-label">点击编辑后，以下内容将从会话存储中物理删除，不保留历史</div>
                         <div class="msg-row user"><div class="msg-bubble">再顺便改一下注册页面。</div></div>
                         <div class="msg-row assistant"><div class="msg-bubble">好的，注册页面的错误文案也已更新。</div></div>
                       </div>
@@ -928,17 +933,17 @@
                 <aside class="proto-notes">
                   <span class="eyebrow">EDIT OR CLEAR</span>
                   <h3>只重写对话，<br>不动代码。</h3>
-                  <p>编辑旧消息像 ChatGPT 那样从断点重开；清空聊天只是换一个空白会话。两者都不切分支、不创建任务。</p>
+                  <p>编辑旧消息像 ChatGPT 那样从断点重开；清空聊天只是换一个空白会话。二者都会物理删除旧会话，不保留历史版本，也不切分支、不创建任务。</p>
                   <div class="edit-rail" aria-label="编辑消息后的会话处理步骤">
-                    <span class="edit-step"><span class="n">01</span>原消息</span>
-                    <span class="edit-step"><span class="n">02</span>安全边界</span>
-                    <span class="edit-step"><span class="n">03</span>fork</span>
-                    <span class="edit-step"><span class="n">04</span>新会话</span>
+                    <span class="edit-step"><span class="n">01</span>安全边界</span>
+                    <span class="edit-step"><span class="n">02</span>fork 新会话</span>
+                    <span class="edit-step"><span class="n">03</span>发送编辑内容</span>
+                    <span class="edit-step"><span class="n">04</span>物理删除旧会话</span>
                   </div>
                   <ul class="spec-list">
-                    <li><strong>编辑：</strong>从旧消息之前的安全边界分出新会话；后续消息只留在旧版本，不再进入当前上下文。</li>
-                    <li><strong>清空：</strong>在同一任务下新建空白会话，旧会话归档进历史；不自动切分支。</li>
-                    <li><strong>旧会话可查：</strong>作废不是物理删除，历史入口仍可查看。</li>
+                    <li><strong>编辑：</strong>从旧消息之前的安全边界分出新会话；旧会话（原消息及后续内容）从持久化存储和索引中物理删除，不可恢复。</li>
+                    <li><strong>清空：</strong>在同一任务下新建空白会话，然后把旧会话物理删除；不自动切分支。</li>
+                    <li><strong>不保留旧版本：</strong>界面没有对话历史/旧版本入口；删除失败只进入清理重试队列，不把旧内容当作可切换历史。</li>
                   </ul>
                   <div class="file-impact"><strong>以下文件不会回退</strong>src/auth/messages.ts · tests/auth.test.ts</div>
                   <div class="note-line"><strong>底线：</strong>编辑消息不会执行 reset、stash 或 checkout。若要回滚代码，请使用 Git，另开任务。</div>
@@ -1011,14 +1016,14 @@
       <section id="model" aria-labelledby="model-title">
         <div class="section-rule"><span>03 / OBJECT MODEL</span></div>
         <h2 id="model-title">对象模型</h2>
-        <p class="section-intro">把“用户需要管理的东西”控制在四个对象内。worktree、会话版本和同步缓存都只是实现细节，不上升到产品主模型。</p>
+        <p class="section-intro">把“用户需要管理的东西”控制在四个对象内。worktree、会话替换与同步缓存都只是实现细节，不上升到产品主模型。</p>
 
         <div class="flow-map" aria-label="对象关系链">
           <div class="flow-node todo"><div class="node-icon"><svg aria-hidden="true"><use href="#i-calendar"></use></svg>CALENDAR TODO</div><strong>日历待办</strong><span>某一天的意图。尚无目录、无分支、无会话。</span></div>
           <span class="flow-arrow" aria-hidden="true">→</span>
           <div class="flow-node workspace"><div class="node-icon"><svg aria-hidden="true"><use href="#i-folder"></use></svg>WORKSPACE</div><strong>工作区</strong><span>一个项目的规范目录；普通或云·大肥鱼。</span></div>
           <span class="flow-arrow" aria-hidden="true">→</span>
-          <div class="flow-node"><div class="node-icon"><svg aria-hidden="true"><use href="#i-branch"></use></svg>TASK</div><strong>任务</strong><span>一条唯一分支 + 一段当前会话 + 历史版本。</span></div>
+          <div class="flow-node"><div class="node-icon"><svg aria-hidden="true"><use href="#i-branch"></use></svg>TASK</div><strong>任务</strong><span>一条唯一分支 + 一段当前会话；旧会话不保留。</span></div>
           <span class="flow-arrow" aria-hidden="true">→</span>
           <div class="flow-node"><div class="node-icon"><svg aria-hidden="true"><use href="#i-spark"></use></svg>REVIEW</div><strong>审查请求</strong><span>PR/MR 只请求人工审查；不是自动合并。</span></div>
         </div>
@@ -1040,7 +1045,7 @@
             <span class="object-icon" aria-hidden="true"><svg><use href="#i-branch"></use></svg></span>
             <h3>TaskRecord</h3>
             <p>任务 ID 不能是 session id。编辑或清空会换会话，但仍是同一个任务、同一条分支。</p>
-            <div class="object-meta"><strong>关键字段：</strong>taskId、branchName、state、currentSessionId、sessionHistory、review、merge。</div>
+            <div class="object-meta"><strong>关键字段：</strong>taskId、branchName、state、currentSessionId、review、merge。旧会话不存历史字段。</div>
           </article>
           <article class="card object-card">
             <span class="object-icon" aria-hidden="true"><svg><use href="#i-spark"></use></svg></span>
@@ -1056,7 +1061,7 @@
             <h3 style="margin-top:7px">不把实现手段变成用户对象</h3>
             <ul class="facts">
               <li><span class="mark dot">·</span><span><strong>运行 worktree：</strong>按 workspaceKey + taskId 派生的临时目录；完成后释放，从不注册为 DSH 工作区。</span></li>
-              <li><span class="mark dot">·</span><span><strong>会话版本：</strong>同一任务下的多次 fork/清空；旧版本可查，不再进入当前上下文。</span></li>
+              <li><span class="mark dot">·</span><span><strong>会话替换：</strong>编辑/清空时用新会话替换当前会话；旧会话物理删除。短期的 id 清理队列不是历史。</span></li>
               <li><span class="mark dot">·</span><span><strong>同步缓存与 outbox：</strong>云日历的实现细节；离线也可以继续记录。</span></li>
             </ul>
           </div>
@@ -1084,12 +1089,12 @@
           <div class="card">
             <span class="tag accent"><svg aria-hidden="true"><use href="#i-fish"></use></svg>大肥鱼工作区</span>
             <h3 style="margin-top:10px">托管状态驱动的身份</h3>
-            <p class="muted" style="font-size:13px">名称左侧鱼形图标 + 云文字 + 主题强调色边缘。用 <code>record.managed</code>（或已同步的云端标记）判断，不靠名称前缀，也不只靠颜色。普通工作区使用中性文件夹图标。</p>
+            <p class="muted" style="font-size:13px">只把文件夹图标换成鱼形图标，并加上主题强调色边缘/图标色；<strong>不显示“云”“大肥鱼”等文字徽标</strong>，长名称不会被挤压。用 <code>record.managed</code>（或已同步的云端标记）判断，不靠名称前缀。普通工作区只用中性文件夹图标。</p>
           </div>
           <div class="card">
             <span class="tag"><svg aria-hidden="true"><use href="#i-folder"></use></svg>普通工作区</span>
             <h3 style="margin-top:10px">默认不变，需要时显式启用</h3>
-            <p class="muted" style="font-size:13px">普通工作区保持原有“不擅自自动化”的边界。用户从 TODO 转化为普通工作区或手动启用任务分支时，才获得任务分支能力；非 Git 目录先询问是否初始化，不直接做。</p>
+            <p class="muted" style="font-size:13px">普通工作区默认不自动化，也不显示类型文字。用户从 TODO 转化为普通工作区或手动启用任务分支时，才获得任务分支能力；非 Git 目录先询问是否初始化，不直接做。</p>
           </div>
         </div>
 
@@ -1151,9 +1156,9 @@
       </section>
 
       <section id="conversation" aria-labelledby="conversation-title">
-        <div class="section-rule"><span>05 / CONVERSATION HISTORY</span></div>
+        <div class="section-rule"><span>05 / CONVERSATION REWRITE</span></div>
         <h2 id="conversation-title">对话编辑与清空</h2>
-        <p class="section-intro">把 ChatGPT 式的“编辑后重发”带到带工具的编码会话里，但明确区分聊天状态和文件状态：对话可以回退，代码不会跟着回退。</p>
+        <p class="section-intro">把 ChatGPT 式的“编辑后重发”带到带工具的编码会话里。对话会被替换，旧会话直接物理删除、不保留历史；文件不会跟着回退。</p>
 
         <div class="conversation-layout">
           <article class="card">
@@ -1164,11 +1169,13 @@
               <span class="flow-pill accent">上一轮安全边界</span><span class="flow-chevron">→</span>
               <span class="flow-pill accent">sessionController.fork</span><span class="flow-chevron">→</span>
               <span class="flow-pill accent">发送编辑后的内容</span>
+              <span class="flow-chevron">→</span>
+              <span class="flow-pill void">物理删除旧会话</span>
             </div>
             <ul class="facts">
               <li><span class="mark yes">✓</span><span>只在空闲会话上可用。运行中、等待审批或问题的会话先提示处理，不截在工具调用或流式输出中间。</span></li>
               <li><span class="mark yes">✓</span><span>按<strong>消息序号</strong>定位，不按文本内容找重复串。新会话只包含前缀和编辑后的消息。</span></li>
-              <li><span class="mark no">×</span><span>后续消息不进入新上下文：<span class="mono">旧消息之后的全部 event</span> 都留在旧版本。旧版本归档为可查看历史，不物理删除。</span></li>
+              <li><span class="mark no">×</span><span>旧会话物理删除：<span class="mono">原用户消息及其后的全部 event</span> 从持久化日志、记录和索引中删除；没有可找回的历史版本。</span></li>
               <li><span class="mark no">×</span><span>不修改任务分支、<code>baseBranch</code> 或 review 关联；同一个 taskId，换的是 <code>currentSessionId</code>。</span></li>
             </ul>
             <div class="callout danger" style="margin-top:14px">
@@ -1180,20 +1187,20 @@
           <article class="card">
             <span class="tag accent" style="margin-bottom:11px"><svg aria-hidden="true"><use href="#i-archive"></use></svg>清空聊天</span>
             <h3>换一个空白会话，而不是清理代码</h3>
-            <p class="muted" style="font-size:13px;margin-bottom:12px">入口在聊天右上角。确认后停止（或让用户先停止）正在生成的 turn，为同一个 task 创建一个新空会话；旧会话进入历史。新会话的第一条消息仍经过首次 turn 的 worktree 准备门控。</p>
+            <p class="muted" style="font-size:13px;margin-bottom:12px">入口在聊天右上角。确认后停止（或让用户先停止）正在生成的 turn，为同一个 task 创建一个新空会话，然后物理删除旧会话。新会话的第一条消息仍经过首次 turn 的 worktree 准备门控。</p>
             <ul class="facts">
               <li><span class="mark yes">✓</span><span><strong>不会：</strong>切分支、commit、删除 worktree、修改 PR/MR、删除文件。</span></li>
-              <li><span class="mark yes">✓</span><span><strong>清空的是上下文：</strong>新会话没有旧消息；旧会话的本机历史仍可从任务历史入口查看。</span></li>
-              <li><span class="mark yes">✓</span><span><strong>失败时不变：</strong>新会话创建成功后才把 <code>currentSessionId</code> 指向它；取消或失败保留原会话。</span></li>
+              <li><span class="mark yes">✓</span><span><strong>清空的是对话：</strong>新会话没有旧消息；旧会话从持久化存储和索引物理删除，没有历史入口、不能恢复。</span></li>
+              <li><span class="mark yes">✓</span><span><strong>失败时：</strong>新会话创建失败则保留原会话；新会话创建成功后旧会话删除失败，只进入 <code>sessionCleanupQueue</code> 隐藏重试，不把旧内容当历史。</span></li>
               <li><span class="mark no">×</span><span><strong>已合并或已归档的任务：</strong>不给编辑/清空入口；继续工作应新建任务。</span></li>
             </ul>
-            <div class="note-line"><strong>旧版本入口：</strong>任务卡展开“对话历史”，显示每次 <code>edit</code> / <code>clear</code> 产生的旧会话。主视图只展示当前会话，不让旧消息重新进入上下文。</div>
+            <div class="callout danger" style="margin-top:14px"><span class="callout-icon" aria-hidden="true"><svg><use href="#i-warn"></use></svg></span><div><strong>没有历史：</strong>任务卡不提供“对话历史”或“旧版本”；旧会话删除失败时只显示清理重试状态，不保留旧消息内容。</div></div>
           </article>
         </div>
 
         <div class="callout sea" style="margin-top:18px">
           <span class="callout-icon" aria-hidden="true"><svg><use href="#i-spark"></use></svg></span>
-          <div><strong>状态与失败：</strong>编辑 fork 成功但发送失败时，旧任务完全不变，子会话记为待清理孤儿；相同的编辑重试有幂等键。清空创建新会话失败时，当前会话不变。两个按钮都不会让“已完成”任务偷偷回到运行状态；只有实际发送新消息或重新编辑后重发，才让未合并的任务重新进入 <code>active</code>。</div>
+          <div><strong>状态与失败：</strong>编辑 fork/发送失败时旧任务不变，刚创建的子会话立即删除；成功后切换 <code>currentSessionId</code> 再物理删除旧会话。清空同理。删除失败只进入 <code>sessionCleanupQueue</code>，界面显示清理状态，绝不提供历史查看。两个按钮都不会让“已完成”任务偷偷回到运行状态；只有实际发送新消息或重新编辑后重发，才让未合并的任务重新进入 <code>active</code>。</div>
         </div>
       </section>
 
@@ -1307,7 +1314,7 @@
           </div>
           <div class="action-grid">
             <div class="action-card"><h4><svg aria-hidden="true"><use href="#i-archive"></use></svg>隐藏</h4><p>仅从活动列表隐藏。保留分支、worktree、会话，可恢复。不会与清理动作混用同一个词。</p></div>
-            <div class="action-card"><h4><svg aria-hidden="true"><use href="#i-check"></use></svg>归档任务</h4><p>任务 completed + 已合并 + 干净 + 没有其他共享者。删除本任务 worktree、本地/远端任务分支；会话归档可查。</p></div>
+            <div class="action-card"><h4><svg aria-hidden="true"><use href="#i-check"></use></svg>归档任务</h4><p>任务 completed + 已合并 + 干净 + 没有其他共享者。删除本任务 worktree、本地/远端任务分支；任务当前会话只读归档可查。</p></div>
             <div class="action-card destructive"><h4><svg aria-hidden="true"><use href="#i-warn"></use></svg>归档工作区</h4><p>所有插件任务先归档，规范目录干净。删除剩余插件任务分支/worktree；默认分支和云仓库保留。用户自己分支不擅自删。</p></div>
           </div>
           <div class="callout danger" style="margin-top:15px">
@@ -1332,10 +1339,9 @@
   baseBranch: string
   state: <span class="s">'active' | 'completed' | 'archiving' | 'archived'</span>
   currentSessionId: string
-  sessionHistory: SessionVersion[]
+  <span class="c">// 没有 sessionHistory；旧会话物理删除后不再引用</span>
   review?: ReviewRequestRecord
   merge?: { state: <span class="s">'unmerged'|'merged'|'unknown'</span> }
-  legacySharedBranch?: boolean
 }</code></pre>
           </div>
           <div class="code-card">
@@ -1356,7 +1362,7 @@
           <span class="eyebrow">WHERE TRUTH LIVES</span>
           <h3>三个事实源，各管一类数据</h3>
           <div class="storage-list">
-            <div class="storage-row"><code>$DSH_HOME/workspace-calendar/state.json</code><span>本机状态：workspaceKey、任务、迁移标记、清理队列。顶层 version 2 → 3 前先备份 <code>state.v2.backup.json</code>。</span></div>
+            <div class="storage-row"><code>$DSH_HOME/workspace-calendar/state.v3.json</code><span>新状态文件：workspaceKey、任务、会话清理队列、分支清理队列。旧 <code>state.json</code> 完全不读取。</span></div>
             <div class="storage-row"><code>$DSH_HOME/workspace-calendar/calendar/</code><span>云日历的本地副本、outbox 与同步元数据。不依赖任何工作区打开。</span></div>
             <div class="storage-row"><code>.dsh-cloud.json · 默认分支</code><span>大肥鱼跨设备的 <code>workspaceKey</code> 与 <code>settings.autoReviewEnabled</code> 权威值。更新走元数据 worktree，不污染当前任务分支。</span></div>
             <div class="storage-row"><code>&lt;workRoot&gt;/runtime/…</code><span>可丢弃、可重建的运行 worktree 缓存。不注册为 workspace，不写进日历或任务身份。</span></div>
@@ -1374,8 +1380,8 @@
             <div class="op"><code>previewArchiveTask</code><span>检查 merged / dirty / 共享；返回删除清单</span></div>
             <div class="op"><code>archiveTask</code><span>清理 worktree / 分支；失败进入重试</span></div>
             <div class="op"><code>openTaskInVscode</code><span>分支占用与 dirty 预检；安全 switch</span></div>
-            <div class="op"><code>editMessageAndResend</code><span>安全边界 fork；prompt 接受后才切会话</span></div>
-            <div class="op"><code>clearChat</code><span>创建空会话；旧版本归档</span></div>
+            <div class="op"><code>editMessageAndResend</code><span>安全边界 fork；prompt 接受后切换并物理删除旧会话</span></div>
+            <div class="op"><code>clearChat</code><span>创建空会话；物理删除旧会话，不保留历史</span></div>
             <div class="op"><code>saveTodo / deleteTodo</code><span>revision CAS；本地 outbox；墓碑</span></div>
             <div class="op"><code>convertTodo</code><span>幂等创建 workspace；成功后标记 converted</span></div>
             <div class="op"><code>syncCalendar</code><span>fetch → 重放 outbox → 冲突或 push</span></div>
@@ -1387,29 +1393,47 @@
         </div>
 
         <div class="sub-section">
-          <span class="eyebrow">MIGRATION SAFETY</span>
-          <h3>迁移只改变理解方式，不顺手删东西</h3>
-          <div class="check-grid">
-            <div class="check-item"><span><strong>旧归档保持“隐藏”。</strong>旧 <code>archivedAt</code> 不映射成新的清理终态；旧的恢复仍可用。</span></div>
-            <div class="check-item"><span><strong>旧 worktree 原路径采纳。</strong>不移动正在使用的目录；第一次释放后按新规则重建。</span></div>
-            <div class="check-item"><span><strong>旧共享分支不自动拆。</strong>标 <code>legacySharedBranch</code>，清理前要求共享任务全部处理完。</span></div>
-            <div class="check-item"><span><strong>旧 worktree workspace 先隐藏。</strong>不直接删 DSH registry 或磁盘目录；先做映射与预览。</span></div>
-            <div class="check-item"><span><strong>自动审查默认全关。</strong>不为升级批量产生元数据提交。</span></div>
-            <div class="check-item"><span><strong>无法解析时只读保护。</strong>备份旧 state，显示错误，不把缺失字段当空值继续写。</span></div>
+          <span class="eyebrow">BREAKING CHANGES</span>
+          <h3>旧数据不迁移：当作不存在，按指南重建</h3>
+          <div class="callout danger">
+            <span class="callout-icon" aria-hidden="true"><svg><use href="#i-warn"></use></svg></span>
+            <div><strong>这是 2.0 的 breaking change。</strong> 不读取、不转换、不导入旧版 <code>state.json</code>、任务、归档/隐藏记录、worktree 归属或旧日历。没有迁移器，也没有兼容读取层；新状态写入独立的 <code>state.v3.json</code>。旧文件不会被自动删除。</div>
           </div>
+          <div class="grid grid-2" style="margin-top:13px">
+            <div class="card compact">
+              <h4>旧对象的新版本处理</h4>
+              <ul class="facts">
+                <li><span class="mark dot">·</span><span>旧 <code>state.json</code>：不打开，不改名，不解析。</span></li>
+                <li><span class="mark dot">·</span><span>旧任务、归档和 worktree 归属：不导入，不显示成新任务。</span></li>
+                <li><span class="mark dot">·</span><span>旧 worktree 目录和分支：留在原处，由用户按指南检查、保留或清理。</span></li>
+                <li><span class="mark dot">·</span><span>旧会话：不自动挂到新任务；需要时升级前导出。</span></li>
+              </ul>
+            </div>
+            <div class="card compact">
+              <h4>用户怎样手动升级</h4>
+              <ol class="rule-list">
+                <li>升级前留下工作区路径、未合并分支、重要聊天和需要的文件清单。</li>
+                <li>安装 2.x 后从空状态开始；用“添加工作区”重新添加普通工作区，用 GIT 地图找回/关联已有仓库做大肥鱼工作区。</li>
+                <li>旧任务不会被导入。先把要保留的提交合并/导出到默认分支，再新建任务。</li>
+                <li>确认旧 worktree 干净且无需要的内容后，手动用 <code>git worktree remove</code> 清理；不自动删分支。</li>
+                <li>新云日历从零开始；自动审查开关默认关。不支持无缝降级。</li>
+              </ol>
+            </div>
+          </div>
+          <div class="note-line"><strong>发布要求：</strong>主版本（建议 2.0.0）+ README、发布说明明确标注 breaking change；不在代码里检测旧 state 或弹出迁移提示。完整手动升级步骤和兼容范围见 <a href="./workspace-evolution-design.md">Markdown §10</a>。</div>
         </div>
       </section>
 
       <section id="rollout" aria-labelledby="rollout-title">
         <div class="section-rule"><span>09 / DELIVERY &amp; ACCEPTANCE</span></div>
-        <h2 id="rollout-title">迁移与实施</h2>
-        <p class="section-intro">按依赖切片交付。每个切片都带迁移保护、文案和测试；不能以“先上线一个能误删分支的版本”作为中间态。</p>
+        <h2 id="rollout-title">Breaking Changes 与实施</h2>
+        <p class="section-intro">这是 2.0 的主版本基线：旧数据按不存在处理，不做迁移。按依赖切片交付，每个切片都带文案和测试；不能以“先上线一个能误删分支的版本”作为中间态。</p>
 
         <div class="timeline" aria-label="实施切片">
-          <div class="timeline-row"><span class="phase">S0</span><strong>域模型与迁移骨架</strong><p>state.version 3、领域状态机、共享锁与 requestId、备份与迁移预览、Node 内置 test 测试脚手架。</p></div>
-          <div class="timeline-row"><span class="phase">S1</span><strong>工作区体验</strong><p>鱼/文件夹图标与云标记、打开工作区所在目录、visibility 与 kind 的基础 UI。快速且低风险。</p></div>
+          <div class="timeline-row"><span class="phase">S0</span><strong>域模型与空状态启动</strong><p>state.v3.json、领域状态机、共享锁与 requestId、Breaking 升级说明、Node 内置 test 测试脚手架；不写旧数据迁移代码。</p></div>
+          <div class="timeline-row"><span class="phase">S1</span><strong>工作区体验</strong><p>鱼图标替换文件夹图标 + 颜色标识（无文字徽标）、打开工作区所在目录、visibility 与 kind 的基础 UI。快速且低风险。</p></div>
           <div class="timeline-row"><span class="phase">S2</span><strong>分支与生命周期</strong><p>规范目录/运行 worktree、分支所有权、安全切分支、显式完成、隐藏/归档分离、工作区归档预检与清理。</p></div>
-          <div class="timeline-row"><span class="phase">S3</span><strong>对话操作</strong><p>会话 fork、编辑后重发、清空聊天、历史版本查看。依赖 S0 的任务/会话映射，部分 UI 可在 S2 后并行。</p></div>
+          <div class="timeline-row"><span class="phase">S3</span><strong>对话操作</strong><p>会话 fork、编辑后重发、清空聊天、旧会话物理删除与清理重试。依赖 S0 的任务/会话映射，部分 UI 可在 S2 后并行。</p></div>
           <div class="timeline-row"><span class="phase">S4</span><strong>自动审查请求</strong><p>GitHub adapter 先行、GitLab 同接口；开关跨设备元数据同步；同分支请求幂等与管理状态刷新。</p></div>
           <div class="timeline-row"><span class="phase">S5</span><strong>云日历 TODO</strong><p>TODO 实体、双击创建、独立私有日历仓库、outbox/冲突/墓碑；转化工作区入口接 S2 的 workspaceKey 规则。</p></div>
         </div>
@@ -1418,16 +1442,16 @@
           <span class="eyebrow">DEFINITION OF DONE</span>
           <h3 style="margin-top:7px;font-family:var(--serif);font-weight:500;font-size:25px">最重要的验收线</h3>
           <div class="check-grid">
-            <div class="check-item"><span><strong>看得清：</strong>大肥鱼有鱼图标 + 云文字；普通仅文件夹；菜单能打开固定目录。</span></div>
+            <div class="check-item"><span><strong>看得清：</strong>大肥鱼只是鱼图标 + 强调色；没有“云/大肥鱼”文字徽标；普通仅文件夹；菜单能打开固定目录。</span></div>
             <div class="check-item"><span><strong>切得安全：</strong>dirty 不换分支；任务占用分支不硬抢；切换不产生新工作区。</span></div>
             <div class="check-item"><span><strong>并发不覆盖：</strong>同工作区两任务各有运行 worktree，外层列表仍只有一份工作区。</span></div>
             <div class="check-item"><span><strong>完成才触发：</strong>模型结束不建请求；重复完成不建第二个 PR/MR；绝不自动合并。</span></div>
             <div class="check-item"><span><strong>不丢代码：</strong>未合并阻止归档；强制放弃需二次确认；只删插件拥有的分支。</span></div>
             <div class="check-item"><span><strong>不回退文件：</strong>编辑后新会话只含前缀 + 新消息；文件、提交、分支不变。</span></div>
-            <div class="check-item"><span><strong>清空不切分支：</strong>同 task/分支的新空白会话；旧会话可查；无文件操作。</span></div>
+            <div class="check-item"><span><strong>清空不切分支：</strong>同 task/分支的新空白会话；旧会话已被物理删除、没有历史入口；无文件操作。</span></div>
             <div class="check-item"><span><strong>TODO 真的云：</strong>两台设备并发编辑有冲突提示；删除通过墓碑；换电脑能拉取。</span></div>
             <div class="check-item"><span><strong>转换可恢复：</strong>创建失败 TODO 保持 open；重复提交不建两个工作区。</span></div>
-            <div class="check-item"><span><strong>旧数据完好：</strong>v2 升级不删 worktree/分支/session；旧归档仍可恢复；只读保护可回滚。</span></div>
+            <div class="check-item"><span><strong>Breaking 明说：</strong>版本号/README/发布说明明确不兼容；旧 state 不被读取，也不作运行时检测；升级指南给出重新添加工作区、处理旧分支/worktree 的步骤。</span></div>
           </div>
         </div>
 
@@ -1439,7 +1463,7 @@
 
       <footer>
         <div>
-          <strong>设计基线 v1.0</strong> · 2026-12-16<br>
+          <strong>设计基线 v1.1</strong> · 2026-12-17<br>
           云·大肥鱼工作区 · <span class="mono">dsh-dafeiyu-workspace</span> v1.4.5
         </div>
         <div class="foot-links">
