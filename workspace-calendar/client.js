@@ -28,7 +28,7 @@
       const {
         NS, PANEL_ID, GITMAP_PANEL_ID, API, temporaryRestoreStore, selectionStore, showError,
         setRequestFailureFormatter, requestJson, api, postApi, reportClientDiagnostic, refreshState, startPolling,
-        stopPolling,
+        stopPolling, newRequestId,
       } = runtime
 
       const { dictionaries } = require('./client.locale.js')
@@ -172,22 +172,31 @@
             sessionId,
             ...(options.dryRun === true ? { dryRun: true } : {}),
             ...(options.confirmDirty === true ? { confirmDirty: true } : {}),
+            ...(typeof options.commitPlanToken === 'string' && options.commitPlanToken !== '' ? { commitPlanToken: options.commitPlanToken } : {}),
+            ...(typeof options.requestId === 'string' && options.requestId !== '' ? { requestId: options.requestId } : {}),
           })
           const archiveTaskFinal = (sessionId, options = {}) => postApi('archive-task-final', {
             sessionId,
             ...(options.discardUnmerged === true ? { discardUnmerged: true } : {}),
+            ...(typeof options.requestId === 'string' && options.requestId !== '' ? { requestId: options.requestId } : {}),
           })
           const archiveWorkspaceFinal = (workspaceId, options = {}) => postApi('archive-workspace-final', {
             workspaceId,
             ...(options.discardBranches === true ? { discardBranches: true } : {}),
+            ...(typeof options.requestId === 'string' && options.requestId !== '' ? { requestId: options.requestId } : {}),
           })
           const enableTaskBranches = (workspaceId, options = {}) => postApi('enable-task-branches', {
             workspaceId, initialize: options.initialize === true,
           })
           const todoSave = input => postApi('todo-save', input)
           const todoDelete = input => postApi('todo-delete', input)
-          const todoSync = () => postApi('todo-sync', {})
+          const todoSync = requestId => postApi('todo-sync', typeof requestId === 'string' && requestId !== '' ? { requestId } : {})
           const todoConvert = input => postApi('todo-convert', input)
+          const todoResolveConflict = input => postApi('todo-resolve-conflict', {
+            ...(input ?? {}),
+            requestId: typeof input?.requestId === 'string' && input.requestId !== '' ? input.requestId : newRequestId(),
+          })
+          const retryReview = sessionId => postApi('retry-review', { sessionId, requestId: newRequestId() })
           const taskDeleteInfo = sessionId => api('task-delete', { sessionId, dryRun: '1' })
           const deleteTask = (sessionId, options = {}) => api('task-delete', {
             sessionId,
@@ -303,6 +312,7 @@
             completeTask,
             archiveTaskFinal,
             archiveWorkspaceFinal,
+            retryReview,
             enableTaskBranches,
             promoteWorkspace,
             demoteWorkspace,
@@ -414,6 +424,8 @@
               todoDelete,
               todoSync,
               todoConvert,
+              todoResolveConflict,
+              retryReview,
             }),
           }, CalendarPanel))
 

@@ -12,7 +12,7 @@
  * model; old state.json data is never read or migrated.
  */
 import { promises as fs } from 'node:fs'
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { execFile, spawn } from 'node:child_process'
@@ -50,6 +50,7 @@ const TODO_TITLE_MAX = 120
 const TODO_DESC_MAX = 4000
 const TODO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const TODO_SYNC_TTL_MS = 35_000
+const TODO_AUTO_SYNC_INTERVAL_MS = 5 * 60_000
 
 /** Plugin configuration shown in Plugin Manager. */
 export const Config = z.object({
@@ -382,6 +383,7 @@ function createRuntime(ctx, config) {
   const preparationRetryAt = new Map()
   const branchNamingRetryAt = new Map()
   const workspaceChains = new Map()
+  const taskChains = new Map()
   const repoSetup = new Map()
   const vscodeCache = { at: 0, value: null }
   const gitInfoCache = new Map()
@@ -410,6 +412,7 @@ function createRuntime(ctx, config) {
         workspaces: {},
         pending: {},
         todos: {},
+        requestResults: {},
         sessionCleanupQueue: [],
         todoSync: { repo: null, lastSyncAt: null, error: null, conflicts: [] },
       })
@@ -430,6 +433,7 @@ function createRuntime(ctx, config) {
       if (!state.workspaces) state.workspaces = {}
       if (!state.pending || typeof state.pending !== 'object') state.pending = {}
       if (!state.todos || typeof state.todos !== 'object') state.todos = {}
+      if (!state.requestResults || typeof state.requestResults !== 'object' || Array.isArray(state.requestResults)) state.requestResults = {}
       if (!Array.isArray(state.sessionCleanupQueue)) state.sessionCleanupQueue = []
       if (!state.todoSync || typeof state.todoSync !== 'object') {
         state.todoSync = { repo: null, lastSyncAt: null, error: null, conflicts: [] }
@@ -546,6 +550,64 @@ function createRuntime(ctx, config) {
     const run = (workspaceChains.get(key) ?? Promise.resolve()).then(operation)
     workspaceChains.set(key, run.then(() => {}, () => {}))
     return run
+  }
+
+  /** Serialize user-visible mutations of one task (complete, archive, edit, clear). */
+  function withTaskChain(taskId, operation) {
+    const key = String(taskId)
+    const previous = taskChains.get(key) ?? Promise.resolve()
+    const run = previous.then(operation, operation)
+    const tail = run.then(() => {}, () => {})
+    taskChains.set(key, tail)
+    void tail.finally(() => {
+      if (taskChains.get(key) === tail) taskChains.delete(key)
+    })
+    return run
+  }
+
+  const pendingRequestResults = new Map()
+  const REQUEST_RESULT_TTL_MS = 24 * 60 * 60 * 1000
+  const REQUEST_RESULT_MAX = 200
+
+  /**
+   * Contract for every side-effecting action: a requestId makes an exact retry
+   * return the first success instead of creating or deleting a second object.
+   * The result journal is persisted in plugin state and bounded.
+   */
+  async function withRequestId(action, input, operation, options = {}) {
+    const raw = input !== null && typeof input === 'object' ? input.requestId : undefined
+    const requestId = typeof raw === 'string' ? raw.trim() : ''
+    if (requestId === '') {
+      if (options.required === true) throw cleanupError('invalid_request', `${action} requires requestId`, 400)
+      return operation()
+    }
+    if (requestId.length > 200) throw cleanupError('invalid_request', 'requestId is too long', 400)
+    const key = `${action}:${requestId}`
+    const inFlight = pendingRequestResults.get(key)
+    if (inFlight !== undefined) return inFlight
+    await ensureStateLoaded()
+    const cached = state.requestResults?.[key]
+    if (cached !== undefined) return cached.result
+    const run = (async () => {
+      const result = await operation()
+      await withState(st => {
+        if (!st.requestResults || typeof st.requestResults !== 'object' || Array.isArray(st.requestResults)) st.requestResults = {}
+        const now = Date.now()
+        st.requestResults[key] = { at: new Date(now).toISOString(), action, requestId, result }
+        for (const [entryKey, entry] of Object.entries(st.requestResults)) {
+          const at = Date.parse(entry?.at ?? '')
+          if (!Number.isFinite(at) || now - at > REQUEST_RESULT_TTL_MS) delete st.requestResults[entryKey]
+        }
+        const remaining = Object.entries(st.requestResults)
+        if (remaining.length > REQUEST_RESULT_MAX) {
+          remaining.sort((left, right) => String(left[1].at).localeCompare(String(right[1].at)))
+          for (const [entryKey] of remaining.slice(0, remaining.length - REQUEST_RESULT_MAX)) delete st.requestResults[entryKey]
+        }
+      })
+      return result
+    })()
+    pendingRequestResults.set(key, run)
+    try { return await run } finally { pendingRequestResults.delete(key) }
   }
 
   /** Smallest unused color index in the 0..499 workspace palette. */
@@ -1920,6 +1982,7 @@ function createRuntime(ctx, config) {
       const taskWorkspaces = workspaces.filter(workspace => taskEnabled(state.workspaces[String(workspace.id)]))
       await autoNameTaskBranches(taskWorkspaces)
       await retryPendingCleanups()
+      await retryArchivingTasks()
       await retrySessionCleanups()
       pruneBackgroundTasks()
       for (const workspace of workspaces) {
@@ -1996,6 +2059,23 @@ function createRuntime(ctx, config) {
     return record !== undefined && record !== null && (record.managed === true || record.taskBranches === true)
   }
 
+  /** Whether a path sits below a directory (the directory itself is not inside it). */
+  function pathIsInside(parent, child) {
+    const relative = path.relative(path.resolve(parent), path.resolve(child))
+    return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
+  }
+
+  /** Stable, traversal-safe segment for a plugin-derived worktree path. */
+  function worktreePathSegment(value) {
+    const encoded = encodeURIComponent(String(value ?? '')).replace(/\./g, '%2E')
+    return encoded === '' ? 'unknown' : encoded
+  }
+
+  /** The one runtime worktree path derived for this workspaceKey + taskId. */
+  function expectedRuntimeWorktreePath(record, task) {
+    return path.join(workRoot, 'runtime', worktreePathSegment(record.workspaceKey ?? record.workspaceId), worktreePathSegment(task.taskId))
+  }
+
   /** Ensure a branch worktree exists and return its path. */
   async function ensureWorktree(workspace, record, task) {
     const directory = workspace.path
@@ -2023,6 +2103,35 @@ function createRuntime(ctx, config) {
         ctx.logger.warn(`workspace-calendar: workspace docs failed for ${target}: ${String(error)}`)
       }
     }
+    const runtimeRoot = expectedRuntimeWorktreePath(record, task)
+    const expectedVisiblePath = inWorktree(runtimeRoot)
+    // A branch name alone does not prove ownership: a user can have another
+    // checkout of the same branch under a different path. Only accept a
+    // worktree this task recorded, its derived runtime path, and a path owned
+    // by this OS user inside the plugin workRoot (never another task/workspace).
+    const isOwnedByThisTask = candidate => {
+      if (typeof candidate !== 'string' || candidate === '') return false
+      const resolved = path.resolve(candidate)
+      if (samePath(resolved, directory)) return false
+      if (!pathIsInside(workRoot, resolved)) return false
+      try {
+        const info = statSync(resolved)
+        if (!info.isDirectory()) return false
+        if (typeof process.getuid === 'function' && info.uid !== process.getuid()) return false
+      } catch { return false }
+      const recorded = typeof task.worktreePath === 'string' && task.worktreePath !== '' && samePath(task.worktreePath, resolved)
+      if (!recorded && !samePath(expectedVisiblePath, resolved) && !samePath(runtimeRoot, resolved)) return false
+      for (const otherRecord of Object.values(state.workspaces)) {
+        for (const otherTask of Object.values(otherRecord.tasks ?? {})) {
+          if (String(otherTask.taskId ?? '') === String(task.taskId ?? '')) continue
+          if (typeof otherTask.worktreePath === 'string' && otherTask.worktreePath !== '' && samePath(otherTask.worktreePath, resolved)) return false
+        }
+      }
+      for (const registered of ctx.workspaceRegistry.list()) {
+        if (!samePath(registered.path, directory) && samePath(registered.path, resolved)) return false
+      }
+      return true
+    }
     const worktrees = await git(directory, ['worktree', 'list', '--porcelain'])
     if (worktrees.ok) {
       const entries = parseWorktrees(worktrees.out)
@@ -2033,17 +2142,22 @@ function createRuntime(ctx, config) {
       // hidden execution worktree that owns the task branch.
       if (existing !== undefined && samePath(existing.path, directory) && taskEnabled(record)) {
         const base = await detectDefaultBranch(directory)
-        if (base !== branch) {
-          const stateNow = await gitWorktreeStatus(directory)
-          if (stateNow.operation !== null || stateNow.dirty) {
-            throw new Error('工作区正在该任务分支上且有未提交修改（或处于 Git 操作中），请先处理后再继续任务')
-          }
-          const switched = await git(directory, ['switch', base])
-          if (!switched.ok) throw new Error(`could not release task branch from canonical workspace: ${switched.err || 'git switch failed'}`)
-          existing = undefined
+        if (base === branch) {
+          throw cleanupError('branch_occupied', `任务分支 ${branch} 就是默认分支，无法创建独立运行 worktree`, 409)
         }
+        const stateNow = await gitWorktreeStatus(directory)
+        if (stateNow.operation !== null || stateNow.dirty) {
+          throw cleanupError('dirty_worktree', '工作区正在该任务分支上且有未提交修改（或处于 Git 操作中），请先处理后再继续任务', 409)
+        }
+        const switched = await git(directory, ['switch', base])
+        if (!switched.ok) throw new Error(`could not release task branch from canonical workspace: ${switched.err || 'git switch failed'}`)
+        existing = undefined
       }
       if (existing !== undefined) {
+        const candidate = nested ? path.join(existing.path, relative) : existing.path
+        if (!isOwnedByThisTask(candidate)) {
+          throw cleanupError('branch_occupied', `任务分支 ${branch} 已被其他 worktree 占用：${existing.path}`, 409)
+        }
         task.worktreePath = await ensureTarget(existing.path)
         await ensureDocs(existing.path)
         return task.worktreePath
@@ -2051,17 +2165,13 @@ function createRuntime(ctx, config) {
     }
     const current = await git(directory, ['rev-parse', '--abbrev-ref', 'HEAD'])
     if (current.ok && current.out === branch) {
-      task.worktreePath = directory
-      await ensureDocs(directory)
-      return directory
+      throw cleanupError('branch_occupied', `任务分支 ${branch} 正在规范目录中检出，无法创建隔离运行 worktree`, 409)
     }
-    const pool = path.join(workRoot, 'worktrees', slugify(path.basename(root)))
-    await fs.mkdir(pool, { recursive: true })
-    let target = path.join(pool, slugify(branch))
+    let target = runtimeRoot
     if (existsSync(target)) {
-      const existing = await git(target, ['rev-parse', '--abbrev-ref', 'HEAD'])
-      if (!existing.ok || existing.out !== branch) target = `${target}-${randomUUID().slice(0, 4)}`
+      target = `${target}-${randomUUID().slice(0, 4)}`
     }
+    await fs.mkdir(path.dirname(target), { recursive: true })
     const branchExists = await git(directory, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])
     const added = branchExists.ok
       ? await git(directory, ['worktree', 'add', target, branch])
@@ -2072,9 +2182,13 @@ function createRuntime(ctx, config) {
         const entries = retry.ok ? parseWorktrees(retry.out) : []
         const existing = entries.find(entry => entry.branch === branch)
         if (existing !== undefined) {
-          task.worktreePath = await ensureTarget(existing.path)
-          await ensureDocs(existing.path)
-          return task.worktreePath
+          const candidate = nested ? path.join(existing.path, relative) : existing.path
+          if (isOwnedByThisTask(candidate)) {
+            task.worktreePath = await ensureTarget(existing.path)
+            await ensureDocs(existing.path)
+            return task.worktreePath
+          }
+          throw cleanupError('branch_occupied', `任务分支 ${branch} 已被其他 worktree 占用：${existing.path}`, 409)
         }
       }
       throw new Error(`git worktree add failed: ${added.err || added.out || 'git failed'}`)
@@ -2085,7 +2199,7 @@ function createRuntime(ctx, config) {
   }
 
   /** Ensure a task's worktree, updating state. */
-  async function ensureTaskWorktree(workspaceId, sessionId) {
+  async function ensureTaskWorktree(workspaceId, sessionId, options = {}) {
     const workspace = ctx.workspaceRegistry.get(workspaceId)
     if (workspace === undefined) return undefined
     await ensureStateLoaded()
@@ -2099,7 +2213,7 @@ function createRuntime(ctx, config) {
     })
     if (task === undefined) return undefined
     if (task.deletedAt) return task.worktreePath ?? workspace.path
-    return withWorkspaceChain(workspaceId, async () => {
+    const run = async () => {
       const current = state.workspaces[String(workspaceId)]
       if (!taskEnabled(current)) return undefined
       if (current.managed === true && current.gitStatus !== 'ok') await ensureWorkspaceRepository(workspaceId)
@@ -2125,9 +2239,11 @@ function createRuntime(ctx, config) {
           if (target !== undefined) target.error = message
         })
         ctx.logger.warn(`workspace-calendar: worktree failed for ${sessionId}: ${message}`)
+        if (options.rethrow === true) throw error
         return undefined
       }
-    })
+    }
+    return options.locked === true ? run() : withWorkspaceChain(workspaceId, run)
   }
 
   /**
@@ -2354,7 +2470,27 @@ function createRuntime(ctx, config) {
     })
   }
 
-  /** Hold the first model turn until this session's task worktree is ready. */
+  /** Verify (and if needed apply) the session's actual working directory for a ready worktree. */
+  async function ensureGateWorkingDirectory(agent, task) {
+    const workingDirectory = ctx.get('workingDirectory')
+    if (workingDirectory === undefined || typeof workingDirectory.get !== 'function' || typeof workingDirectory.set !== 'function') {
+      throw cleanupError('worktree_not_ready', '无法验证会话工作目录，已阻止本轮模型执行以保护任务隔离', 503)
+    }
+    let current
+    try { current = workingDirectory.get(agent.session) } catch (error) {
+      throw cleanupError('worktree_not_ready', `无法读取会话工作目录，已阻止本轮模型执行：${String(error?.message ?? error)}`, 409)
+    }
+    if (typeof current === 'string' && samePath(current, task.worktreePath)) return
+    try { await workingDirectory.set(agent, task.worktreePath) } catch (error) {
+      throw cleanupError('worktree_not_ready', `无法把会话工作目录切换到任务 worktree，已阻止本轮模型执行：${String(error?.message ?? error)}`, 409)
+    }
+    try { current = workingDirectory.get(agent.session) } catch { current = undefined }
+    if (typeof current !== 'string' || !samePath(current, task.worktreePath)) {
+      throw cleanupError('worktree_not_ready', '会话工作目录仍不在任务 worktree 中，已阻止本轮模型执行', 409)
+    }
+  }
+
+  /** Hold the first model turn until this session's task worktree is ready. Fail closed. */
   async function waitForPreparationGate(agent) {
     const header = agent.session?.header
     if (header === undefined || header === null || header.origin === 'subagent') return
@@ -2364,9 +2500,19 @@ function createRuntime(ctx, config) {
     const pending = state.pending?.[pathKey(workspace.path)]
     if (!taskEnabled(record) && pending?.mode !== 'cloud') return
     const task = record?.tasks?.[String(agent.id)]
-    if (task?.prepare?.status === 'ready' && typeof task.worktreePath === 'string' && existsSync(task.worktreePath)) return
+    if (task?.prepare?.status === 'ready' && typeof task.worktreePath === 'string' && existsSync(task.worktreePath)) {
+      await ensureGateWorkingDirectory(agent, task)
+      return
+    }
     const settled = await waitForPromise(prepareSession(agent), PREPARE_GATE_TIMEOUT_MS)
-    if (!settled) ctx.logger.warn(`workspace-calendar: preparation gate timed out for ${agent.id}`)
+    const after = state.workspaces?.[String(workspace.id)]?.tasks?.[String(agent.id)] ?? task
+    if (after?.prepare?.status !== 'ready' || typeof after.worktreePath !== 'string' || !existsSync(after.worktreePath)) {
+      const reason = after?.prepare?.error ?? after?.error ?? (settled ? '工作树准备未完成' : `等待超过 ${Math.round(PREPARE_GATE_TIMEOUT_MS / 1000)} 秒`)
+      const message = `任务 worktree 尚未就绪，已阻止本轮模型执行以保护隔离：${reason}`
+      ctx.logger.warn(`workspace-calendar: preparation gate blocked ${agent.id}: ${message}`)
+      throw cleanupError('worktree_not_ready', message, 409)
+    }
+    await ensureGateWorkingDirectory(agent, after)
   }
 
   /** Assign a branch to a task and switch a live agent into its worktree. */
@@ -2766,16 +2912,69 @@ function createRuntime(ctx, config) {
     return { removed: true }
   }
 
+  const COMMIT_PLAN_TTL_MS = 5 * 60_000
+  const commitPlans = new Map()
+
+  /** Issue a bound, short-lived confirmation token from a completion preview. */
+  function issueCommitPlan(snapshot) {
+    const now = Date.now()
+    for (const [token, plan] of commitPlans) if (now - plan.at > COMMIT_PLAN_TTL_MS) commitPlans.delete(token)
+    if (commitPlans.size >= 200) {
+      const oldest = [...commitPlans.entries()].sort((left, right) => left[1].at - right[1].at)[0]
+      if (oldest !== undefined) commitPlans.delete(oldest[0])
+    }
+    const token = randomUUID()
+    commitPlans.set(token, { ...snapshot, at: now })
+    return token
+  }
+
+  /** Whether a token still describes the same task/worktree state as the preview. */
+  function commitPlanMatches(token, snapshot) {
+    const plan = commitPlans.get(String(token))
+    if (plan === undefined) return false
+    if (Date.now() - plan.at > COMMIT_PLAN_TTL_MS) { commitPlans.delete(String(token)); return false }
+    return plan.taskId === snapshot.taskId
+      && plan.branch === snapshot.branch
+      && plan.worktree === snapshot.worktree
+      && plan.head === snapshot.head
+      && plan.status === snapshot.status
+  }
+
+  /** Record a review attempt failure on the task without pretending a review exists. */
+  async function recordTaskReviewFailure(taskId, message) {
+    await withState(st => {
+      for (const record of Object.values(st.workspaces)) {
+        for (const task of Object.values(record.tasks ?? {})) {
+          if (String(task.taskId) !== String(taskId)) continue
+          task.reviewError = message
+          task.reviewLastAttemptAt = new Date().toISOString()
+        }
+      }
+    })
+  }
+
   /**
-   * Explicit task completion. Commits the runtime worktree to the task branch,
-   * releases it, and optionally creates/reuses a GitHub review request.
+   * Explicit task completion. Runs a confirmation preview, commits the runtime
+   * worktree to the task branch, pushes first (when auto-review is on), then
+   * creates or reuses the review request before releasing the worktree.
    */
   async function completeTask(sessionId, options = {}) {
     await ensureStateLoaded()
-    const found = findTask(sessionId)
-    if (found === undefined) throw cleanupError('unknown_task', `unknown task: ${sessionId}`, 404)
+    const initial = findTask(sessionId)
+    if (initial === undefined) throw cleanupError('unknown_task', `unknown task: ${sessionId}`, 404)
+    const workspaceId = String(initial.record.workspaceId)
+    const taskId = String(initial.task.taskId)
+    if (options.dryRun === true) return completeTaskCore(workspaceId, taskId, options)
+    return withTaskChain(taskId, () => withWorkspaceChain(workspaceId, () => completeTaskCore(workspaceId, taskId, { ...options, __locked: true })))
+  }
+
+  async function completeTaskCore(workspaceId, taskId, options = {}) {
+    await ensureStateLoaded()
+    const found = findTaskById(taskId)
+    if (found === undefined) throw cleanupError('unknown_task', `unknown task: ${taskId}`, 404)
     const record = found.record
     const task = found.task
+    const sessionId = String(task.currentSessionId ?? task.sessionId ?? '')
     if (!taskEnabled(record)) throw cleanupError('not_task_workspace', '该工作区未启用任务分支', 400)
     if (task.deletedAt) throw cleanupError('task_deleted', '任务已删除', 400)
     if (task.phase === 'archived' || task.phase === 'archiving') throw cleanupError('task_archived', '任务已归档，不能再完成任务', 400)
@@ -2785,24 +2984,57 @@ function createRuntime(ctx, config) {
     }
     const workspace = ctx.workspaceRegistry.get(record.workspaceId)
     if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+    // A running turn or a pending approval/question must not be committed under.
+    await assertSessionIdle(sessionId)
     let worktree = task.worktreePath
     if (typeof worktree !== 'string' || worktree === '' || !existsSync(worktree)) {
-      worktree = await ensureTaskWorktree(workspace.id, sessionId)
+      worktree = await ensureTaskWorktree(workspace.id, sessionId, options.__locked === true ? { locked: true, rethrow: true } : { rethrow: true })
     }
     if (typeof worktree !== 'string' || worktree === '' || !existsSync(worktree)) {
-      throw cleanupError('worktree_missing', '找不到任务的运行 worktree', 409)
+      throw cleanupError('worktree_missing', task.error ?? '找不到任务的运行 worktree', 409)
     }
     const current = await git(worktree, ['branch', '--show-current'])
     if (!current.ok || current.out !== task.branch) {
       throw cleanupError('wrong_branch', `任务 worktree 当前不在 ${task.branch} 上`, 409)
     }
     const status = await gitWorktreeStatus(worktree)
+    const head = await git(worktree, ['rev-parse', 'HEAD'])
+    const headSha = head.ok ? head.out : ''
+    const porcelain = await git(worktree, ['status', '--porcelain'])
+    const statusText = porcelain.ok ? porcelain.out : ''
+    const baseBranch = task.baseBranch || await detectDefaultBranch(workspace.path)
+    const snapshot = { taskId: String(task.taskId), branch: task.branch, worktree, head: headSha, status: statusText }
+
     if (options.dryRun === true) {
-      return { ok: true, dryRun: true, taskId: task.taskId, branch: task.branch, phase: task.phase, dirty: status.dirty, files: status.files }
+      const diffPreview = await git(worktree, ['diff', '--name-only', `${baseBranch}...${task.branch}`])
+      const changed = diffPreview.ok ? diffPreview.out.trim() !== '' : undefined
+      return {
+        ok: true,
+        dryRun: true,
+        taskId: task.taskId,
+        branch: task.branch,
+        phase: task.phase,
+        dirty: status.dirty,
+        files: status.files,
+        commitPlanToken: issueCommitPlan(snapshot),
+        changed,
+        baseBranch,
+      }
     }
+
     if (status.dirty && options.confirmDirty !== true) {
       throw cleanupError('dirty_worktree', `任务 worktree 有未提交修改：${status.files.slice(0, 12).join(', ')}。确认后再完成任务。`, 409)
     }
+    const suppliedToken = options.commitPlanToken === undefined || options.commitPlanToken === null ? '' : String(options.commitPlanToken)
+    if (suppliedToken !== '') {
+      if (!commitPlanMatches(suppliedToken, snapshot)) {
+        throw cleanupError('stale_preflight', '完成预检已过期（worktree 或 HEAD 已变化），请刷新后重新确认', 409)
+      }
+      commitPlans.delete(suppliedToken)
+    } else if (status.dirty) {
+      throw cleanupError('stale_preflight', '完成任务前需要先预检并确认提交计划，请刷新后重试', 409)
+    }
+
     let committed = false
     if (status.dirty) {
       await ensureIdentity(worktree)
@@ -2815,21 +3047,25 @@ function createRuntime(ctx, config) {
       }
       committed = commit.ok
     }
-    const baseBranch = task.baseBranch || await detectDefaultBranch(workspace.path)
     const diff = await git(worktree, ['diff', '--name-only', `${baseBranch}...${task.branch}`])
     const changed = diff.ok && diff.out.trim() !== ''
     let review = task.review ?? null
     let reviewError = null
     if (config.autoReview === true && changed) {
+      const remote = await remoteUrl(workspace.path)
+      const remoteInfo = remote === undefined ? undefined : parseRemoteInfo(remote)
+      if (remoteInfo?.kind !== 'github') {
+        throw cleanupError('review_provider_unavailable', '当前远端不支持自动创建审查请求（首期支持 GitHub）；任务保持 active，worktree 已保留', 409)
+      }
+      const token = await resolveGithubToken()
+      if (token === '') {
+        throw cleanupError('github-not-configured', 'GitHub token is not configured; cannot create a review request', 400)
+      }
+      const pushed = await pushBranch(worktree, task.branch, token)
+      if (!pushed.ok) {
+        throw cleanupError('push_failed', `推送任务分支失败，任务保持 active 且保留 worktree：${pushed.error ?? 'git push failed'}`, 502)
+      }
       try {
-        const token = await resolveGithubToken()
-        if (token === '') {
-          const error = new Error('GitHub token is not configured; cannot create a review request')
-          error.code = 'github-not-configured'
-          throw error
-        }
-        const pushed = await pushBranch(worktree, task.branch, token)
-        if (!pushed.ok) throw new Error(`git push failed: ${pushed.error}`)
         review = await ensureGithubReview(workspace, task, baseBranch)
       } catch (error) {
         reviewError = error instanceof Error ? error.message : String(error)
@@ -2839,18 +3075,20 @@ function createRuntime(ctx, config) {
     const removed = await removeRuntimeWorktreeForCompletion(workspace, task)
     const now = new Date().toISOString()
     const merged = review?.state === 'merged'
-    let savedReview = review
+    const savedReview = review
     await withState(st => {
       const currentRecord = st.workspaces[String(record.workspaceId)]
       const target = currentRecord?.tasks?.[String(sessionId)]
       if (target === undefined) return
       target.phase = 'completed'
       target.completedAt = now
+      target.completedHead = headSha
       target.baseBranch = baseBranch
       target.worktreePath = null
       target.prepare = null
       target.review = savedReview
       target.reviewError = reviewError
+      target.reviewLastAttemptAt = changed && config.autoReview === true ? now : target.reviewLastAttemptAt ?? null
       target.merge = merged
         ? { state: 'merged', detectedBy: 'provider', at: now }
         : { state: 'unmerged' }
@@ -2871,13 +3109,95 @@ function createRuntime(ctx, config) {
     }
   }
 
+  /** Retry push + create/reuse the review request for an already completed task. */
+  async function retryReviewRequest(sessionId) {
+    await ensureStateLoaded()
+    const initial = findTask(sessionId)
+    if (initial === undefined) throw cleanupError('unknown_task', `unknown task: ${sessionId}`, 404)
+    const workspaceId = String(initial.record.workspaceId)
+    const taskId = String(initial.task.taskId)
+    return withTaskChain(taskId, () => withWorkspaceChain(workspaceId, async () => {
+      const found = findTaskById(taskId)
+      if (found === undefined) throw cleanupError('unknown_task', `unknown task: ${sessionId}`, 404)
+      const record = found.record
+      const task = found.task
+      if (!taskEnabled(record)) throw cleanupError('not_task_workspace', '该工作区未启用任务分支', 400)
+      if (task.deletedAt) throw cleanupError('task_deleted', '任务已删除', 400)
+      if (task.phase === 'archived' || task.phase === 'archiving') throw cleanupError('task_archived', '任务已归档，不能再创建审查请求', 400)
+      if (task.phase !== 'completed') throw cleanupError('not_completed', '只有已完成的任务可以重试创建审查请求', 409)
+      const workspace = ctx.workspaceRegistry.get(record.workspaceId)
+      if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+      const baseBranch = task.baseBranch || await detectDefaultBranch(workspace.path)
+      const diff = await git(workspace.path, ['diff', '--name-only', `${baseBranch}...${task.branch}`])
+      if (!diff.ok) throw cleanupError('git_failed', `无法比较任务分支与基线：${diff.err || diff.out || 'git diff failed'}`, 500)
+      const changed = diff.out.trim() !== ''
+      if (!changed) {
+        await recordTaskReviewFailure(taskId, '没有相对基线的代码改动，不会创建空审查请求')
+        return { ok: true, taskId: task.taskId, review: task.review ?? null, reviewError: '没有相对基线的代码改动，不会创建空审查请求' }
+      }
+      const remote = await remoteUrl(workspace.path)
+      const info = remote === undefined ? undefined : parseRemoteInfo(remote)
+      if (info?.kind !== 'github') {
+        const message = '当前远端不支持自动创建审查请求（首期支持 GitHub）'
+        await recordTaskReviewFailure(taskId, message)
+        throw cleanupError('review_provider_unavailable', message, 409)
+      }
+      const token = await resolveGithubToken()
+      if (token === '') {
+        const message = 'GitHub token is not configured; cannot create a review request'
+        await recordTaskReviewFailure(taskId, message)
+        throw cleanupError('github-not-configured', message, 400)
+      }
+      const pushed = await pushBranch(workspace.path, task.branch, token)
+      if (!pushed.ok) {
+        const message = `git push failed: ${pushed.error ?? 'git push failed'}`
+        await recordTaskReviewFailure(taskId, `推送任务分支失败：${message}`)
+        throw cleanupError('push_failed', `推送任务分支失败：${message}`, 502)
+      }
+      try {
+        const review = await ensureGithubReview(workspace, task, baseBranch)
+        await withState(st => {
+          for (const currentRecord of Object.values(st.workspaces)) {
+            for (const currentTask of Object.values(currentRecord.tasks ?? {})) {
+              if (String(currentTask.taskId) !== String(task.taskId)) continue
+              currentTask.review = review
+              currentTask.reviewError = null
+              currentTask.reviewLastAttemptAt = new Date().toISOString()
+              currentTask.merge = review.state === 'merged'
+                ? { state: 'merged', detectedBy: 'provider', at: new Date().toISOString() }
+                : { state: 'unmerged' }
+            }
+          }
+        })
+        return { ok: true, taskId: task.taskId, review, reviewError: null }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        await recordTaskReviewFailure(taskId, message)
+        ctx.logger.warn(`workspace-calendar: review retry failed for ${task.taskId}: ${message}`)
+        return { ok: true, taskId: task.taskId, review: task.review ?? null, reviewError: message }
+      }
+    }))
+  }
+
+  const ARCHIVE_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000, 2 * 60 * 60_000]
+
   /** Finalise one completed task: refresh its review state, then remove its worktree and branches. */
   async function archiveTaskFinal(sessionId, options = {}) {
     await ensureStateLoaded()
-    const found = findTask(sessionId)
-    if (found === undefined) throw cleanupError('unknown_task', `unknown task: ${sessionId}`, 404)
+    const initial = findTask(sessionId)
+    if (initial === undefined) throw cleanupError('unknown_task', `unknown task: ${sessionId}`, 404)
+    const workspaceId = String(initial.record.workspaceId)
+    const taskId = String(initial.task.taskId)
+    return withTaskChain(taskId, () => withWorkspaceChain(workspaceId, () => archiveTaskFinalCore(workspaceId, taskId, options)))
+  }
+
+  async function archiveTaskFinalCore(workspaceId, taskId, options = {}) {
+    await ensureStateLoaded()
+    const found = findTaskById(taskId)
+    if (found === undefined) throw cleanupError('unknown_task', `unknown task: ${taskId}`, 404)
     const record = found.record
     const task = found.task
+    const sessionId = String(task.currentSessionId ?? task.sessionId ?? '')
     const workspace = ctx.workspaceRegistry.get(record.workspaceId)
     if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
     if (!taskEnabled(record)) throw cleanupError('not_task_workspace', '该工作区未启用任务分支', 400)
@@ -2885,6 +3205,12 @@ function createRuntime(ctx, config) {
     if (task.phase !== 'completed' && task.phase !== 'archiving') {
       throw cleanupError('not_completed', '只有已完成的任务才能归档', 409)
     }
+    const savedArchive = task.archive !== undefined && task.archive !== null && typeof task.archive === 'object' ? task.archive : null
+    const discardUnmerged = options.discardUnmerged === true || savedArchive?.discardUnmerged === true
+    const attempts = Number.isInteger(savedArchive?.attempts) ? savedArchive.attempts : 0
+    // A task that has not entered archiving must also be idle; retry runs already
+    // passed this gate and the session may be archived now.
+    if (task.phase === 'completed') await assertSessionIdle(sessionId)
     let review = task.review ?? null
     let reviewError = null
     if (review !== null && (review.state === 'open' || review.state === 'unknown')) {
@@ -2893,7 +3219,7 @@ function createRuntime(ctx, config) {
     const baseBranch = task.baseBranch || await detectDefaultBranch(workspace.path)
     const ancestry = await branchMergeInfo(workspace.path, task.branch, baseBranch)
     const providerMerged = review?.state === 'merged'
-    if (!providerMerged && !ancestry.merged && options.discardUnmerged !== true) {
+    if (!providerMerged && !ancestry.merged && discardUnmerged !== true) {
       throw cleanupError('branch_unmerged', `任务分支 ${task.branch} 尚未合并到 ${baseBranch}。请先合并，或明确选择放弃改动后归档。`, 409)
     }
     const currentBranch = await git(workspace.path, ['branch', '--show-current'])
@@ -2908,10 +3234,11 @@ function createRuntime(ctx, config) {
       if (runtimeStatus.dirty) throw cleanupError('dirty_worktree', '任务 worktree 仍有未提交修改，不能归档', 409)
     }
     const now = new Date().toISOString()
+    const startedAt = typeof savedArchive?.startedAt === 'string' ? savedArchive.startedAt : now
     await withState(st => {
       const target = st.workspaces[String(record.workspaceId)]?.tasks?.[String(sessionId)]
       if (target === undefined) return
-      target.archivedAt = now
+      target.archivedAt = target.archivedAt ?? now
       target.phase = 'archiving'
       if (review !== null) target.review = review
       target.reviewError = reviewError ?? target.reviewError ?? null
@@ -2919,6 +3246,16 @@ function createRuntime(ctx, config) {
         ? { state: 'merged', detectedBy: providerMerged ? 'provider' : 'ancestry', at: now }
         : target.merge ?? { state: 'unmerged' }
       target.baseBranch = baseBranch
+      target.archive = {
+        ...(target.archive ?? {}),
+        state: 'running',
+        attempts,
+        lastError: null,
+        retryAt: null,
+        discardUnmerged,
+        startedAt,
+        updatedAt: now,
+      }
     })
     try {
       await ctx.workspaceRegistry.archiveSession(sessionId, { stopActivity: true })
@@ -2931,19 +3268,49 @@ function createRuntime(ctx, config) {
         const blocker = info.blockers[0]
         throw cleanupError(blocker?.code ?? 'cannot_archive', blocker?.message ?? 'task cannot be archived', 409)
       }
+      if (info.branch.sharedBy.length > 0) {
+        throw cleanupError('branch_shared', `任务分支 ${task.branch} 仍被其他任务共享，不能归档`, 409)
+      }
+      if (info.worktree.sharedBy.length > 0) {
+        throw cleanupError('worktree_shared', '任务 worktree 仍被其他任务使用，不能归档', 409)
+      }
+      const worktreeWasPresent = info.worktree.exists && !info.worktree.isMainWorktree
       const worktreeResult = await removeTaskWorktree(workspace, info, false)
+      if (worktreeWasPresent && worktreeResult.removed !== true) {
+        throw cleanupError('cleanup_failed', '运行 worktree 尚未移除，将在后台重试', 500)
+      }
       const remoteResult = await deleteTaskRemoteBranch(workspace, info, options.remoteBranches)
-      const localResult = await deleteTaskBranch(workspace, info, providerMerged || options.discardUnmerged === true)
+      const localResult = await deleteTaskBranch(workspace, info, providerMerged || discardUnmerged)
+      if (!remoteResult.deleted) {
+        throw cleanupError('cleanup_failed', remoteResult.pending?.lastError ?? remoteResult.error ?? '远端任务分支删除失败，将在后台重试', 502)
+      }
+      if (!localResult.deleted && await branchExists(workspace.path, task.branch)) {
+        throw cleanupError('cleanup_failed', '本地任务分支未删除，将在后台重试', 500)
+      }
+      const completedAt = new Date().toISOString()
       await withState(st => {
         const target = st.workspaces[String(record.workspaceId)]?.tasks?.[String(sessionId)]
         if (target === undefined) return
         target.phase = 'archived'
-        target.archivedAt = now
+        target.archivedAt = target.archivedAt ?? completedAt
+        target.worktreePath = null
         target.cleanup = {
-          state: remoteResult.deleted || remoteResult.skipped ? 'done' : 'pending',
-          pendingSteps: remoteResult.deleted || remoteResult.skipped ? [] : ['remote-branch'],
-          lastError: remoteResult.pending?.lastError ?? remoteResult.error ?? null,
+          state: 'done',
+          pendingSteps: [],
+          lastError: null,
           retryAt: null,
+          at: completedAt,
+        }
+        target.archive = {
+          ...(target.archive ?? {}),
+          state: 'done',
+          attempts: attempts + 1,
+          lastError: null,
+          retryAt: null,
+          discardUnmerged,
+          startedAt,
+          updatedAt: completedAt,
+          completedAt,
         }
       })
       return {
@@ -2954,20 +3321,80 @@ function createRuntime(ctx, config) {
         worktreeRemoved: worktreeResult.removed === true,
         localBranchDeleted: localResult.deleted === true,
         remoteBranchDeleted: remoteResult.deleted === true || remoteResult.skipped === true,
-        remotePending: remoteResult.deleted !== true && remoteResult.skipped !== true,
+        remotePending: false,
         reviewError,
       }
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      const failedAt = new Date().toISOString()
+      const nextAttempt = attempts + 1
+      const delay = ARCHIVE_RETRY_DELAYS_MS[Math.min(nextAttempt - 1, ARCHIVE_RETRY_DELAYS_MS.length - 1)]
+      const retryAt = new Date(Date.now() + delay).toISOString()
       await withState(st => {
         const target = st.workspaces[String(record.workspaceId)]?.tasks?.[String(sessionId)]
-        if (target !== undefined) target.phase = 'completed'
+        if (target === undefined) return
+        target.phase = 'archiving'
+        target.archivedAt = target.archivedAt ?? failedAt
+        target.archive = {
+          ...(target.archive ?? {}),
+          state: 'retry',
+          attempts: nextAttempt,
+          lastError: message,
+          retryAt,
+          discardUnmerged,
+          startedAt,
+          updatedAt: failedAt,
+        }
+        target.cleanup = {
+          ...(target.cleanup ?? {}),
+          state: 'retry',
+          pendingSteps: Array.isArray(target.cleanup?.pendingSteps) && target.cleanup.pendingSteps.length > 0 ? target.cleanup.pendingSteps : ['archive-cleanup'],
+          lastError: message,
+          retryAt,
+        }
       })
       throw error
     }
   }
 
+  let archiveRetryRunning = false
+  /** Retry partial archive cleanup from tick; never pretend an incomplete archive is complete. */
+  async function retryArchivingTasks() {
+    if (archiveRetryRunning) return
+    archiveRetryRunning = true
+    try {
+      await ensureStateLoaded()
+      const now = Date.now()
+      const jobs = []
+      for (const record of Object.values(state.workspaces)) {
+        if (!taskEnabled(record)) continue
+        for (const [sessionId, task] of Object.entries(record.tasks ?? {})) {
+          if (task.deletedAt || task.phase !== 'archiving') continue
+          if (task.archive?.state !== 'retry') continue
+          const retryAt = Date.parse(task.archive.retryAt ?? '')
+          if (Number.isFinite(retryAt) && retryAt > now) continue
+          jobs.push({ sessionId, discardUnmerged: task.archive?.discardUnmerged === true })
+        }
+      }
+      for (const job of jobs) {
+        try {
+          await archiveTaskFinal(job.sessionId, { discardUnmerged: job.discardUnmerged })
+        } catch (error) {
+          ctx.logger.warn(`workspace-calendar: archive cleanup retry failed for ${job.sessionId}: ${String(error)}`)
+        }
+      }
+    } finally {
+      archiveRetryRunning = false
+    }
+  }
+
   /** Finalise an entire workspace after all of its plugin tasks have been archived. */
   async function archiveWorkspaceFinal(workspaceId, options = {}) {
+    await ensureStateLoaded()
+    return withWorkspaceChain(workspaceId, () => archiveWorkspaceFinalCore(workspaceId, options))
+  }
+
+  async function archiveWorkspaceFinalCore(workspaceId, options = {}) {
     await ensureStateLoaded()
     const workspace = ctx.workspaceRegistry.get(workspaceId)
     if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
@@ -3343,15 +3770,9 @@ function createRuntime(ctx, config) {
 
   /** Serialize cleanup work for one workspace. */
   function withWorkspaceCleanupLock(workspaceId, operation) {
-    const key = String(workspaceId)
-    const previous = cleanupLocks.get(key) ?? Promise.resolve()
-    const run = previous.then(() => operation())
-    const tail = run.then(() => undefined, () => undefined)
-    cleanupLocks.set(key, tail)
-    void tail.finally(() => {
-      if (cleanupLocks.get(key) === tail) cleanupLocks.delete(key)
-    })
-    return run
+    // Completion, archive finalisation and task deletion all mutate the same
+    // branch/worktree set. One per-workspace queue prevents them interleaving.
+    return withWorkspaceChain(workspaceId, operation)
   }
 
   /** Cached repository root for a workspace directory. */
@@ -3822,16 +4243,43 @@ function createRuntime(ctx, config) {
     return []
   }
 
-  /** If the session controller reports an active turn or pending input, block destructive conversation edits. */
-  async function sessionBusy(sessionId) {
+  /** Ask the session controller whether a live turn or a pending interaction exists. */
+  async function sessionActivity(sessionId) {
     const controller = ctx.get('sessionController')
-    if (controller?.state === undefined) return false
+    if (controller?.state === undefined) return { known: false }
     try {
       const stateNow = await controller.state({ sessionId }, AbortSignal.timeout(5_000))
-      return stateNow?.running === true || (Array.isArray(stateNow?.pendingInput) && stateNow.pendingInput.length > 0)
+      return {
+        known: true,
+        running: stateNow?.running === true,
+        pendingInput: Array.isArray(stateNow?.pendingInput) ? stateNow.pendingInput : [],
+      }
     } catch (error) {
       ctx.logger.warn(`workspace-calendar: session state failed for ${sessionId}: ${String(error)}`)
-      return false
+      return { known: false, error: String(error?.message ?? error) }
+    }
+  }
+
+  /** If the session controller reports an active turn or pending input, block destructive actions. */
+  async function sessionBusy(sessionId) {
+    const activity = await sessionActivity(sessionId)
+    if (!activity.known) return false
+    return activity.running === true || activity.pendingInput.length > 0
+  }
+
+  /** Fail closed unless the controller proves the session is idle. */
+  async function assertSessionIdle(sessionId) {
+    const activity = await sessionActivity(sessionId)
+    if (!activity.known) {
+      throw cleanupError('session_state_unavailable', '无法读取当前会话运行状态，已阻止本次操作；请稍后重试', 503)
+    }
+    if (activity.running === true) {
+      throw cleanupError('active_turn', '当前会话仍在运行，请先停止后再继续', 409)
+    }
+    if (activity.pendingInput.length > 0) {
+      const labels = { approval: '审批', question: '提问', other: '输入' }
+      const pending = [...new Set(activity.pendingInput.map(kind => labels[kind] ?? String(kind)))]
+      throw cleanupError('active_turn', `当前会话仍在等待处理（${pending.join('、')}），请先处理后再继续`, 409)
     }
   }
 
@@ -3969,15 +4417,68 @@ function createRuntime(ctx, config) {
     })
   }
 
-  /** Edit a user message, fork a clean suffix, prompt it, then physically delete the old session. */
+  /**
+   * List files affected after a message so the edit confirmation can name them.
+   * Uses the host's per-turn workspace change summaries plus the current
+   * working-tree status (files are never reverted by an edit).
+   */
+  async function previewEditMessage(input) {
+    await ensureStateLoaded()
+    const sessionId = String(input.sessionId ?? '')
+    const messageId = String(input.messageId ?? '')
+    if (sessionId === '' || messageId === '') throw cleanupError('invalid_request', 'sessionId 和 messageId 必填', 400)
+    const events = await readSessionEvents(sessionId)
+    const target = findUserMessageEvent(events, messageId)
+    if (target === undefined) throw cleanupError('message_not_found', '找不到这条用户消息，可能已经被替换或删除', 404)
+    editableTextOfUserMessage(target)
+    const files = new Map()
+    const changes = ctx.get('workspaceChanges')
+    for (const event of events) {
+      if (Number(event?.seq) <= Number(target.seq)) continue
+      if (event?.type !== 'workspace/changes') continue
+      let summary
+      try { summary = changes?.summary?.(sessionId, Number(event.seq)) } catch { summary = undefined }
+      if (summary === undefined && Array.isArray(event?.data?.files)) summary = event.data
+      for (const file of summary?.files ?? []) {
+        const display = typeof file?.display === 'string' && file.display !== '' ? file.display : String(file?.path ?? '')
+        if (display === '') continue
+        files.set(display, { path: typeof file?.path === 'string' ? file.path : display, display, added: file?.added ?? 0, deleted: file?.deleted ?? 0 })
+      }
+    }
+    const found = findTask(sessionId)
+    const header = await sessionHeader(sessionId)
+    const directory = found?.task?.worktreePath && existsSync(found.task.worktreePath) ? found.task.worktreePath : header?.cwd
+    if (typeof directory === 'string' && existsSync(directory)) {
+      const status = await git(directory, ['status', '--porcelain'])
+      if (status.ok) {
+        for (const line of status.out.split(/\r?\n/)) {
+          if (line === '') continue
+          const raw = line.slice(3)
+          const display = raw.includes(' -> ') ? raw.split(' -> ').pop() : raw
+          if (display !== '' && !files.has(display)) files.set(display, { path: display, display, added: 0, deleted: 0 })
+        }
+      }
+    }
+    return { ok: true, files: [...files.values()].slice(0, 50), total: files.size }
+  }
+
+  /** Serialize conversation replacement beside completion/archive for the same task. */
   async function editMessageAndResend(input) {
+    await ensureStateLoaded()
+    const taskId = findTask(String(input.sessionId ?? ''))?.task.taskId
+    if (taskId === undefined) return editMessageAndResendCore(input)
+    return withTaskChain(String(taskId), () => editMessageAndResendCore(input))
+  }
+
+  /** Edit a user message, fork a clean suffix, prompt it, then physically delete the old session. */
+  async function editMessageAndResendCore(input) {
     await ensureStateLoaded()
     const oldSessionId = String(input.sessionId ?? '')
     const messageId = String(input.messageId ?? '')
     const text = String(input.text ?? '').trim()
     if (oldSessionId === '' || messageId === '') throw cleanupError('invalid_request', 'sessionId 和 messageId 必填', 400)
     if (text === '') throw cleanupError('empty_message', '消息内容不能为空', 400)
-    if (await sessionBusy(oldSessionId)) throw cleanupError('active_turn', '当前会话仍在运行或等待用户输入，请先停止', 409)
+    await assertSessionIdle(oldSessionId)
     const found = findTask(oldSessionId)
     if (found !== undefined) {
       if (found.task.phase === 'archived' || found.task.phase === 'archiving' || found.task.merge?.state === 'merged') {
@@ -4048,12 +4549,20 @@ function createRuntime(ctx, config) {
     return { ok: true, sessionId: newSessionId, oldSessionDeleted: deleteResult.fileDeleted === true, cleanupPending: deleteResult.fileDeleted !== true }
   }
 
-  /** Clear a conversation by creating a blank session and physically deleting the old one. */
+  /** Serialize conversation replacement beside completion/archive for the same task. */
   async function clearChat(input) {
+    await ensureStateLoaded()
+    const taskId = findTask(String(input.sessionId ?? ''))?.task.taskId
+    if (taskId === undefined) return clearChatCore(input)
+    return withTaskChain(String(taskId), () => clearChatCore(input))
+  }
+
+  /** Clear a conversation by creating a blank session and physically deleting the old one. */
+  async function clearChatCore(input) {
     await ensureStateLoaded()
     const oldSessionId = String(input.sessionId ?? '')
     if (oldSessionId === '') throw cleanupError('invalid_request', 'sessionId is required', 400)
-    if (await sessionBusy(oldSessionId)) throw cleanupError('active_turn', '当前会话仍在运行或等待用户输入，请先停止', 409)
+    await assertSessionIdle(oldSessionId)
     const found = findTask(oldSessionId)
     if (found !== undefined) {
       if (found.task.phase === 'archived' || found.task.phase === 'archiving' || found.task.merge?.state === 'merged') {
@@ -4144,6 +4653,7 @@ function createRuntime(ctx, config) {
       st.todos[id] = current
       return current
     })
+    scheduleTodoAutoSyncAfterWrite()
     return { ok: true, todo: result }
   }
 
@@ -4165,6 +4675,7 @@ function createRuntime(ctx, config) {
       current.dirty = true
       return current
     })
+    scheduleTodoAutoSyncAfterWrite()
     return { ok: true, todo: result }
   }
 
@@ -4175,34 +4686,71 @@ function createRuntime(ctx, config) {
     const kind = input.kind === 'managed' ? 'managed' : input.kind === 'regular' ? 'regular' : ''
     const rawPath = String(input.path ?? '').trim()
     if (id === '' || kind === '' || rawPath === '') throw cleanupError('invalid_request', 'id、kind 和 path 必填', 400)
+    const conversionId = String(input.conversionId ?? input.requestId ?? '').trim()
+    if (conversionId === '') throw cleanupError('invalid_request', 'conversionId is required', 400)
     const todo = state.todos[id]
     if (todo === undefined) throw cleanupError('todo_not_found', 'TODO 不存在', 404)
     if (todo.deletedAt) throw cleanupError('todo_deleted', 'TODO 已删除', 410)
-    if (todo.state !== 'open') throw cleanupError('todo_not_open', 'TODO 已经转化过了', 409)
-    const directory = path.resolve(rawPath)
-    let stat
-    try { stat = await fs.stat(directory) } catch { throw cleanupError('workspace_create_failed', `目录不存在：${directory}`, 400) }
-    if (!stat.isDirectory()) throw cleanupError('workspace_create_failed', `路径不是目录：${directory}`, 400)
-    const gitInfo = await workspaceGitInfo(directory, { fresh: true })
-    if (!gitInfo.hasGit) {
-      if (input.initialize !== true) throw cleanupError('not_git_repo', '该目录尚未初始化 Git；确认后可初始化并转化为工作区', 409)
-      await initializeRepository(directory)
+    if (todo.state === 'converted') {
+      if (todo.convertedTo?.conversionId === conversionId) {
+        return {
+          ok: true,
+          workspaceId: todo.convertedTo.workspaceId ?? null,
+          workspaceKey: todo.convertedTo.workspaceKey ?? null,
+          kind: todo.convertedTo.kind ?? null,
+          todo,
+          replayed: true,
+        }
+      }
+      throw cleanupError('todo_not_open', 'TODO 已经转化过了', 409)
     }
-    let workspace = ctx.workspaceRegistry.list().find(item => pathKey(item.path) === pathKey(directory))
-    if (workspace === undefined) workspace = await ctx.workspaceRegistry.create(directory, todo.title)
+    if (todo.state !== 'open') throw cleanupError('todo_not_open', 'TODO 已经转化过了', 409)
+    if (input.revision !== undefined && Number(input.revision) !== Number(todo.revision)) {
+      throw cleanupError('sync_conflict', 'TODO 已被其他设备更新，请刷新后再转化', 409)
+    }
+    const directory = path.resolve(rawPath)
+    // A prior attempt may have created/registered the workspace before the TODO
+    // write failed. conversionId/sourceTodoId make retry reuse it, never create
+    // a second workspace for the same conversion.
+    const priorRecord = Object.values(state.workspaces).find(record =>
+      record.conversion?.conversionId === conversionId || record.conversion?.todoId === id)
+    let workspace = priorRecord === undefined ? undefined : ctx.workspaceRegistry.get(priorRecord.workspaceId)
+    if (workspace === undefined && priorRecord !== undefined) {
+      workspace = ctx.workspaceRegistry.list().find(item => pathKey(item.path) === pathKey(directory))
+    }
+    let gitInfo = null
+    if (workspace === undefined) {
+      let stat
+      try { stat = await fs.stat(directory) } catch { throw cleanupError('workspace_create_failed', `目录不存在：${directory}`, 400) }
+      if (!stat.isDirectory()) throw cleanupError('workspace_create_failed', `路径不是目录：${directory}`, 400)
+      gitInfo = await workspaceGitInfo(directory, { fresh: true })
+      if (!gitInfo.hasGit) {
+        if (input.initialize !== true) throw cleanupError('not_git_repo', '该目录尚未初始化 Git；确认后可初始化并转化为工作区', 409)
+        await initializeRepository(directory)
+      }
+      workspace = await ctx.workspaceRegistry.create(directory, todo.title)
+    }
     const workspaceId = String(workspace.id)
     await withState(st => {
       const record = ensureWorkspaceRecord(st, workspace, kind === 'managed')
       record.taskBranches = true
       if (kind === 'managed') record.managed = true
+      record.conversion = {
+        ...(record.conversion ?? {}),
+        todoId: id,
+        conversionId,
+        at: record.conversion?.at ?? new Date().toISOString(),
+      }
     })
-    let promoteResult = null
     if (kind === 'managed') {
-      promoteResult = await promoteWorkspace(workspaceId, { create: true, origin: 'created' })
-      if (promoteResult?.error) throw cleanupError('workspace_create_failed', `大肥鱼工作区创建失败：${promoteResult.error}`, 502)
+      const existingRecord = state.workspaces[workspaceId]
+      if (existingRecord?.managed !== true || existingRecord?.gitStatus !== 'ok') {
+        const promoteResult = await promoteWorkspace(workspaceId, { create: true, origin: 'created' })
+        if (promoteResult?.error) throw cleanupError('workspace_create_failed', `大肥鱼工作区创建失败：${promoteResult.error}`, 502)
+      }
     }
     const record = state.workspaces[workspaceId]
-    const remote = record?.remoteUrl ?? gitInfo.remoteUrl ?? null
+    const remote = record?.remoteUrl ?? gitInfo?.remoteUrl ?? null
     const remoteInfo = remote === null ? undefined : parseRemoteInfo(remote)
     const converted = await withState(st => {
       const current = st.todos[id]
@@ -4210,7 +4758,10 @@ function createRuntime(ctx, config) {
       current.state = 'converted'
       current.convertedTo = {
         kind,
+        workspaceId,
         workspaceKey: record?.workspaceKey ?? null,
+        date: todo.date,
+        conversionId,
         ...(remoteInfo === undefined ? {} : { remote: { provider: remoteInfo.kind, repository: remoteInfo.fullName, url: remoteInfo.webUrl } }),
       }
       current.updatedAt = new Date().toISOString()
@@ -4218,6 +4769,7 @@ function createRuntime(ctx, config) {
       current.dirty = true
       return current
     })
+    scheduleTodoAutoSyncAfterWrite()
     return { ok: true, workspaceId, workspaceKey: record?.workspaceKey ?? null, kind, todo: converted }
   }
 
@@ -4276,15 +4828,23 @@ function createRuntime(ctx, config) {
     } else if (!marker.ok) {
       throw cleanupError('calendar_sync_failed', `无法读取云日历标记（${marker.status}）`, 502)
     } else {
+      let parsedMarker
       try {
-        const parsed = JSON.parse(Buffer.from(String(marker.body?.content ?? '').replace(/\s+/g, ''), 'base64').toString('utf8'))
-        if (parsed?.kind !== 'dsh-calendar') throw new Error('wrong marker')
+        parsedMarker = JSON.parse(Buffer.from(String(marker.body?.content ?? '').replace(/\s+/g, ''), 'base64').toString('utf8'))
       } catch {
         throw cleanupError('calendar_repo_unrecognized', '该仓库的云日历标记无效，已拒绝覆盖', 409)
       }
+      if (parsedMarker?.kind !== 'dsh-calendar') throw cleanupError('calendar_repo_unrecognized', '该仓库的云日历标记无效，已拒绝覆盖', 409)
+      if (parsedMarker?.schemaVersion !== 1) {
+        throw cleanupError('calendar_schema_unsupported', `云日历仓库的 schemaVersion=${String(parsedMarker?.schemaVersion)} 不受支持，请升级插件`, 409)
+      }
     }
     await withState(st => {
-      st.todoSync = { ...(st.todoSync ?? {}), repo: `${repoOwner}/${repoName}`, conflicts: [] }
+      st.todoSync = {
+        ...(st.todoSync ?? {}),
+        repo: `${repoOwner}/${repoName}`,
+        conflicts: Array.isArray(st.todoSync?.conflicts) ? st.todoSync.conflicts : [],
+      }
     })
     return { owner: repoOwner, repo: repoName, fullName: `${repoOwner}/${repoName}`, branch }
   }
@@ -4293,6 +4853,7 @@ function createRuntime(ctx, config) {
   /** Synchronize local TODOs with the dedicated private GitHub calendar repo. */
   function syncCalendarTodos() {
     if (calendarSyncInFlight !== null) return calendarSyncInFlight
+    lastTodoAutoSyncAt = Date.now()
     calendarSyncInFlight = (async () => {
       await ensureStateLoaded()
       if (config.localCalendar === true) {
@@ -4316,6 +4877,9 @@ function createRuntime(ctx, config) {
           throw cleanupError('calendar_sync_failed', `云端 TODO ${entry.name} 不是有效 JSON`, 502)
         }
         if (parsed === null || typeof parsed !== 'object' || typeof parsed.id !== 'string') continue
+        if (parsed.schemaVersion !== 1) {
+          throw cleanupError('calendar_schema_unsupported', `云端 TODO ${entry.name} 的 schemaVersion=${String(parsed.schemaVersion)} 不受支持，请升级插件`, 409)
+        }
         remote.set(parsed.id, { todo: parsed, sha: file.body.sha ?? entry.sha })
       }
       const conflicts = []
@@ -4391,13 +4955,169 @@ function createRuntime(ctx, config) {
         }
       })
       return { ok: true, repo: target.fullName, pushed: pushes.length, adopted: adoptions.length, conflicts: uniqueConflicts, lastSyncAt: new Date().toISOString() }
-    })().catch(error => {
-      ctx.logger.warn(`workspace-calendar: TODO sync failed: ${String(error)}`)
+    })().catch(async error => {
+      const message = error instanceof Error ? error.message : String(error)
+      ctx.logger.warn(`workspace-calendar: TODO sync failed: ${message}`)
+      try {
+        await ensureStateLoaded()
+        await withState(st => {
+          st.todoSync = { ...(st.todoSync ?? {}), error: message, lastErrorAt: new Date().toISOString() }
+        })
+      } catch (persistError) {
+        ctx.logger.warn(`workspace-calendar: could not persist TODO sync error: ${String(persistError)}`)
+      }
       throw error
     }).finally(() => {
       calendarSyncInFlight = null
     })
     return calendarSyncInFlight
+  }
+
+  /** Read one TODO file from the cloud calendar repository. */
+  async function readCloudTodoFile(target, id) {
+    const file = await githubRequest(`/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/contents/todos/${encodeURIComponent(id)}.json?ref=${encodeURIComponent(target.branch)}`)
+    if (file.status === 404) return { todo: null, sha: undefined }
+    if (!file.ok || file.body === undefined) throw cleanupError('calendar_sync_failed', `无法读取云端 TODO ${id}（${file.status}）`, 502)
+    let parsed
+    try {
+      parsed = JSON.parse(Buffer.from(String(file.body.content ?? '').replace(/\s+/g, ''), 'base64').toString('utf8'))
+    } catch {
+      throw cleanupError('calendar_sync_failed', `云端 TODO ${id} 不是有效 JSON`, 502)
+    }
+    if (parsed === null || typeof parsed !== 'object' || parsed.id !== id) throw cleanupError('calendar_sync_failed', `云端 TODO ${id} 的内容无效`, 502)
+    if (parsed.schemaVersion !== 1) {
+      throw cleanupError('calendar_schema_unsupported', `云端 TODO ${id} 的 schemaVersion=${String(parsed.schemaVersion)} 不受支持，请升级插件`, 409)
+    }
+    return { todo: parsed, sha: file.body.sha }
+  }
+
+  /** Apply the user's explicit choice for one conflicting TODO (never silent). */
+  async function resolveTodoConflict(input) {
+    await ensureStateLoaded()
+    const id = String(input.id ?? '')
+    const choice = String(input.choice ?? '')
+    if (id === '' || !['overwrite', 'copy', 'discard'].includes(choice)) {
+      throw cleanupError('invalid_request', 'id 和 choice（overwrite/copy/discard）必填', 400)
+    }
+    if (config.localCalendar === true) throw cleanupError('local_calendar', '本地日历模式下没有云端冲突', 400)
+    if (!Array.isArray(state.todoSync?.conflicts) || !state.todoSync.conflicts.includes(id)) {
+      throw cleanupError('not_conflict', '该 TODO 当前没有同步冲突', 409)
+    }
+    const local = state.todos[id]
+    if (local === undefined) throw cleanupError('todo_not_found', 'TODO 不存在', 404)
+    const target = await ensureTodoCloudRepository()
+    const remote = await readCloudTodoFile(target, id)
+    const remoteTodo = remote.todo
+    const remoteRevision = Number(remoteTodo?.revision ?? 0)
+    const now = new Date().toISOString()
+    const clearConflict = (remainingConflicts) => {
+      const left = [...new Set(remainingConflicts)].filter(item => item !== id)
+      return {
+        ...(state.todoSync ?? {}),
+        repo: target.fullName,
+        conflicts: left,
+        error: left.length > 0 ? '存在冲突，未覆盖任何一方' : null,
+      }
+    }
+    if (choice === 'discard') {
+      if (remoteTodo === null) throw cleanupError('todo_conflict_missing_remote', '远端 TODO 已不存在，无法放弃本地版本', 409)
+      await withState(st => {
+        st.todos[id] = { ...remoteTodo, dirty: false, syncedRevision: remoteRevision }
+        st.todoSync = clearConflict(st.todoSync?.conflicts ?? [])
+      })
+      return { ok: true, choice, todo: state.todos[id], conflicts: state.todoSync?.conflicts ?? [] }
+    }
+    if (choice === 'overwrite') {
+      const revision = Math.max(Number(local.revision ?? 1), remoteRevision) + 1
+      const updated = { ...todoCloudPayload(local), revision, updatedAt: now }
+      const content = Buffer.from(`${JSON.stringify(updated, null, 2)}\n`).toString('base64')
+      const response = await githubRequest(`/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/contents/todos/${encodeURIComponent(id)}.json`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          message: `Resolve TODO conflict ${id} with local version (revision ${revision})`,
+          content,
+          branch: target.branch,
+          ...(remote.sha === undefined ? {} : { sha: remote.sha }),
+        }),
+      })
+      if (!response.ok) throw cleanupError('calendar_sync_failed', `覆盖云端 TODO 失败（${response.status}）`, 502)
+      await withState(st => {
+        const current = st.todos[id]
+        if (current !== undefined) {
+          current.revision = revision
+          current.updatedAt = now
+          current.dirty = false
+          current.syncedRevision = revision
+        }
+        st.todoSync = clearConflict(st.todoSync?.conflicts ?? [])
+      })
+      return { ok: true, choice, todo: state.todos[id], conflicts: state.todoSync?.conflicts ?? [] }
+    }
+    // copy: keep the local intent as a new TODO; adopt the remote version on the original.
+    if (remoteTodo === null) throw cleanupError('todo_conflict_missing_remote', '远端 TODO 已不存在，无法另存副本', 409)
+    const copyId = randomUUID()
+    const baseTitle = String(local.title ?? '').trim()
+    const copyTitle = `${baseTitle} (副本)`.slice(0, TODO_TITLE_MAX)
+    await withState(st => {
+      st.todos[id] = { ...remoteTodo, dirty: false, syncedRevision: remoteRevision }
+      st.todos[copyId] = {
+        ...local,
+        id: copyId,
+        title: copyTitle,
+        createdAt: now,
+        updatedAt: now,
+        revision: 1,
+        dirty: true,
+        syncedRevision: 0,
+      }
+      st.todoSync = clearConflict(st.todoSync?.conflicts ?? [])
+    })
+    let syncResult = null
+    let syncError = null
+    try {
+      syncResult = await syncCalendarTodos()
+    } catch (error) {
+      syncError = error instanceof Error ? error.message : String(error)
+      ctx.logger.warn(`workspace-calendar: push after TODO conflict copy failed: ${syncError}`)
+    }
+    return { ok: true, choice, copyId, todo: state.todos[copyId], conflicts: state.todoSync?.conflicts ?? [], syncError, syncResult }
+  }
+
+  let todoAutoSyncTimer = null
+  let lastTodoAutoSyncAt = 0
+
+  /**
+   * Debounced task-side catch-up sync. Startup, polls (calendar open / reconnect)
+   * and every local write call this; it only runs when local dirty work or a
+   * configured calendar repo exists, and respects the TTL to avoid hammering.
+   */
+  function scheduleTodoAutoSync(delayMs = 250) {
+    if (stopped || config.localCalendar === true || todoAutoSyncTimer !== null) return
+    todoAutoSyncTimer = setTimeout(() => {
+      todoAutoSyncTimer = null
+      void (async () => {
+        try {
+          await ensureStateLoaded()
+          if (stopped || config.localCalendar === true || calendarSyncInFlight !== null) return
+          const hasRepo = typeof state.todoSync?.repo === 'string' && state.todoSync.repo !== ''
+          const hasDirty = Object.values(state.todos ?? {}).some(todo => todo?.dirty === true)
+          if (!hasRepo && !hasDirty) return
+          if (Date.now() - lastTodoAutoSyncAt < TODO_AUTO_SYNC_INTERVAL_MS) return
+          lastTodoAutoSyncAt = Date.now()
+          await syncCalendarTodos()
+        } catch (error) {
+          ctx.logger.warn(`workspace-calendar: automatic TODO sync failed: ${String(error)}`)
+        }
+      })()
+    }, Math.max(0, Number(delayMs) || 0))
+    if (typeof todoAutoSyncTimer?.unref === 'function') todoAutoSyncTimer.unref()
+  }
+
+  /** Local writes bypass the regular poll interval and schedule an immediate sync. */
+  function scheduleTodoAutoSyncAfterWrite() {
+    lastTodoAutoSyncAt = 0
+    scheduleTodoAutoSync(250)
   }
 
   /** Export the calendar TODOs as a portable JSON document. */
@@ -4472,6 +5192,7 @@ function createRuntime(ctx, config) {
         added += 1
       }
     })
+    scheduleTodoAutoSyncAfterWrite()
     return { ok: true, added, updated, skipped, total: Object.values(state.todos ?? {}).filter(todo => !todo.deletedAt).length }
   }
 
@@ -4866,6 +5587,7 @@ function createRuntime(ctx, config) {
   async function statePayload() {
     await ensureStateLoaded()
     void refreshPendingReviews().catch(error => ctx.logger.warn(`workspace-calendar: review refresh scheduling failed: ${String(error)}`))
+    scheduleTodoAutoSync()
     const workspaces = ctx.workspaceRegistry.list()
     const snapshots = await ctx.sessionPersistence.list()
     const headers = new Map(snapshots.map(snapshot => [String(snapshot.header.id), snapshot.header]))
@@ -4896,9 +5618,11 @@ function createRuntime(ctx, config) {
           completedAt: task?.completedAt ?? null,
           review: task?.review ?? null,
           reviewError: task?.reviewError ?? null,
+          reviewLastAttemptAt: task?.reviewLastAttemptAt ?? null,
           merge: task?.merge ?? { state: 'unmerged' },
           archived: archived.has(sid),
           archivedAt: task?.archivedAt ?? null,
+          archive: task?.archive ?? null,
           prepare: task?.prepare ?? null,
           error: task?.error ?? null,
         }
@@ -4973,6 +5697,7 @@ function createRuntime(ctx, config) {
         repo: state.todoSync?.repo ?? null,
         lastSyncAt: state.todoSync?.lastSyncAt ?? null,
         error: state.todoSync?.error ?? null,
+        lastErrorAt: state.todoSync?.lastErrorAt ?? null,
         conflicts: Array.isArray(state.todoSync?.conflicts) ? state.todoSync.conflicts : [],
       },
       sessionCleanup: Array.isArray(state.sessionCleanupQueue) ? state.sessionCleanupQueue.map(entry => ({
@@ -5507,25 +6232,33 @@ function createRuntime(ctx, config) {
         case 'complete-task': {
           const sessionId = String(payload.sessionId ?? query.get('sessionId') ?? '')
           if (sessionId === '') throw cleanupError('invalid_request', 'sessionId is required', 400)
-          const result = await completeTask(sessionId, {
-            dryRun: payload.dryRun === true || query.get('dryRun') === '1',
+          const dryRun = payload.dryRun === true || query.get('dryRun') === '1'
+          const input = {
+            dryRun,
             confirmDirty: payload.confirmDirty === true || query.get('confirmDirty') === '1',
-          })
-          return json(result)
+            commitPlanToken: payload.commitPlanToken,
+            requestId: String(payload.requestId ?? query.get('requestId') ?? ''),
+          }
+          if (dryRun) return json(await completeTask(sessionId, input))
+          return json(await withRequestId('complete-task', input, () => completeTask(sessionId, input), { required: true }))
         }
         case 'archive-task-final': {
           const sessionId = String(payload.sessionId ?? '')
           if (sessionId === '') throw cleanupError('invalid_request', 'sessionId is required', 400)
-          return json(await archiveTaskFinal(sessionId, {
+          const input = {
             discardUnmerged: payload.discardUnmerged === true,
-          }))
+            requestId: String(payload.requestId ?? ''),
+          }
+          return json(await withRequestId('archive-task-final', input, () => archiveTaskFinal(sessionId, input), { required: true }))
         }
         case 'archive-workspace-final': {
           const workspaceId = String(payload.workspaceId ?? '')
           if (workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
-          return json(await archiveWorkspaceFinal(workspaceId, {
+          const input = {
             discardBranches: payload.discardBranches === true,
-          }))
+            requestId: String(payload.requestId ?? ''),
+          }
+          return json(await withRequestId('archive-workspace-final', input, () => archiveWorkspaceFinal(workspaceId, input), { required: true }))
         }
         case 'refresh-review': {
           const found = payload.taskId !== undefined ? findTaskById(payload.taskId) : findTask(String(payload.sessionId ?? ''))
@@ -5548,22 +6281,28 @@ function createRuntime(ctx, config) {
           return json({ ok: true, review: updated })
         }
         case 'edit-message':
-          return json(await editMessageAndResend(payload))
+          return json(await withRequestId('edit-message', payload, () => editMessageAndResend(payload), { required: true }))
+        case 'edit-message-preview':
+          return json(await previewEditMessage(payload))
         case 'clear-chat':
-          return json(await clearChat(payload))
+          return json(await withRequestId('clear-chat', payload, () => clearChat(payload), { required: true }))
+        case 'retry-review':
+          return json(await withRequestId('retry-review', payload, () => retryReviewRequest(String(payload.sessionId ?? payload.taskId ?? ''))))
         case 'todo-save':
-          return json(await saveTodo(payload))
+          return json(await withRequestId('todo-save', payload, () => saveTodo(payload)))
         case 'todo-delete':
-          return json(await deleteTodo(payload))
+          return json(await withRequestId('todo-delete', payload, () => deleteTodo(payload)))
         case 'todo-convert':
-          return json(await convertTodo(payload))
+          return json(await withRequestId('todo-convert', payload, () => convertTodo(payload), { required: true }))
         case 'todo-sync':
-          return json(await syncCalendarTodos())
+          return json(await withRequestId('todo-sync', payload, () => syncCalendarTodos()))
+        case 'todo-resolve-conflict':
+          return json(await withRequestId('todo-resolve-conflict', payload, () => resolveTodoConflict(payload)))
         case 'todo-export':
           await ensureStateLoaded()
           return json(exportCalendarTodos())
         case 'todo-import':
-          return json(await importCalendarTodos(payload))
+          return json(await withRequestId('todo-import', payload, () => importCalendarTodos(payload)))
         default:
           return errorJson(new Error(`unknown action: ${action}`), 404)
       }
@@ -5649,12 +6388,8 @@ function createRuntime(ctx, config) {
     }), 'workspace-calendar: session/created prewarm')
     if (config.prepareGate !== false) {
       ctx.effect(() => ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
-        try {
-          const agent = context?.agent
-          if (agent !== undefined) await waitForPreparationGate(agent)
-        } catch (error) {
-          ctx.logger.warn(`workspace-calendar: preparation gate failed: ${String(error)}`)
-        }
+        const agent = context?.agent
+        if (agent !== undefined) await waitForPreparationGate(agent)
         return next()
       }, { prepend: true }), 'workspace-calendar: preparation gate')
     }
@@ -5678,7 +6413,7 @@ function createRuntime(ctx, config) {
         }
       })
     }), 'workspace-calendar: unarchive observer')
-    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'complete-task', 'archive-task-final', 'archive-workspace-final', 'refresh-review', 'edit-message', 'clear-chat', 'todo-save', 'todo-delete', 'todo-convert', 'todo-sync', 'todo-export', 'todo-import']) {
+    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'complete-task', 'archive-task-final', 'archive-workspace-final', 'refresh-review', 'retry-review', 'edit-message', 'edit-message-preview', 'clear-chat', 'todo-save', 'todo-delete', 'todo-convert', 'todo-sync', 'todo-resolve-conflict', 'todo-export', 'todo-import']) {
       ctx.effect(() => ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/${action}`,
@@ -5705,11 +6440,16 @@ function createRuntime(ctx, config) {
       path: `${ROUTE_PREFIX}/config/import`,
       handler: handleImport,
     }), 'workspace-calendar: config import route')
+    scheduleTodoAutoSync(500)
   }
 
   /** Stop the runtime. */
   function stop() {
     stopped = true
+    if (todoAutoSyncTimer !== null) {
+      clearTimeout(todoAutoSyncTimer)
+      todoAutoSyncTimer = null
+    }
   }
 
   return { start, stop, statePayload }

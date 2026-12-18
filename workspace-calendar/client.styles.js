@@ -96,6 +96,10 @@
         .wc-badge-error { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent); color: var(--dsw-alias-state-error-primary); }
         .wc-banner { margin: 6px 10px; padding: 6px 8px; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-size: 11px; }
         .wc-banner-error { color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent); }
+        .wc-todo-conflicts { display: flex; flex-direction: column; gap: 6px; }
+        .wc-todo-conflict-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .wc-todo-conflict-title { font-weight: 600; min-width: 80px; word-break: break-word; }
+        .wc-todo-conflict-actions { display: flex; gap: 6px; flex-wrap: wrap; }
         .wc-menu-backdrop { position: fixed; inset: 0; z-index: 40; }
         .wc-menu { position: absolute; right: 8px; top: 30px; z-index: 41; min-width: 170px; padding: 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-overlay); box-shadow: 0 10px 30px rgba(0,0,0,.2); }
         .wc-menu-fixed { position: fixed; right: auto; top: auto; max-height: calc(100vh - 16px); overflow-y: auto; }

@@ -8,6 +8,8 @@
 > 3. 为保住“任务会话必须在自己的 worktree 里运行”这一核心语义，增加**首轮门控**：在 `system-prompt/assemble` 中等待该会话的准备任务（有超时、失败放行），确保第一条用户消息组装提示词时 cwd 已切换。
 > 4. 顺带修复一个并发放大问题：`promoteWorkspace()` 与 `ensureTaskWorktree()` 都会调用 `ensureWorkspaceRepository()`，当前没有单飞，`prepare` 流程与客户端 `promote` 可能并发执行 GitHub 建仓、`git init`、push，进一步拖长卡顿。
 
+> **2026-12-18 安全加固：** 首轮门控改为 fail-closed。准备失败、超时或无法验证 `workingDirectory` 时，`system-prompt/assemble` 抛错并**不调用 `next()`**，不再允许模型在规范目录中执行；下方 4.5 的“超时/失败放行”只保留了初版设计的历史背景。另新增运行 worktree 归属校验（只接受本任务的派生路径或已记录路径，且必须由当前 OS 用户拥有、位于 `workRoot` 内），以及完成任务/归档的预检 token、任务/工作区锁和 `requestId` 幂等。
+
 ---
 
 ## 1. 根因

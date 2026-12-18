@@ -18,7 +18,7 @@
         showError, api, reportClientDiagnostic, useStore, CalendarIcon, FolderIcon, FishIcon, ChevronIcon,
         VscodeIcon, BranchIcon, PlusIcon, MoreIcon, CloseIcon, RefreshIcon, ArchiveIcon, TrashIcon, EditIcon,
         SyncIcon, CheckIcon, GitMapIcon, CloudIcon, LinkIcon, IconButton, TextButton, Spinner, Modal, Toast,
-        VscodeMissing, TaskDeleteDialog, CleanupDialog, CloudDeleteDialog, EmptyState, Portal,
+        VscodeMissing, TaskDeleteDialog, CleanupDialog, CloudDeleteDialog, EmptyState, Portal, newRequestId,
       } = runtime
 
       /* ------------------------------------------------------------------ */
@@ -491,7 +491,7 @@
           archiveTask, restoreTask,
           deleteTask, cleanupWorkspace, deleteCloudWorkspace, taskDeleteInfo,
           pickDirectory, inspectPath, prepareIntent, retryPrepare,
-          completeTask, archiveTaskFinal, archiveWorkspaceFinal, enableTaskBranches,
+          completeTask, archiveTaskFinal, archiveWorkspaceFinal, enableTaskBranches, retryReview,
         } = props
         // A replacing occupant of a single slot does not own the shipped entry's
         // child-slot declarations, so the renderer may not provide renderSlot.
@@ -615,7 +615,11 @@
             try {
               const preview = await completeTask(sessionId, { dryRun: true })
               if (preview?.dirty && !window.confirm(t('task.completeDirty', { files: (preview.files ?? []).slice(0, 12).join(', ') }))) return
-              const result = await completeTask(sessionId, { confirmDirty: true })
+              const result = await completeTask(sessionId, {
+                confirmDirty: true,
+                commitPlanToken: preview?.commitPlanToken,
+                requestId: newRequestId(),
+              })
               if (result?.alreadyCompleted) notify(t('task.completedAlreadyToast'))
               else if (result?.reviewError) notify(t('task.completedNoReviewToast', { message: result.reviewError }), 'error')
               else notify(t('task.completedToast'))
@@ -623,10 +627,21 @@
             } catch (error) { showError(error) }
           })
         }
+        const runRetryReview = async sessionId => {
+          await runAction(`retryReview:${sessionId}`, async () => {
+            try {
+              const result = await retryReview(sessionId)
+              if (result?.reviewError) notify(t('task.reviewRetryFailedToast', { message: result.reviewError }), 'error')
+              else notify(t('task.reviewRetriedToast'))
+              await refresh()
+            } catch (error) { showError(error) }
+          })
+        }
         const runArchiveTaskFinal = async sessionId => {
+          if (!window.confirm(t('task.archiveFinalConfirm'))) return
           await runAction(`archiveFinal:${sessionId}`, async () => {
             try {
-              await archiveTaskFinal(sessionId)
+              await archiveTaskFinal(sessionId, { requestId: newRequestId() })
               notify(t('task.archiveFinalToast'))
               await refresh()
             } catch (error) { showError(error) }
@@ -636,7 +651,7 @@
           if (!window.confirm(t('workspace.finalizeArchiveConfirm'))) return
           await runAction(`archiveWorkspaceFinal:${workspaceId}`, async () => {
             try {
-              await archiveWorkspaceFinal(workspaceId)
+              await archiveWorkspaceFinal(workspaceId, { requestId: newRequestId() })
               notify(t('workspace.finalizeArchiveDone'))
               await refresh()
             } catch (error) { showError(error) }
@@ -765,16 +780,29 @@
               : review.state === 'merged' ? t('task.reviewMerged')
                 : review.state === 'closed' ? t('task.reviewClosed')
                   : t('task.reviewUnknown')
-          const reviewBadge = trackedTask && taskPhase === 'completed'
-            ? (review !== null && review !== undefined
-              ? h('a', {
-                className: `wc-badge wc-badge-review wc-badge-review-${review.state ?? 'unknown'}`,
-                href: review.url ?? undefined, target: '_blank', rel: 'noreferrer',
-                onClick: event => event.stopPropagation(),
-                title: t('task.reviewOpenLink'),
-              }, reviewLabel)
-              : h('span', { className: 'wc-badge wc-badge-review', title: hostTask?.reviewError ?? '' }, hostTask?.reviewError ? t('task.reviewFailed') : t('task.reviewPending')))
-            : null
+          const archiving = trackedTask && taskPhase === 'archiving'
+          const reviewBadge = archiving
+            ? h('span', {
+              className: 'wc-badge wc-badge-review',
+              title: hostTask?.archive?.lastError ?? '',
+            }, hostTask?.archive?.state === 'retry' ? t('task.archiveRetrying') : t('task.archiving'))
+            : trackedTask && taskPhase === 'completed'
+              ? (review !== null && review !== undefined
+                ? h('a', {
+                  className: `wc-badge wc-badge-review wc-badge-review-${review.state ?? 'unknown'}`,
+                  href: review.url ?? undefined, target: '_blank', rel: 'noreferrer',
+                  onClick: event => event.stopPropagation(),
+                  title: t('task.reviewOpenLink'),
+                }, reviewLabel)
+                : hostTask?.reviewError
+                  ? h('button', {
+                    type: 'button',
+                    className: 'wc-badge wc-badge-review',
+                    title: hostTask.reviewError,
+                    onClick: event => { event.stopPropagation(); void runRetryReview(sessionId) },
+                  }, t('task.reviewRetryCreate'))
+                  : h('span', { className: 'wc-badge wc-badge-review' }, t('task.reviewPending')))
+              : null
           const prepare = hostTask?.prepare
           const preparing = prepare?.status === 'queued' || prepare?.status === 'running'
           const prepareLabel = preparing

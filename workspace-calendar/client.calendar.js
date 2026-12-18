@@ -17,7 +17,7 @@
         React, h, stateStore, selectionStore, vscodeMissingStore, notify, showError, postApi, useStore, pad2,
         formatDateTime, daysInMonth, sameDay, CalendarIcon, TodoListIcon, ChevronIcon, VscodeIcon, PlusIcon,
         CloseIcon, RefreshIcon, ArchiveIcon, TrashIcon, EditIcon, SyncIcon, CheckIcon, IconButton, TextButton,
-        Spinner, Modal, Toast, VscodeMissing, TaskDeleteDialog, repoStatusLabel,
+        Spinner, Modal, Toast, VscodeMissing, TaskDeleteDialog, repoStatusLabel, newRequestId,
       } = runtime
 
       /* ------------------------------------------------------------------ */
@@ -32,6 +32,8 @@
         const [draft, setDraft] = React.useState('')
         const [busy, setBusy] = React.useState(false)
         const [error, setError] = React.useState(null)
+        const [requestId, setRequestId] = React.useState('')
+        const [affectedFiles, setAffectedFiles] = React.useState(null)
         if (messageId === undefined || messageId === null) return null
         const content = Array.isArray(node?.data?.content) ? node.data.content : []
         const textOnly = content.every(block => block?.type === 'text')
@@ -40,7 +42,15 @@
           if (node === undefined || !textOnly) return
           setDraft(originalText)
           setError(null)
+          setAffectedFiles(null)
+          setRequestId(newRequestId())
           setOpen(true)
+          void postApi('edit-message-preview', { sessionId, messageId })
+            .then(result => {
+              const files = Array.isArray(result?.files) ? result.files : []
+              setAffectedFiles(files.map(file => typeof file === 'string' ? file : (file?.display ?? file?.path ?? '')).filter(Boolean))
+            })
+            .catch(() => setAffectedFiles([]))
         }
         const submit = async () => {
           const text = draft.trim()
@@ -48,7 +58,7 @@
           setBusy(true)
           setError(null)
           try {
-            const result = await postApi('edit-message', { sessionId, messageId, text })
+            const result = await postApi('edit-message', { sessionId, messageId, text, requestId: requestId || newRequestId() })
             setOpen(false)
             if (result.cleanupPending) notify(t('chat.cleanupPending'), 'error')
             else notify(t('chat.messageEdited'))
@@ -82,13 +92,23 @@
               id: `wc-chat-edit-${sessionId}`,
               className: 'wc-chat-edit-area',
               value: draft,
-              onChange: event => setDraft(event.target.value),
+              onChange: event => {
+                setDraft(event.target.value)
+                if (!busy) setRequestId(newRequestId())
+              },
               placeholder: t('chat.editPlaceholder'),
               rows: 6,
               autoFocus: true,
             }),
             error ? h('div', { className: 'wc-chat-edit-error', role: 'alert' }, error) : null,
-            h('div', { className: 'wc-chat-edit-note' }, t('chat.fileNotReverted')),
+            affectedFiles === null
+              ? h('div', { className: 'wc-chat-edit-note' }, t('chat.fileNotReverted'))
+              : affectedFiles.length > 0
+                ? h('div', { className: 'wc-chat-edit-note' },
+                  h('div', null, t('chat.editWarningFiles', { files: affectedFiles.slice(0, 12).join(', ') })),
+                  affectedFiles.length > 12 ? h('div', null, `+${affectedFiles.length - 12}`) : null,
+                )
+                : h('div', { className: 'wc-chat-edit-note' }, t('chat.fileNotReverted')),
           ),
         )
       }
@@ -98,11 +118,12 @@
         const [open, setOpen] = React.useState(false)
         const [busy, setBusy] = React.useState(false)
         const [error, setError] = React.useState(null)
+        const [requestId, setRequestId] = React.useState('')
         const submit = async () => {
           setBusy(true)
           setError(null)
           try {
-            const result = await postApi('clear-chat', { sessionId })
+            const result = await postApi('clear-chat', { sessionId, requestId: requestId || newRequestId() })
             setOpen(false)
             if (result.cleanupPending) notify(t('chat.cleanupPending'), 'error')
             else notify(t('chat.cleared'))
@@ -118,7 +139,7 @@
           h('button', {
             type: 'button',
             className: 'wc-chat-clear-trigger',
-            onClick: () => { setError(null); setOpen(true) },
+            onClick: () => { setError(null); setRequestId(newRequestId()); setOpen(true) },
             title: t('chat.clear'),
           }, h(TrashIcon, { size: 14 }), h('span', null, t('chat.clear'))),
           h(Modal, {
@@ -134,7 +155,7 @@
         )
       }
 
-      function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onArchive, onRestore, onDelete, onRetryPrepare }) {
+      function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onArchive, onRestore, onDelete, onRetryPrepare, onRetryReview }) {
         const [draft, setDraft] = React.useState(task.branch ?? '')
         React.useEffect(() => { setDraft(task.branch ?? '') }, [task.branch])
         const title = session?.displayTitle || session?.title || t('task.untitled')
@@ -153,11 +174,18 @@
             : prepare?.status === 'cancelled'
               ? h('span', { className: 'wc-badge wc-badge-archived' }, t('task.prepareCancelled'))
               : null
+        const archiveBadge = task.phase === 'archiving'
+          ? h('span', {
+            className: 'wc-badge wc-badge-error',
+            title: task.archive?.lastError ?? '',
+          }, task.archive?.state === 'retry' ? t('task.archiveRetrying') : t('task.archiving'))
+          : null
         return h('div', { className: `wc-drawer-task ${task.archived ? 'wc-drawer-task-archived' : ''}` },
           h('div', { className: 'wc-drawer-task-head' },
             h('div', { className: 'wc-drawer-task-title' }, title),
             task.archived ? h('span', { className: 'wc-badge wc-badge-archived' }, t('calendar.drawer.archivedBadge')) : null,
             prepareBadge,
+            archiveBadge,
           ),
           h('div', { className: 'wc-drawer-task-meta' },
             h('span', null, t('calendar.drawer.createdAt', { time: formatDateTime(task.createdAt) })),
@@ -181,6 +209,9 @@
             h(TextButton, { tone: 'default', disabled: preparing, onClick: () => onVscode({ sessionId: task.sessionId }) }, h(VscodeIcon, { size: 14 }), t('calendar.drawer.vscode')),
             prepare?.status === 'failed' || prepare?.status === 'cancelled'
               ? h(TextButton, { tone: 'default', onClick: () => onRetryPrepare?.(task.sessionId) }, t('task.prepareRetry'))
+              : null,
+            task.reviewError && task.phase === 'completed'
+              ? h(TextButton, { tone: 'default', onClick: () => onRetryReview?.(task.sessionId) }, t('task.reviewRetryCreate'))
               : null,
             task.archived
               ? h(TextButton, { tone: 'default', onClick: () => onRestore(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('calendar.drawer.restoreTask'))
@@ -270,9 +301,9 @@
       function CalendarPanel(props) {
         const {
           useWorkspaces, useSessions, t,
-          openTask, openVscode, archiveWorkspace, restoreWorkspace, syncWorkspace, syncStart, refresh, selectCalendar,
-          startSession, archiveTask, restoreTask, assignBranch, retryPrepare, deleteTask, taskDeleteInfo,
-          pickDirectory, todoSave, todoDelete, todoSync, todoConvert,
+        openTask, openVscode, archiveWorkspace, restoreWorkspace, syncWorkspace, syncStart, refresh, selectCalendar,
+        startSession, archiveTask, restoreTask, assignBranch, retryPrepare, deleteTask, taskDeleteInfo,
+        pickDirectory, todoSave, todoDelete, todoSync, todoConvert, todoResolveConflict, retryReview,
         } = props
         const calendar = useStore(stateStore)
         const selection = useStore(selectionStore)
@@ -312,19 +343,23 @@
         const todosOnDay = day => visibleTodos.filter(todo => todo.date === dateKeyOf(day))
         const todoSyncState = calendar.data?.todoSync ?? { repo: null, lastSyncAt: null, error: null, conflicts: [] }
         const localCalendar = calendar.data?.config?.localCalendar === true
-        const openNewTodo = day => {
-          setTodoError(null)
-          setTodoEditor({ date: dateKeyOf(day) })
-        }
-        const openExistingTodo = todo => {
-          setTodoError(null)
-          setTodoEditor({ todo })
-        }
+        const conflictItems = (todoSyncState.conflicts ?? []).map(id => ({
+          id,
+          title: allTodos.find(todo => todo.id === id)?.title ?? id,
+        }))
+      const openNewTodo = day => {
+        setTodoError(null)
+        setTodoEditor({ date: dateKeyOf(day), requestId: newRequestId() })
+      }
+      const openExistingTodo = todo => {
+        setTodoError(null)
+        setTodoEditor({ todo, requestId: newRequestId() })
+      }
         const saveTodoEditor = async draft => {
           setTodoBusy(true)
           setTodoError(null)
           try {
-            await todoSave(draft)
+            await todoSave({ ...draft, requestId: todoEditor?.requestId ?? newRequestId() })
             setTodoEditor(null)
             notify(t('calendar.todo.saved'))
             await refresh()
@@ -336,7 +371,7 @@
           setTodoBusy(true)
           setTodoError(null)
           try {
-            await todoDelete({ id: todo.id, revision: todo.revision })
+            await todoDelete({ id: todo.id, revision: todo.revision, requestId: newRequestId() })
             setTodoEditor(null)
             notify(t('calendar.todo.deleted'))
             await refresh()
@@ -351,8 +386,17 @@
           if (target === undefined || target === null || target === '') return
           setTodoBusy(true)
           setTodoError(null)
+          const requestId = newRequestId()
           try {
-            const submit = initialize => todoConvert({ id: todo.id, kind, path: target, initialize: initialize === true })
+            const submit = initialize => todoConvert({
+              id: todo.id,
+              kind,
+              path: target,
+              initialize: initialize === true,
+              revision: todo.revision,
+              requestId,
+              conversionId: requestId,
+            })
             try {
               await submit(false)
             } catch (error) {
@@ -371,10 +415,23 @@
           setTodoSyncBusy(true)
           setTodoError(null)
           try {
-            const result = await todoSync()
+            const result = await todoSync(newRequestId())
             const conflicts = result?.conflicts ?? []
             if (conflicts.length > 0) notify(t('calendar.todo.syncConflicts', { n: conflicts.length }), 'error')
             else notify(t('calendar.todo.syncDone'))
+            await refresh()
+          } catch (error) {
+            notify(t('calendar.todo.syncFailed', { message: error instanceof Error ? error.message : String(error) }), 'error')
+          } finally { setTodoSyncBusy(false) }
+        }
+        const runResolveConflict = async (id, choice) => {
+          if (todoSyncBusy) return
+          setTodoSyncBusy(true)
+          setTodoError(null)
+          try {
+            const result = await todoResolveConflict({ id, choice })
+            if (result?.syncError) notify(t('calendar.todo.syncFailed', { message: result.syncError }), 'error')
+            else notify(t('calendar.todo.conflictResolved'))
             await refresh()
           } catch (error) {
             notify(t('calendar.todo.syncFailed', { message: error instanceof Error ? error.message : String(error) }), 'error')
@@ -497,6 +554,13 @@
                   onRetryPrepare: sessionId => {
                     void retryPrepare(sessionId).then(() => { notify(t('toast.prepareRetryStarted')); void refresh() }).catch(error => showError(error, `${t('toast.prepareRetryFailed')}: `))
                   },
+                  onRetryReview: sessionId => {
+                    void retryReview(sessionId).then(result => {
+                      if (result?.reviewError) notify(t('task.reviewRetryFailedToast', { message: result.reviewError }), 'error')
+                      else notify(t('task.reviewRetriedToast'))
+                      void refresh()
+                    }).catch(error => showError(error))
+                  },
                   onDelete: sessionId => setDeleteTarget({
                     sessionId,
                     title: sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
@@ -547,8 +611,19 @@
             `${t('calendar.error', { message: calendar.error })} `,
             h('button', { type: 'button', className: 'wc-link', onClick: () => { void refresh() } }, t('calendar.retry')),
           ) : null,
-          !localCalendar && todoSyncState.conflicts?.length > 0 ? h('div', { className: 'wc-banner wc-banner-error' },
-            `${t('calendar.todo.syncConflicts', { n: todoSyncState.conflicts.length })} — ${t('calendar.todo.syncConflictHelp')}`,
+          !localCalendar && conflictItems.length > 0 ? h('div', { className: 'wc-banner wc-banner-error wc-todo-conflicts' },
+            h('div', null, `${t('calendar.todo.syncConflicts', { n: conflictItems.length })} — ${t('calendar.todo.syncConflictHelp')}`),
+            conflictItems.map(item => h('div', { key: item.id, className: 'wc-todo-conflict-row' },
+              h('span', { className: 'wc-todo-conflict-title' }, item.title),
+              h('span', { className: 'wc-todo-conflict-actions' },
+                h(TextButton, { disabled: todoSyncBusy, onClick: () => { void runResolveConflict(item.id, 'overwrite') } }, t('calendar.todo.conflictOverwrite')),
+                h(TextButton, { disabled: todoSyncBusy, onClick: () => { void runResolveConflict(item.id, 'copy') } }, t('calendar.todo.conflictCopy')),
+                h(TextButton, { disabled: todoSyncBusy, onClick: () => { void runResolveConflict(item.id, 'discard') } }, t('calendar.todo.conflictDiscard')),
+              ),
+            )),
+          ) : null,
+          !localCalendar && conflictItems.length === 0 && todoSyncState.error ? h('div', { className: 'wc-banner wc-banner-error' },
+            t('calendar.todo.syncError', { message: todoSyncState.error }),
           ) : null,
           h('div', { className: 'wc-calendar-scroll' },
             h('div', { className: 'wc-month-grid' },

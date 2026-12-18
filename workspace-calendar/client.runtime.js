@@ -78,6 +78,13 @@
         if (requestFailureFormatter !== null) return requestFailureFormatter({ method, url, detail })
         return `Request ${method} ${url} failed: ${detail}`
       }
+      /** Stable per logical write; reusing it while retrying makes the host replay the first result. */
+      function newRequestId() {
+        try {
+          if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+        } catch { /* fall through to the non-crypto fallback */ }
+        return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+      }
       /**
        * One fetch path for every plugin API call. A failed request always names
        * the method and URL it tried, so a bare "405" is never the whole story.
@@ -735,6 +742,7 @@
         requestFailureFormatter,
         setRequestFailureFormatter,
         requestFailMessage,
+        newRequestId,
         requestJson,
         api,
         postApi,
