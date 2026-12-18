@@ -11,8 +11,11 @@
 
   window.__ModuleLoader__.load({
     id: PLUGIN_NAME,
+    // Must list every chunk this factory require()s synchronously. The module
+    // system downloads the whole list before it runs the factory.
     deps: [
       './client.runtime.js',
+      './client.locale.js',
       './client.browser.js',
       './client.calendar.js',
       './client.gitmap.js',
