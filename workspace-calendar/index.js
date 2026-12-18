@@ -60,6 +60,8 @@ export const Config = z.object({
   proxy: z.string().default(''),
   /** GitHub token used to create repositories and push. Empty falls back to GITHUB_TOKEN or GH_TOKEN. */
   githubToken: z.string().default(''),
+  /** GitLab token used to push branches and create/update merge requests. Empty falls back to GITLAB_TOKEN or GLAB_TOKEN. */
+  gitlabToken: z.string().default(''),
   /** GitHub account or organization that owns new repositories. Empty uses the token's user. */
   githubOwner: z.string().default(''),
   /** Whether newly created GitHub repositories are private. Existing remotes are never changed. */
@@ -72,8 +74,6 @@ export const Config = z.object({
   vscodeCommand: z.string().default('code'),
   /** Wait for task worktree preparation before the first model turn of a session. */
   prepareGate: z.boolean().default(true),
-  /** Create or update a review request automatically whenever a task is completed. Applies to every workspace. */
-  autoReview: z.boolean().default(false),
   /** Keep the calendar TODOs local to this profile and never synchronize them with a cloud calendar repository. */
   localCalendar: z.boolean().default(false),
 })
@@ -217,7 +217,6 @@ function normalizeConfigPatch(input) {
   if (typeof input.githubPrivate === 'boolean') patch.githubPrivate = input.githubPrivate
   if (typeof input.autoPush === 'boolean') patch.autoPush = input.autoPush
   if (typeof input.prepareGate === 'boolean') patch.prepareGate = input.prepareGate
-  if (typeof input.autoReview === 'boolean') patch.autoReview = input.autoReview
   if (typeof input.localCalendar === 'boolean') patch.localCalendar = input.localCalendar
   if (typeof input.vscodeCommand === 'string') patch.vscodeCommand = input.vscodeCommand.trim() || 'code'
   if (input.defaultArchiveDays !== undefined) {
@@ -253,16 +252,21 @@ function parseRemoteInfo(input) {
   const raw = String(input ?? '').trim()
   if (raw === '') return undefined
   let host = ''
+  let protocol = 'https'
+  let hostPort = ''
   let pathPart = ''
   try {
     if (/^(https?|ssh|git):\/\//i.test(raw)) {
       const url = new URL(raw)
+      protocol = url.protocol.replace(/:$/, '')
       host = url.hostname
+      hostPort = url.protocol === 'http:' || url.protocol === 'https:' ? url.host : url.hostname
       pathPart = url.pathname
     } else {
       const match = /^(?:[^@/\s]+@)?([^:/\s]+)[:/](.+)$/.exec(raw)
       if (match === null) return undefined
       host = match[1]
+      hostPort = host
       pathPart = match[2]
     }
   } catch {
@@ -277,8 +281,8 @@ function parseRemoteInfo(input) {
   const fullName = kind === 'github' ? `${owner}/${repo}` : pathPart
   const webUrl = kind === 'github'
     ? `https://github.com/${fullName}`
-    : `https://${host}/${fullName}`
-  return { host, kind, owner, repo, fullName, webUrl }
+    : `${protocol === 'http' ? 'http' : 'https'}://${hostPort || host}/${fullName}`
+  return { host, hostPort: hostPort || host, protocol, kind, owner, repo, fullName, webUrl }
 }
 
 /** Marker payload written into every cloud workspace repository. */
@@ -635,7 +639,7 @@ function createRuntime(ctx, config) {
         taskBranches: managed === true,
         visibility: 'visible',
         lifecycle: 'active',
-        autoReviewEnabled: false,
+        autoReviewEnabled: managed === true,
         repoName: slugify(workspace.title),
         remoteUrl: null,
         remoteHost: null,
@@ -663,10 +667,12 @@ function createRuntime(ctx, config) {
       if (record.createdAt === undefined || record.createdAt === null) record.createdAt = workspace.createdAt
       if (record.repoName === undefined || record.repoName === null) record.repoName = slugify(workspace.title)
       if (!Number.isInteger(record.color) || record.color < 0 || record.color >= 500) record.color = assignWorkspaceColor(st)
+      const wasManaged = record.managed === true
       if (typeof record.managed !== 'boolean') record.managed = managed
       if (managed) {
         record.managed = true
         record.taskBranches = true
+        if (!wasManaged) record.autoReviewEnabled = true
       }
       if (typeof record.taskBranches !== 'boolean') record.taskBranches = record.managed === true
       if (record.visibility !== 'hidden') record.visibility = 'visible'
@@ -774,6 +780,35 @@ function createRuntime(ctx, config) {
     return (config.githubToken || process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '').trim()
   }
 
+  /** Resolve a GitLab token from the credential store, legacy config, or environment. */
+  async function resolveGitlabToken() {
+    const credentials = ctx.get('credentials')
+    if (credentials !== undefined) {
+      try {
+        const record = await credentials.readRecord('workspace-calendar/gitlab-token')
+        if (record !== undefined && record.kind === 'api-key' && typeof record.key === 'string' && record.key !== '') {
+          return record.key
+        }
+      } catch (error) {
+        ctx.logger.warn(`workspace-calendar: GitLab credential read failed: ${String(error)}`)
+      }
+    }
+    return (config.gitlabToken || process.env.GITLAB_TOKEN || process.env.GLAB_TOKEN || '').trim()
+  }
+
+  /** Pick the token that matches a remote URL's provider. */
+  async function resolveGitTokenForRemoteValue(remote) {
+    const info = parseRemoteInfo(remote)
+    if (info?.kind === 'gitlab') return resolveGitlabToken()
+    if (info?.kind === 'github') return resolveGithubToken()
+    return ''
+  }
+
+  /** Pick the provider token for the current origin of a directory. */
+  async function resolveGitTokenForDirectory(directory) {
+    return resolveGitTokenForRemoteValue(await remoteUrl(directory))
+  }
+
   /** GitHub REST request. */
   async function githubRequest(pathname, init = {}) {
     const token = await resolveGithubToken()
@@ -826,17 +861,20 @@ function createRuntime(ctx, config) {
     return { owner, tokenLogin, organization, canCreate: organization }
   }
 
-  /** Git HTTPS auth header. GitHub's git endpoint expects Basic user:token. */
-  function gitAuthHeader(token) {
+  /** Git HTTPS auth header for GitHub or GitLab. */
+  function gitAuthHeader(token, kind = 'github') {
+    if (kind === 'gitlab') {
+      return `Authorization: Basic ${Buffer.from(`oauth2:${token}`).toString('base64')}`
+    }
     const user = githubOwner || githubTokenLogin
     if (user === '') return `Authorization: Bearer ${token}`
     return `Authorization: Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`
   }
 
-  /** GitHub git arguments carrying the token for clone/fetch/push. */
-  function githubAuthArgs(token, kind) {
-    if (token === '' || kind !== 'github') return []
-    return ['-c', `http.extraheader=${gitAuthHeader(token)}`]
+  /** Git arguments carrying the provider token for clone/fetch/push. */
+  function gitAuthArgs(token, kind) {
+    if (token === '' || (kind !== 'github' && kind !== 'gitlab')) return []
+    return ['-c', `http.extraheader=${gitAuthHeader(token, kind)}`]
   }
 
   /** Find or create a GitHub repository for one workspace. */
@@ -987,11 +1025,11 @@ function createRuntime(ctx, config) {
     if (remote === undefined) return { ok: false, error: 'no remote configured' }
     const info = parseRemoteInfo(remote)
     const args = ['push', '-u', 'origin', branch]
-    if (token !== '' && info?.kind === 'github') {
-      if (githubTokenLogin === '' && githubOwner === '') {
+    if (token !== '' && (info?.kind === 'github' || info?.kind === 'gitlab')) {
+      if (info.kind === 'github' && githubTokenLogin === '' && githubOwner === '') {
         try { await githubOwnerInfo() } catch { /* fall back to Bearer */ }
       }
-      const auth = `http.extraheader=${gitAuthHeader(token)}`
+      const auth = `http.extraheader=${gitAuthHeader(token, info.kind)}`
       const result = await git(directory, ['-c', auth, ...args])
       if (result.ok) return { ok: true }
       const fallback = await git(directory, ['-c', auth, 'push', '-u', 'origin', 'HEAD'])
@@ -1005,7 +1043,7 @@ function createRuntime(ctx, config) {
   /** Clone a known remote into an empty workspace directory. */
   async function cloneRepository(directory, url, token) {
     const info = parseRemoteInfo(url)
-    const auth = githubAuthArgs(token, info?.kind)
+    const auth = gitAuthArgs(token, info?.kind)
     const clone = await git(directory, [...auth, 'clone', '--origin', 'origin', url, '.'])
     if (!clone.ok) throw new Error(`git clone failed: ${clone.err}`)
   }
@@ -1021,7 +1059,7 @@ function createRuntime(ctx, config) {
       if (!initialized.ok) throw new Error(`git init failed: ${initialized.err}`)
       await git(directory, ['symbolic-ref', 'HEAD', 'refs/heads/main'])
       await setOrigin(directory, url)
-      const fetch = await git(directory, [...githubAuthArgs(token, info?.kind), 'fetch', 'origin'])
+      const fetch = await git(directory, [...gitAuthArgs(token, info?.kind), 'fetch', 'origin'])
       if (!fetch.ok) throw new Error(`git fetch failed: ${fetch.err}`)
       let branch = 'main'
       const head = await git(directory, ['remote', 'show', 'origin'])
@@ -1191,6 +1229,16 @@ function createRuntime(ctx, config) {
 
   /** Read plugin metadata from a workspace directory when present; malformed files are ignored. */
   async function readCloudMarker(directory) {
+    const defaultBranch = await detectDefaultBranch(directory).catch(() => '')
+    if (defaultBranch !== '') {
+      const fromDefaultBranch = await git(directory, ['show', `refs/heads/${defaultBranch}:${MARKER_FILE}`])
+      if (fromDefaultBranch.ok && fromDefaultBranch.out !== '') {
+        try {
+          const parsed = JSON.parse(fromDefaultBranch.out)
+          if (parsed !== null && typeof parsed === 'object') return parsed
+        } catch { /* fall through to the working-tree copy */ }
+      }
+    }
     try {
       const raw = await fs.readFile(path.join(directory, MARKER_FILE), 'utf8')
       const parsed = JSON.parse(raw)
@@ -1306,13 +1354,13 @@ function createRuntime(ctx, config) {
       return
     }
     try {
-      const token = await resolveGithubToken()
+      const githubToken = await resolveGithubToken()
       const hasGit = await git(directory, ['rev-parse', '--git-dir'])
       if (!hasGit.ok) {
         if (record.linkUrl) {
-          await adoptRepository(directory, record.linkUrl, record, token)
+          await adoptRepository(directory, record.linkUrl, record, await resolveGitTokenForRemoteValue(record.linkUrl))
         } else if (record.remoteUrl && await isDirectoryEmpty(directory)) {
-          await cloneRepository(directory, record.remoteUrl, token)
+          await cloneRepository(directory, record.remoteUrl, await resolveGitTokenForRemoteValue(record.remoteUrl))
         } else {
           await initializeRepository(directory)
         }
@@ -1323,7 +1371,7 @@ function createRuntime(ctx, config) {
       }
       let remoteCreated = false
       let currentRemote = await remoteUrl(directory)
-      if (currentRemote === undefined && record.createRemote === true && record.localOnly !== true && token !== '') {
+      if (currentRemote === undefined && record.createRemote === true && record.localOnly !== true && githubToken !== '') {
         const repository = await ensureGithubRepository(record)
         await setOrigin(directory, repository.cloneUrl)
         record.remoteUrl = repository.cloneUrl
@@ -1347,7 +1395,7 @@ function createRuntime(ctx, config) {
       }
       if (record.originChecked !== true) {
         const remoteInfo = parseRemoteInfo(record.remoteUrl)
-        if (remoteInfo?.kind === 'github' && typeof record.repoFullName === 'string' && record.repoFullName.includes('/') && token !== '' && record.markerOrigin !== 'created') {
+        if (remoteInfo?.kind === 'github' && typeof record.repoFullName === 'string' && record.repoFullName.includes('/') && githubToken !== '' && record.markerOrigin !== 'created') {
           const [owner, name] = record.repoFullName.split('/')
           try {
             const repo = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`)
@@ -1360,7 +1408,7 @@ function createRuntime(ctx, config) {
           } catch (error) {
             ctx.logger.warn(`workspace-calendar: repository origin check failed: ${String(error)}`)
           }
-        } else if (remoteInfo?.kind !== 'github' || token !== '' || record.markerOrigin === 'created') {
+        } else if (remoteInfo?.kind !== 'github' || githubToken !== '' || record.markerOrigin === 'created') {
           record.originChecked = true
         }
       }
@@ -1373,7 +1421,7 @@ function createRuntime(ctx, config) {
       if ((remoteCreated || docsChanged) && autoPush && currentRemote !== undefined) {
         const branchResult = await git(directory, ['branch', '--show-current'])
         const branch = branchResult.ok && branchResult.out !== '' ? branchResult.out : 'main'
-        const pushed = await pushBranch(directory, branch, token)
+        const pushed = await pushBranch(directory, branch, await resolveGitTokenForDirectory(directory))
         if (!pushed.ok) ctx.logger.warn(`workspace-calendar: docs push failed: ${pushed.error}`)
       }
       await withState(st => {
@@ -1533,14 +1581,14 @@ function createRuntime(ctx, config) {
           }
         })
         branchNamingRetryAt.delete(sessionId)
-        const token = await resolveGithubToken()
+        const remote = await remoteUrl(workspace.path)
+        const remoteInfo = parseRemoteInfo(remote)
+        const token = await resolveGitTokenForRemoteValue(remote)
         if (token !== '' && autoPush) {
           const pushed = await pushBranch(workspace.path, target, token)
           if (!pushed.ok) ctx.logger.warn(`workspace-calendar: readable branch push failed: ${pushed.error}`)
-          const remote = await remoteUrl(workspace.path)
-          if (remote !== undefined && /github\.com/i.test(remote)) {
-            const auth = `http.extraheader=${gitAuthHeader(token)}`
-            await git(workspace.path, ['-c', auth, 'push', 'origin', '--delete', task.branch])
+          if (remoteInfo?.kind === 'github' || remoteInfo?.kind === 'gitlab') {
+            await git(workspace.path, [...gitAuthArgs(token, remoteInfo.kind), 'push', 'origin', '--delete', task.branch])
           }
         }
       }
@@ -1623,6 +1671,7 @@ function createRuntime(ctx, config) {
       const current = st.workspaces[id]
       if (current !== undefined) {
         current.managed = false
+        current.autoReviewEnabled = false
         current.gitStatus = 'unmanaged'
         current.gitError = null
         current.remoteUrl = null
@@ -1639,6 +1688,129 @@ function createRuntime(ctx, config) {
     })
     gitInfoCache.delete(pathKey(directory))
     return { ok: true, workspaceId: id, managed: false, deleted, deleteError }
+  }
+
+  /**
+   * Commit an updated .dsh-cloud.json on the default branch without switching the
+   * canonical checkout. When the canonical checkout is already on the default
+   * branch it must be clean; otherwise a temporary index builds the commit.
+   */
+  async function commitAutoReviewMarker(workspace, record) {
+    const directory = workspace.path
+    if (!existsSync(directory)) throw cleanupError('workspace_missing', '工作区目录不存在', 404)
+    const defaultBranch = await detectDefaultBranch(directory)
+    const current = await git(directory, ['branch', '--show-current'])
+    const currentBranch = current.ok ? current.out : ''
+    const root = await repositoryRoot(directory)
+    const markerPath = path.join(root, MARKER_FILE)
+    const nextText = `${JSON.stringify(markerPayload(workspace, record), null, 2)}\n`
+    const existingText = existsSync(markerPath) ? await fs.readFile(markerPath, 'utf8') : null
+    if (currentBranch === defaultBranch) {
+      const status = await gitWorktreeStatus(directory)
+      if (status.dirty || status.operation !== null) {
+        throw cleanupError('metadata_dirty', '工作区主分支有未提交修改或正在 Git 操作中，无法保存自动审查设置', 409)
+      }
+      if (existingText === nextText) return { committed: false, branch: defaultBranch }
+      await fs.writeFile(markerPath, nextText, 'utf8')
+      await ensureIdentity(directory)
+      const added = await git(directory, ['add', '--', MARKER_FILE])
+      if (!added.ok) {
+        if (existingText === null) await fs.rm(markerPath, { force: true })
+        else await fs.writeFile(markerPath, existingText, 'utf8')
+        throw new Error(`git add ${MARKER_FILE} failed: ${added.err || added.out || 'git failed'}`)
+      }
+      const committed = await git(directory, ['commit', '--only', '-m', 'Update automatic review setting', '--', MARKER_FILE])
+      if (!committed.ok) {
+        await git(directory, ['reset', '--', MARKER_FILE])
+        if (existingText === null) await fs.rm(markerPath, { force: true })
+        else await fs.writeFile(markerPath, existingText, 'utf8')
+        throw new Error(`git commit ${MARKER_FILE} failed: ${committed.err || committed.out || 'git failed'}`)
+      }
+      return { committed: true, branch: defaultBranch }
+    }
+
+    const worktrees = await git(directory, ['worktree', 'list', '--porcelain'])
+    const entries = worktrees.ok ? parseWorktrees(worktrees.out) : []
+    if (entries.some(entry => entry.branch === defaultBranch)) {
+      throw cleanupError('metadata_branch_occupied', `默认分支 ${defaultBranch} 正在被另一个 worktree 检出`, 409)
+    }
+    const head = await git(directory, ['rev-parse', `refs/heads/${defaultBranch}`])
+    if (!head.ok || head.out === '') throw cleanupError('metadata_branch_missing', `找不到默认分支 ${defaultBranch}`, 409)
+    const currentMarker = await git(directory, ['show', `${head.out}:${MARKER_FILE}`])
+    if (currentMarker.ok && currentMarker.out === nextText.trim()) return { committed: false, branch: defaultBranch }
+
+    const suffix = randomUUID()
+    const temporaryMarker = path.join(os.tmpdir(), `dsh-workspace-marker-${suffix}.json`)
+    const temporaryIndex = path.join(os.tmpdir(), `dsh-workspace-marker-${suffix}.index`)
+    try {
+      await fs.writeFile(temporaryMarker, nextText, 'utf8')
+      const hash = await git(directory, ['hash-object', '-w', temporaryMarker])
+      if (!hash.ok || hash.out === '') throw new Error(`git hash-object failed: ${hash.err || 'git failed'}`)
+      const env = { env: { GIT_INDEX_FILE: temporaryIndex } }
+      const readTree = await git(directory, ['read-tree', head.out], env)
+      if (!readTree.ok) throw new Error(`git read-tree failed: ${readTree.err || 'git failed'}`)
+      const updateIndex = await git(directory, ['update-index', '--add', '--cacheinfo', `100644,${hash.out},${MARKER_FILE}`], env)
+      if (!updateIndex.ok) throw new Error(`git update-index failed: ${updateIndex.err || 'git failed'}`)
+      const tree = await git(directory, ['write-tree'], env)
+      if (!tree.ok || tree.out === '') throw new Error(`git write-tree failed: ${tree.err || 'git failed'}`)
+      await ensureIdentity(directory)
+      const commit = await git(directory, ['commit-tree', tree.out, '-p', head.out, '-m', 'Update automatic review setting'])
+      if (!commit.ok || commit.out === '') throw new Error(`git commit-tree failed: ${commit.err || 'git failed'}`)
+      const updated = await git(directory, ['update-ref', `refs/heads/${defaultBranch}`, commit.out, head.out])
+      if (!updated.ok) throw new Error(`git update-ref failed: ${updated.err || 'git failed'}`)
+      return { committed: true, branch: defaultBranch, commit: commit.out }
+    } finally {
+      await fs.rm(temporaryMarker, { force: true }).catch(() => {})
+      await fs.rm(temporaryIndex, { force: true }).catch(() => {})
+    }
+  }
+
+  /** Set the per-workspace automatic-review flag and keep the cloud marker in sync. */
+  async function setWorkspaceAutoReview(workspaceId, enabled) {
+    await ensureStateLoaded()
+    return withWorkspaceChain(workspaceId, async () => {
+      const workspace = ctx.workspaceRegistry.get(workspaceId)
+      if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+      const record = state.workspaces[String(workspace.id)]
+      if (!taskEnabled(record)) throw cleanupError('not_task_workspace', '该工作区未启用任务分支', 400)
+      if (record.managed !== true) throw cleanupError('not_managed', '自动创建审查请求仅适用于大肥鱼工作区', 400)
+      const nextEnabled = enabled === true
+      if (nextEnabled) {
+        const remote = await remoteUrl(workspace.path) ?? record.remoteUrl ?? undefined
+        await assertReviewToken(parseRemoteInfo(remote))
+      }
+      const previous = record.autoReviewEnabled === true
+      await withState(st => {
+        const current = st.workspaces[String(workspace.id)]
+        if (current !== undefined) current.autoReviewEnabled = nextEnabled
+      })
+      let metadata
+      try {
+        metadata = await commitAutoReviewMarker(workspace, record)
+      } catch (error) {
+        await withState(st => {
+          const current = st.workspaces[String(workspace.id)]
+          if (current !== undefined) current.autoReviewEnabled = previous
+        })
+        throw error
+      }
+      let push = null
+      if (metadata.committed && autoPush) {
+        const remote = await remoteUrl(workspace.path)
+        if (remote !== undefined) {
+          const token = await resolveGitTokenForRemoteValue(remote)
+          push = await pushBranch(workspace.path, metadata.branch, token)
+          if (!push.ok) ctx.logger.warn(`workspace-calendar: auto-review metadata push failed: ${push.error}`)
+        }
+      }
+      return {
+        ok: true,
+        workspaceId: String(workspace.id),
+        autoReviewEnabled: nextEnabled,
+        metadata,
+        push: push === null ? null : push.ok ? { ok: true } : { ok: false, error: push.error ?? 'git push failed' },
+      }
+    })
   }
 
   /** Link an existing cloud repository to a workspace and promote it. */
@@ -2724,8 +2896,8 @@ function createRuntime(ctx, config) {
     if (!(await branchExists(directory, branch))) {
       const remote = await remoteUrl(directory)
       const info = parseRemoteInfo(remote)
-      const token = await resolveGithubToken()
-      const fetch = await git(directory, [...githubAuthArgs(token, info?.kind), 'fetch', 'origin', `refs/heads/${branch}:refs/remotes/origin/${branch}`])
+      const token = await resolveGitTokenForRemoteValue(remote)
+      const fetch = await git(directory, [...gitAuthArgs(token, info?.kind), 'fetch', 'origin', `refs/heads/${branch}:refs/remotes/origin/${branch}`])
       if (!fetch.ok) return { ok: false, code: 'branch_missing', message: `任务分支不存在：${branch}` }
       const created = await git(directory, ['switch', '--track', `origin/${branch}`])
       if (!created.ok) return { ok: false, code: 'git_failed', message: created.err || 'git switch failed' }
@@ -2807,89 +2979,224 @@ function createRuntime(ctx, config) {
     return task.branch || 'Task'
   }
 
-  /** Fetch the current PR state and map it to the stored review record. */
-  async function refreshReviewRecord(review) {
-    if (review === null || review === undefined) return review
-    if (review.provider !== 'github') return { ...review, lastSyncedAt: new Date().toISOString() }
-    const segments = String(review.repository ?? '').split('/')
-    if (segments.length !== 2) return { ...review, lastError: 'invalid GitHub repository' }
-    const [owner, repo] = segments
-    const response = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${encodeURIComponent(review.number)}`)
-    if (!response.ok || response.body === undefined) {
-      return { ...review, lastError: `GitHub PR lookup failed (${response.status})`, lastSyncedAt: new Date().toISOString() }
+  /** GitLab API base URL for a parsed remote. */
+  function gitlabApiBase(info) {
+    return `${info?.protocol === 'http' ? 'http' : 'https'}://${info?.hostPort || info?.host}/api/v4`
+  }
+
+  /** GitLab REST request. */
+  async function gitlabRequest(apiBase, pathname, init = {}) {
+    const token = await resolveGitlabToken()
+    if (token === '') {
+      const error = new Error('GitLab token is not configured; set it in the plugin configuration or GITLAB_TOKEN')
+      error.code = 'gitlab-not-configured'
+      throw error
     }
-    const pr = response.body
-    const merged = pr.merged === true || pr.merged_at !== undefined && pr.merged_at !== null
-    const state = merged ? 'merged' : pr.state === 'open' ? 'open' : pr.state === 'closed' ? 'closed' : 'unknown'
+    const timeout = AbortSignal.timeout(GITHUB_TIMEOUT_MS)
+    const signal = init.signal === undefined
+      ? timeout
+      : (typeof AbortSignal.any === 'function' ? AbortSignal.any([init.signal, timeout]) : init.signal)
+    const response = await fetch(`${apiBase}${pathname}`, {
+      ...init,
+      signal,
+      headers: {
+        accept: 'application/json',
+        'private-token': token,
+        ...(init.headers ?? {}),
+      },
+    })
+    const text = await response.text()
+    let body
+    try {
+      body = text === '' ? undefined : JSON.parse(text)
+    } catch {
+      body = text
+    }
+    return { status: response.status, ok: response.ok, body }
+  }
+
+  /** Map GitHub/GitLab review payloads to the shared durable record shape. */
+  function githubReviewRecord(pr, details) {
+    const merged = pr.merged === true || (pr.merged_at !== undefined && pr.merged_at !== null)
     return {
-      ...review,
-      state,
-      url: typeof pr.html_url === 'string' ? pr.html_url : review.url,
-      headSha: typeof pr.head?.sha === 'string' ? pr.head.sha : review.headSha,
+      provider: 'github',
+      repository: details.repository,
+      number: Number(pr.number),
+      url: String(pr.html_url ?? ''),
+      state: merged ? 'merged' : pr.state === 'open' ? 'open' : pr.state === 'closed' ? 'closed' : 'unknown',
+      headBranch: details.headBranch,
+      baseBranch: details.baseBranch,
+      headSha: typeof pr.head?.sha === 'string' ? pr.head.sha : details.headSha,
       lastSyncedAt: new Date().toISOString(),
       lastError: null,
     }
   }
 
-  /** Create or reuse the open GitHub pull request for a completed task. */
-  async function ensureGithubReview(workspace, task, baseBranch) {
+  function gitlabReviewRecord(mr, details) {
+    const merged = mr.merged_at !== undefined && mr.merged_at !== null || mr.state === 'merged'
+    return {
+      provider: 'gitlab',
+      repository: details.repository,
+      number: Number(mr.iid),
+      url: String(mr.web_url ?? ''),
+      state: merged ? 'merged' : mr.state === 'opened' ? 'open' : mr.state === 'closed' ? 'closed' : 'unknown',
+      headBranch: details.headBranch,
+      baseBranch: details.baseBranch,
+      headSha: typeof mr.sha === 'string' ? mr.sha : details.headSha,
+      lastSyncedAt: new Date().toISOString(),
+      lastError: null,
+      apiBase: details.apiBase,
+    }
+  }
+
+  /** Uniform provider contract used by completion, retry, polling and archive refresh. */
+  const reviewProviders = {
+    github: {
+      kind: 'github',
+      async findOpen({ info, headBranch, baseBranch }) {
+        const head = `${info.owner}:${headBranch}`
+        const listed = await githubRequest(`/repos/${encodeURIComponent(info.owner)}/${encodeURIComponent(info.repo)}/pulls?state=open&head=${encodeURIComponent(head)}&base=${encodeURIComponent(baseBranch)}`)
+        if (!listed.ok || !Array.isArray(listed.body) || listed.body.length === 0) return null
+        return githubReviewRecord(listed.body[0], { repository: info.fullName, headBranch, baseBranch })
+      },
+      async create({ info, headBranch, baseBranch, title, body }) {
+        const created = await githubRequest(`/repos/${encodeURIComponent(info.owner)}/${encodeURIComponent(info.repo)}/pulls`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ title, head: headBranch, base: baseBranch, body }),
+        })
+        if (!created.ok || created.body === undefined) {
+          throw new Error(`GitHub pull request creation failed (${created.status}): ${created.body?.message ?? JSON.stringify(created.body)}`)
+        }
+        return githubReviewRecord(created.body, { repository: info.fullName, headBranch, baseBranch })
+      },
+      async refresh(review) {
+        const segments = String(review.repository ?? '').split('/')
+        if (segments.length !== 2) return { ...review, lastError: 'invalid GitHub repository', lastSyncedAt: new Date().toISOString() }
+        const [owner, repo] = segments
+        const response = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls/${encodeURIComponent(review.number)}`)
+        if (!response.ok || response.body === undefined) {
+          return { ...review, lastError: `GitHub PR lookup failed (${response.status})`, lastSyncedAt: new Date().toISOString() }
+        }
+        return githubReviewRecord(response.body, {
+          repository: review.repository,
+          headBranch: review.headBranch,
+          baseBranch: review.baseBranch,
+          headSha: review.headSha,
+        })
+      },
+    },
+    gitlab: {
+      kind: 'gitlab',
+      async findOpen({ info, apiBase, headBranch, baseBranch }) {
+        const project = encodeURIComponent(info.fullName)
+        const query = new URLSearchParams({ state: 'opened', source_branch: headBranch, target_branch: baseBranch, per_page: '20' })
+        const listed = await gitlabRequest(apiBase, `/projects/${project}/merge_requests?${query.toString()}`)
+        if (!listed.ok || !Array.isArray(listed.body) || listed.body.length === 0) return null
+        return gitlabReviewRecord(listed.body[0], { repository: info.fullName, headBranch, baseBranch, apiBase })
+      },
+      async create({ info, apiBase, headBranch, baseBranch, title, body }) {
+        const project = encodeURIComponent(info.fullName)
+        const created = await gitlabRequest(apiBase, `/projects/${project}/merge_requests`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ source_branch: headBranch, target_branch: baseBranch, title, description: body }),
+        })
+        if (!created.ok || created.body === undefined) {
+          throw new Error(`GitLab merge request creation failed (${created.status}): ${created.body?.message ?? JSON.stringify(created.body)}`)
+        }
+        return gitlabReviewRecord(created.body, { repository: info.fullName, headBranch, baseBranch, apiBase })
+      },
+      async refresh(review) {
+        if (typeof review.apiBase !== 'string' || review.apiBase === '') {
+          return { ...review, lastError: 'GitLab API base is missing', lastSyncedAt: new Date().toISOString() }
+        }
+        const project = encodeURIComponent(review.repository)
+        const response = await gitlabRequest(review.apiBase, `/projects/${project}/merge_requests/${encodeURIComponent(review.number)}`)
+        if (!response.ok || response.body === undefined) {
+          return { ...review, lastError: `GitLab MR lookup failed (${response.status})`, lastSyncedAt: new Date().toISOString() }
+        }
+        return gitlabReviewRecord(response.body, {
+          repository: review.repository,
+          headBranch: review.headBranch,
+          baseBranch: review.baseBranch,
+          headSha: review.headSha,
+          apiBase: review.apiBase,
+        })
+      },
+    },
+  }
+
+  /** Return the provider for a remote or a structured unsupported-provider error. */
+  function reviewProviderForRemote(info) {
+    if (info?.kind === 'github' || info?.kind === 'gitlab') return reviewProviders[info.kind]
+    const error = new Error('当前远端不支持自动创建审查请求（支持 GitHub Pull Request 与 GitLab Merge Request）')
+    error.code = 'review_provider_unavailable'
+    throw error
+  }
+
+  /** Verify provider availability and credentials before a workspace enables auto-review. */
+  async function reviewAvailability(info) {
+    if (info?.kind !== 'github' && info?.kind !== 'gitlab') {
+      return { ok: false, code: 'review_provider_unavailable', message: '当前远端不支持自动创建审查请求；需要 GitHub 或 GitLab 远端' }
+    }
+    const token = info.kind === 'gitlab' ? await resolveGitlabToken() : await resolveGithubToken()
+    if (token === '') {
+      const label = info.kind === 'gitlab' ? 'GitLab' : 'GitHub'
+      return { ok: false, code: `${info.kind}-not-configured`, message: `${label} token is not configured` }
+    }
+    return { ok: true, provider: info.kind }
+  }
+
+  /** Ensure the workspace's provider has a valid token for review automation. */
+  async function assertReviewToken(info) {
+    const availability = await reviewAvailability(info)
+    if (!availability.ok) {
+      throw cleanupError(
+        availability.code,
+        availability.message,
+        String(availability.code).endsWith('-not-configured') ? 400 : 409,
+      )
+    }
+  }
+
+  /** Fetch the current review state through the provider recorded on the task. */
+  async function refreshReviewRecord(review) {
+    if (review === null || review === undefined) return review
+    const provider = reviewProviders[review.provider]
+    if (provider === undefined) return { ...review, lastSyncedAt: new Date().toISOString() }
+    return provider.refresh(review)
+  }
+
+  /** Create or reuse the open review request for a completed task (GitHub PR or GitLab MR). */
+  async function ensureReviewRequest(workspace, task, baseBranch) {
     const remote = await remoteUrl(workspace.path)
     const info = parseRemoteInfo(remote)
-    if (info?.kind !== 'github') {
-      const error = new Error('当前远端不支持自动创建审查请求（首期支持 GitHub）')
-      error.code = 'review_provider_unavailable'
-      throw error
-    }
-    const token = await resolveGithubToken()
-    if (token === '') {
-      const error = new Error('GitHub token is not configured; cannot create a review request')
-      error.code = 'github-not-configured'
-      throw error
-    }
-    const owner = info.owner
-    const repo = info.repo
-    const repository = info.fullName
-    const head = `${owner}:${task.branch}`
-    const listPath = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=open&head=${encodeURIComponent(head)}&base=${encodeURIComponent(baseBranch)}`
-    const listed = await githubRequest(listPath)
-    let pr
-    if (listed.ok && Array.isArray(listed.body) && listed.body.length > 0) pr = listed.body[0]
-    if (pr === undefined) {
-      const title = taskDisplayTitle(task)
-      const body = [
+    const provider = reviewProviderForRemote(info)
+    await assertReviewToken(info)
+    const request = {
+      info,
+      apiBase: info.kind === 'gitlab' ? gitlabApiBase(info) : undefined,
+      headBranch: task.branch,
+      baseBranch,
+      title: taskDisplayTitle(task),
+      body: [
         `Automated review request for task \`${task.taskId}\`.`,
         '',
         `Branch: \`${task.branch}\` → \`${baseBranch}\``,
         '',
         'Created by dsh-dafeiyu-workspace when the task was completed. This request is never merged automatically.',
-      ].join('\n')
-      const created = await githubRequest(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ title, head: task.branch, base: baseBranch, body }),
-      })
-      if (!created.ok || created.body === undefined) {
-        const raced = await githubRequest(listPath)
-        if (!(raced.ok && Array.isArray(raced.body) && raced.body.length > 0)) {
-          throw new Error(`GitHub pull request creation failed (${created.status}): ${created.body?.message ?? JSON.stringify(created.body)}`)
-        }
-        pr = raced.body[0]
-      } else {
-        pr = created.body
-      }
+      ].join('\n'),
     }
-    const merged = pr.merged === true || pr.merged_at !== undefined && pr.merged_at !== null
-    return {
-      provider: 'github',
-      repository,
-      number: Number(pr.number),
-      url: String(pr.html_url ?? ''),
-      state: merged ? 'merged' : pr.state === 'open' ? 'open' : pr.state === 'closed' ? 'closed' : 'unknown',
-      headBranch: task.branch,
-      baseBranch,
-      headSha: typeof pr.head?.sha === 'string' ? pr.head.sha : undefined,
-      lastSyncedAt: new Date().toISOString(),
-      lastError: null,
+    const existing = await provider.findOpen(request)
+    if (existing !== null) return existing
+    try {
+      return await provider.create(request)
+    } catch (error) {
+      // A concurrent caller may have created the request between findOpen and create.
+      const raced = await provider.findOpen(request).catch(() => null)
+      if (raced !== null) return raced
+      throw error
     }
   }
 
@@ -3051,22 +3358,18 @@ function createRuntime(ctx, config) {
     const changed = diff.ok && diff.out.trim() !== ''
     let review = task.review ?? null
     let reviewError = null
-    if (config.autoReview === true && changed) {
+    const autoReviewEnabled = record.managed === true && record.autoReviewEnabled === true
+    if (autoReviewEnabled && changed) {
       const remote = await remoteUrl(workspace.path)
       const remoteInfo = remote === undefined ? undefined : parseRemoteInfo(remote)
-      if (remoteInfo?.kind !== 'github') {
-        throw cleanupError('review_provider_unavailable', '当前远端不支持自动创建审查请求（首期支持 GitHub）；任务保持 active，worktree 已保留', 409)
-      }
-      const token = await resolveGithubToken()
-      if (token === '') {
-        throw cleanupError('github-not-configured', 'GitHub token is not configured; cannot create a review request', 400)
-      }
+      await assertReviewToken(remoteInfo)
+      const token = await resolveGitTokenForRemoteValue(remote)
       const pushed = await pushBranch(worktree, task.branch, token)
       if (!pushed.ok) {
         throw cleanupError('push_failed', `推送任务分支失败，任务保持 active 且保留 worktree：${pushed.error ?? 'git push failed'}`, 502)
       }
       try {
-        review = await ensureGithubReview(workspace, task, baseBranch)
+        review = await ensureReviewRequest(workspace, task, baseBranch)
       } catch (error) {
         reviewError = error instanceof Error ? error.message : String(error)
         ctx.logger.warn(`workspace-calendar: review request failed for ${task.taskId}: ${reviewError}`)
@@ -3088,7 +3391,7 @@ function createRuntime(ctx, config) {
       target.prepare = null
       target.review = savedReview
       target.reviewError = reviewError
-      target.reviewLastAttemptAt = changed && config.autoReview === true ? now : target.reviewLastAttemptAt ?? null
+      target.reviewLastAttemptAt = changed && autoReviewEnabled ? now : target.reviewLastAttemptAt ?? null
       target.merge = merged
         ? { state: 'merged', detectedBy: 'provider', at: now }
         : { state: 'unmerged' }
@@ -3103,7 +3406,7 @@ function createRuntime(ctx, config) {
       review: savedReview,
       reviewError,
       worktreeRemoved: removed.removed === true,
-      switchedMessage: config.autoReview === true && changed && reviewError !== null
+      switchedMessage: autoReviewEnabled && changed && reviewError !== null
         ? '完成并提交成功，但审查请求创建失败；请修复后重试。'
         : null,
     }
@@ -3122,6 +3425,7 @@ function createRuntime(ctx, config) {
       const record = found.record
       const task = found.task
       if (!taskEnabled(record)) throw cleanupError('not_task_workspace', '该工作区未启用任务分支', 400)
+      if (record.managed !== true) throw cleanupError('not_managed', '自动创建审查请求仅适用于大肥鱼工作区', 400)
       if (task.deletedAt) throw cleanupError('task_deleted', '任务已删除', 400)
       if (task.phase === 'archived' || task.phase === 'archiving') throw cleanupError('task_archived', '任务已归档，不能再创建审查请求', 400)
       if (task.phase !== 'completed') throw cleanupError('not_completed', '只有已完成的任务可以重试创建审查请求', 409)
@@ -3137,17 +3441,13 @@ function createRuntime(ctx, config) {
       }
       const remote = await remoteUrl(workspace.path)
       const info = remote === undefined ? undefined : parseRemoteInfo(remote)
-      if (info?.kind !== 'github') {
-        const message = '当前远端不支持自动创建审查请求（首期支持 GitHub）'
-        await recordTaskReviewFailure(taskId, message)
-        throw cleanupError('review_provider_unavailable', message, 409)
+      try {
+        await assertReviewToken(info)
+      } catch (error) {
+        await recordTaskReviewFailure(taskId, error instanceof Error ? error.message : String(error))
+        throw error
       }
-      const token = await resolveGithubToken()
-      if (token === '') {
-        const message = 'GitHub token is not configured; cannot create a review request'
-        await recordTaskReviewFailure(taskId, message)
-        throw cleanupError('github-not-configured', message, 400)
-      }
+      const token = await resolveGitTokenForRemoteValue(remote)
       const pushed = await pushBranch(workspace.path, task.branch, token)
       if (!pushed.ok) {
         const message = `git push failed: ${pushed.error ?? 'git push failed'}`
@@ -3155,7 +3455,7 @@ function createRuntime(ctx, config) {
         throw cleanupError('push_failed', `推送任务分支失败：${message}`, 502)
       }
       try {
-        const review = await ensureGithubReview(workspace, task, baseBranch)
+        const review = await ensureReviewRequest(workspace, task, baseBranch)
         await withState(st => {
           for (const currentRecord of Object.values(st.workspaces)) {
             for (const currentTask of Object.values(currentRecord.tasks ?? {})) {
@@ -3177,6 +3477,113 @@ function createRuntime(ctx, config) {
         return { ok: true, taskId: task.taskId, review: task.review ?? null, reviewError: message }
       }
     }))
+  }
+
+  /** Build a detailed, read-only confirmation for final task archival. */
+  async function previewArchiveTask(sessionId) {
+    await ensureStateLoaded()
+    const found = findTask(String(sessionId))
+    if (found === undefined) throw cleanupError('unknown_task', `unknown task: ${sessionId}`, 404)
+    const workspace = ctx.workspaceRegistry.get(found.record.workspaceId)
+    if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+    const record = found.record
+    const task = found.task
+    if (!taskEnabled(record)) throw cleanupError('not_task_workspace', '该工作区未启用任务分支', 400)
+    if (task.deletedAt) throw cleanupError('task_deleted', '任务已删除', 400)
+    const info = await inspectCleanup(workspace.id, sessionId, { allowUnarchived: true })
+    const blockers = info.blockers.filter(blocker => blocker.code !== 'task-not-archived')
+    const pushBlocker = (code, message) => {
+      if (!blockers.some(item => item.code === code)) blockers.push({ code, message })
+    }
+    if (task.phase !== 'completed' && task.phase !== 'archiving') {
+      pushBlocker('not_completed', '只有已完成的任务才能归档')
+    }
+    if (task.phase === 'completed') {
+      try {
+        await assertSessionIdle(task.currentSessionId ?? sessionId)
+      } catch (error) {
+        pushBlocker(String(error?.code ?? 'active_turn').replace(/^workspace-calendar\//, ''), error instanceof Error ? error.message : String(error))
+      }
+    }
+    if (info.branch.sharedBy.length > 0) pushBlocker('branch_shared', `任务分支仍被 ${info.branch.sharedBy.length} 个其他任务共享`)
+    if (info.worktree.sharedBy.length > 0) pushBlocker('worktree_shared', `任务 worktree 仍被 ${info.worktree.sharedBy.length} 个其他任务使用`)
+    if (info.worktree.dirty) pushBlocker('dirty_worktree', '任务 worktree 有未提交修改，不能归档；请先提交或清理')
+    const merged = task.review?.state === 'merged' || info.branch.mergedIntoDefault === true
+    const normalizedBlockers = blockers
+    return {
+      ok: true,
+      dryRun: true,
+      task: {
+        taskId: task.taskId,
+        sessionId: String(sessionId),
+        title: taskDisplayTitle(task),
+        branch: task.branch,
+        baseBranch: info.branch.defaultBranch,
+        phase: task.phase,
+      },
+      baseBranch: info.branch.defaultBranch,
+      branch: info.branch,
+      worktree: info.worktree,
+      remote: info.remote,
+      merged,
+      requiresDiscardUnmerged: !merged,
+      blockers: normalizedBlockers,
+      warnings: info.warnings.filter(warning => !normalizedBlockers.some(blocker => blocker.code === warning.code)),
+      canArchive: normalizedBlockers.length === 0 && merged,
+      canDiscardUnmerged: normalizedBlockers.length === 0 && !merged,
+    }
+  }
+
+  /** Build a detailed, read-only confirmation for final workspace archival. */
+  async function previewWorkspaceArchive(workspaceId) {
+    await ensureStateLoaded()
+    const workspace = ctx.workspaceRegistry.get(workspaceId)
+    if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+    const record = state.workspaces[String(workspace.id)]
+    if (!taskEnabled(record)) throw cleanupError('not_task_workspace', '该工作区未启用任务分支', 400)
+    const defaultBranch = await detectDefaultBranch(workspace.path)
+    const branches = existsSync(workspace.path) ? await listBranches(workspace.path) : []
+    const taskRecords = Object.values(record.tasks ?? {}).filter(task => !task.deletedAt)
+    const pending = taskRecords.filter(task => task.phase !== 'archived')
+    const pluginBranchNames = new Set(taskRecords.map(task => task.branch).filter(branch => typeof branch === 'string' && branch !== ''))
+    const branchesToDelete = branches.filter(branch => branch !== defaultBranch && pluginBranchNames.has(branch))
+    const userBranches = branches.filter(branch => branch !== defaultBranch && !pluginBranchNames.has(branch))
+    const worktreePaths = [...new Set(taskRecords
+      .map(task => task.worktreePath)
+      .filter(value => typeof value === 'string' && value !== '' && existsSync(value)))]
+    const status = existsSync(workspace.path) ? await gitWorktreeStatus(workspace.path) : { dirty: false, files: [], operation: null }
+    const blockers = []
+    const warnings = []
+    if (record.lifecycle === 'archived') blockers.push({ code: 'already_archived', message: '工作区已经归档' })
+    if (pending.length > 0) blockers.push({ code: 'tasks_unfinished', message: `还有 ${pending.length} 个任务未归档` })
+    if (status.dirty || status.operation !== null || !existsSync(workspace.path)) {
+      blockers.push({ code: 'dirty_worktree', message: status.operation === null ? '规范工作目录有未提交修改或路径不存在' : `规范工作目录正在进行 ${status.operation}` })
+    }
+    if (worktreePaths.length > 0) {
+      blockers.push({ code: 'worktrees_remaining', message: `仍有 ${worktreePaths.length} 个任务 worktree 尚未清理` })
+    }
+    if (userBranches.length > 0) {
+      warnings.push({ code: 'user-branches-kept', message: `${userBranches.length} 个由用户创建的本地分支不会被删除`, branches: userBranches })
+    }
+    return {
+      ok: true,
+      dryRun: true,
+      workspace: { workspaceId: String(workspace.id), title: workspace.title },
+      baseBranch: defaultBranch,
+      taskCount: taskRecords.length,
+      archivedTaskCount: taskRecords.length - pending.length,
+      pendingTasks: pending.map(task => ({ taskId: task.taskId, branch: task.branch, phase: task.phase })),
+      branches: branchesToDelete,
+      branchesToDelete,
+      userBranches,
+      userBranchCount: userBranches.length,
+      worktrees: worktreePaths,
+      blockers,
+      warnings,
+      requiresDiscardBranches: blockers.length === 0 && branchesToDelete.length > 0,
+      canFinalize: blockers.length === 0 && branchesToDelete.length === 0,
+      canDiscardBranches: blockers.length === 0 && branchesToDelete.length > 0,
+    }
   }
 
   const ARCHIVE_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000, 2 * 60 * 60_000]
@@ -3491,7 +3898,7 @@ function createRuntime(ctx, config) {
     const workspace = ctx.workspaceRegistry.get(workspaceId)
     if (workspace === undefined) throw new Error(`unknown workspace: ${workspaceId}`)
     const branches = await listBranches(workspace.path)
-    const token = await resolveGithubToken()
+    const token = await resolveGitTokenForDirectory(workspace.path)
     const results = []
     let cancelled = false
     options.onProgress?.(0, branches.length)
@@ -3801,13 +4208,13 @@ function createRuntime(ctx, config) {
     const symbolic = await git(directory, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
     if (symbolic.ok && symbolic.out !== '') branch = symbolic.out.replace(/^origin\//, '')
     if (branch === '') {
-      const token = await resolveGithubToken()
       const remote = await remoteUrl(directory)
       const info = remote === undefined ? undefined : parseRemoteInfo(remote)
+      const token = await resolveGitTokenForRemoteValue(remote)
       if (token !== '' && info?.kind === 'github' && githubTokenLogin === '' && githubOwner === '') {
         try { await githubOwnerInfo() } catch { /* fall back to Bearer */ }
       }
-      const auth = githubAuthArgs(token, info?.kind)
+      const auth = gitAuthArgs(token, info?.kind)
       const remoteHead = await git(directory, [...auth, 'ls-remote', '--symref', 'origin', 'HEAD'])
       if (remoteHead.ok) {
         const match = /^ref:\s+refs\/heads\/(\S+)\s+HEAD/m.exec(remoteHead.out)
@@ -3858,11 +4265,11 @@ function createRuntime(ctx, config) {
       return value
     }
     const info = parseRemoteInfo(remote)
-    const token = await resolveGithubToken()
+    const token = await resolveGitTokenForRemoteValue(remote)
     if (token !== '' && info?.kind === 'github' && githubTokenLogin === '' && githubOwner === '') {
       try { await githubOwnerInfo() } catch { /* fall back to Bearer */ }
     }
-    const auth = githubAuthArgs(token, info?.kind)
+    const auth = gitAuthArgs(token, info?.kind)
     const result = await git(directory, [...auth, 'ls-remote', '--heads', 'origin', branch])
     const value = result.ok
       ? { exists: result.out !== '', remote, info }
@@ -3876,11 +4283,11 @@ function createRuntime(ctx, config) {
     const remote = await remoteUrl(directory)
     if (remote === undefined) return new Set()
     const info = parseRemoteInfo(remote)
-    const token = await resolveGithubToken()
+    const token = await resolveGitTokenForRemoteValue(remote)
     if (token !== '' && info?.kind === 'github' && githubTokenLogin === '' && githubOwner === '') {
       try { await githubOwnerInfo() } catch { /* fall back to Bearer */ }
     }
-    const auth = githubAuthArgs(token, info?.kind)
+    const auth = gitAuthArgs(token, info?.kind)
     const result = await git(directory, [...auth, 'ls-remote', '--heads', 'origin'])
     if (!result.ok) return null
     const branches = new Set()
@@ -3984,7 +4391,7 @@ function createRuntime(ctx, config) {
     const otherCheckouts = entries.filter(entry => entry.branch === branch && (worktreePath === null || !samePath(entry.path, worktreePath)))
     const blockers = []
     const warnings = []
-    if (!archived) blockers.push({ code: 'task-not-archived', message: 'task is not archived' })
+    if (!archived && options.allowUnarchived !== true) blockers.push({ code: 'task-not-archived', message: 'task is not archived' })
     if (pathMissing) blockers.push({ code: 'workspace-path-missing', message: `workspace path is missing: ${workspace.path}` })
     if (!isDefault && sharedBy.length === 0 && existsLocal && otherCheckouts.length > 0) {
       const nonMain = otherCheckouts.filter(entry => !samePath(entry.path, workspace.path))
@@ -4003,8 +4410,13 @@ function createRuntime(ctx, config) {
     if (isDefault) warnings.push({ code: 'branch-is-default', message: `branch is the default branch (${defaultBranch})` })
     const remote = pathMissing ? undefined : await remoteUrl(workspace.path)
     const remoteInfo = remote === undefined ? undefined : parseRemoteInfo(remote)
-    const token = await resolveGithubToken()
-    if (token === '' && remoteInfo?.kind === 'github') warnings.push({ code: 'remote-token-missing', message: 'GitHub token is not configured; remote branch deletion may fail' })
+    const token = await resolveGitTokenForRemoteValue(remote)
+    if (token === '' && (remoteInfo?.kind === 'github' || remoteInfo?.kind === 'gitlab')) {
+      warnings.push({
+        code: 'remote-token-missing',
+        message: `${remoteInfo.kind === 'gitlab' ? 'GitLab' : 'GitHub'} token is not configured; remote branch deletion may fail`,
+      })
+    }
     let existsRemote = null
     if (options.skipRemoteCheck !== true && remote !== undefined && branch !== '') {
       const remoteCheck = await remoteBranchExistsAt(workspace.path, branch)
@@ -4120,11 +4532,11 @@ function createRuntime(ctx, config) {
       return { deleted: true, skipped: true }
     }
     const info = parseRemoteInfo(remote)
-    const token = await resolveGithubToken()
+    const token = await resolveGitTokenForRemoteValue(remote)
     if (token !== '' && info?.kind === 'github' && githubTokenLogin === '' && githubOwner === '') {
       try { await githubOwnerInfo() } catch { /* fall back to Bearer */ }
     }
-    const auth = githubAuthArgs(token, info?.kind)
+    const auth = gitAuthArgs(token, info?.kind)
     const result = await git(directory, [...auth, 'push', 'origin', '--delete', branch])
     if (result.ok) {
       remoteBranchCache.delete(cacheKey)
@@ -5546,7 +5958,7 @@ function createRuntime(ctx, config) {
       }
     })
     let pushed
-    const token = await resolveGithubToken()
+    const token = await resolveGitTokenForDirectory(workspace.path)
     if (autoPush && token !== '') {
       try { pushed = await syncWorkspace(workspaceId) } catch (error) { pushed = { error: String(error) } }
     }
@@ -5593,6 +6005,8 @@ function createRuntime(ctx, config) {
     const headers = new Map(snapshots.map(snapshot => [String(snapshot.header.id), snapshot.header]))
     const archived = new Set(ctx.workspaceRegistry.archivedSessionIds.map(String))
     const vscodeInstalled = await checkVscode()
+    const githubTokenConfigured = (await resolveGithubToken()) !== ''
+    const gitlabTokenConfigured = (await resolveGitlabToken()) !== ''
     const items = await Promise.all(workspaces.map(async workspace => {
       const id = String(workspace.id)
       const record = state.workspaces[id]
@@ -5632,6 +6046,11 @@ function createRuntime(ctx, config) {
         pendingRemote: taskRecords.filter(task => task.cleanup?.remotePending).length,
         pendingSession: taskRecords.filter(task => task.cleanup?.sessionDeletePending).length,
       }
+      const reviewRemote = parseRemoteInfo(gitInfo.remoteUrl ?? record?.remoteUrl)
+      const autoReviewAvailable = managed && taskCapable && (
+        (reviewRemote?.kind === 'github' && githubTokenConfigured)
+        || (reviewRemote?.kind === 'gitlab' && gitlabTokenConfigured)
+      )
       return {
         workspaceId: id,
         workspaceKey: record?.workspaceKey ?? null,
@@ -5641,7 +6060,9 @@ function createRuntime(ctx, config) {
         color: Number.isInteger(record?.color) ? record.color : 0,
         managed,
         taskBranches: record?.taskBranches === true || managed,
-        autoReviewEnabled: record?.autoReviewEnabled === true,
+        autoReviewEnabled: managed && record?.autoReviewEnabled === true,
+        autoReviewAvailable,
+        autoReviewProvider: reviewRemote?.kind === 'github' || reviewRemote?.kind === 'gitlab' ? reviewRemote.kind : null,
         visibility: record?.visibility === 'hidden' ? 'hidden' : 'visible',
         lifecycle: record?.lifecycle ?? 'active',
         archivedAt: record?.archivedAt ?? null,
@@ -5674,7 +6095,6 @@ function createRuntime(ctx, config) {
         background: backgroundTaskPayload(id),
       }
     }))
-    const token = await resolveGithubToken()
     return {
       ok: true,
       now: new Date().toISOString(),
@@ -5682,11 +6102,11 @@ function createRuntime(ctx, config) {
         workRoot,
         proxy,
         defaultArchiveDays,
-        githubConfigured: token !== '',
+        githubConfigured: githubTokenConfigured,
+        gitlabConfigured: gitlabTokenConfigured,
         githubOwner,
         githubPrivate: config.githubPrivate !== false,
         autoPush,
-        autoReview: config.autoReview === true,
         localCalendar: config.localCalendar === true,
         vscodeCommand,
       },
@@ -5845,13 +6265,19 @@ function createRuntime(ctx, config) {
   async function publicConfig() {
     const credentials = ctx.get('credentials')
     let githubTokenSet = false
+    let gitlabTokenSet = false
     if (credentials !== undefined) {
       try {
         const info = await credentials.describeRecord('workspace-calendar/github-token')
         githubTokenSet = info?.configured === true
       } catch { /* the fallback below still answers */ }
+      try {
+        const info = await credentials.describeRecord('workspace-calendar/gitlab-token')
+        gitlabTokenSet = info?.configured === true
+      } catch { /* the fallback below still answers */ }
     }
     if (!githubTokenSet) githubTokenSet = (await resolveGithubToken()) !== ''
+    if (!gitlabTokenSet) gitlabTokenSet = (await resolveGitlabToken()) !== ''
     return {
       workRoot: config.workRoot ?? '',
       proxy,
@@ -5860,10 +6286,10 @@ function createRuntime(ctx, config) {
       defaultArchiveDays,
       autoPush,
       prepareGate: config.prepareGate !== false,
-      autoReview: config.autoReview === true,
       localCalendar: config.localCalendar === true,
       vscodeCommand,
       githubTokenSet,
+      gitlabTokenSet,
     }
   }
 
@@ -5874,7 +6300,7 @@ function createRuntime(ctx, config) {
         await migrateConfigToken()
         const config = await publicConfig()
         res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
-        res.end(JSON.stringify({ ok: true, config, githubConfigured: config.githubTokenSet, migration: configMigration }))
+        res.end(JSON.stringify({ ok: true, config, githubConfigured: config.githubTokenSet, gitlabConfigured: config.gitlabTokenSet, migration: configMigration }))
         return
       }
       if (req.method !== 'POST') {
@@ -5893,6 +6319,13 @@ function createRuntime(ctx, config) {
       if (input.clearGithubToken === true && credentials !== undefined) {
         await credentials.deleteRecord('workspace-calendar/github-token')
       }
+      const newGitlabToken = typeof input.gitlabToken === 'string' ? input.gitlabToken.trim() : ''
+      if (newGitlabToken !== '' && credentials !== undefined) {
+        await credentials.modifyRecord('workspace-calendar/gitlab-token', async () => ({ kind: 'api-key', key: newGitlabToken }))
+      }
+      if (input.clearGitlabToken === true && credentials !== undefined) {
+        await credentials.deleteRecord('workspace-calendar/gitlab-token')
+      }
       const patch = normalizeConfigPatch(input)
       if (Object.keys(patch).length > 0) {
         const editor = ctx.get('configEditor')
@@ -5900,11 +6333,11 @@ function createRuntime(ctx, config) {
         if (editor === undefined || entry === undefined) {
           throw new Error('Configuration cannot be saved in this profile')
         }
-        await editor.edit(entry, current => ({ ...(current ?? {}), ...patch, githubToken: '' }))
+        await editor.edit(entry, current => ({ ...(current ?? {}), ...patch, githubToken: '', gitlabToken: '' }))
       }
       const config = await publicConfig()
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
-      res.end(JSON.stringify({ ok: true, config, githubConfigured: config.githubTokenSet }))
+      res.end(JSON.stringify({ ok: true, config, githubConfigured: config.githubTokenSet, gitlabConfigured: config.gitlabTokenSet }))
     } catch (error) {
       res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
       res.end(JSON.stringify({ ok: false, error: { message: String(error?.message ?? error) } }))
@@ -5927,7 +6360,6 @@ function createRuntime(ctx, config) {
           defaultArchiveDays: config.defaultArchiveDays,
           autoPush: config.autoPush,
           prepareGate: config.prepareGate,
-          autoReview: config.autoReview === true,
           localCalendar: config.localCalendar === true,
           vscodeCommand: config.vscodeCommand,
         },
@@ -5961,11 +6393,11 @@ function createRuntime(ctx, config) {
         if (editor === undefined || entry === undefined) {
           throw new Error('Configuration cannot be saved in this profile')
         }
-        await editor.edit(entry, current => ({ ...(current ?? {}), ...patch, githubToken: '' }))
+        await editor.edit(entry, current => ({ ...(current ?? {}), ...patch, githubToken: '', gitlabToken: '' }))
       }
       const config = await publicConfig()
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' })
-      res.end(JSON.stringify({ ok: true, config, githubConfigured: config.githubTokenSet }))
+      res.end(JSON.stringify({ ok: true, config, githubConfigured: config.githubTokenSet, gitlabConfigured: config.gitlabTokenSet }))
     } catch (error) {
       res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' })
       res.end(JSON.stringify({ ok: false, error: { message: String(error?.message ?? error) } }))
@@ -6251,6 +6683,11 @@ function createRuntime(ctx, config) {
           }
           return json(await withRequestId('archive-task-final', input, () => archiveTaskFinal(sessionId, input), { required: true }))
         }
+        case 'preview-archive-task': {
+          const sessionId = String(payload.sessionId ?? query.get('sessionId') ?? '')
+          if (sessionId === '') throw cleanupError('invalid_request', 'sessionId is required', 400)
+          return json(await previewArchiveTask(sessionId))
+        }
         case 'archive-workspace-final': {
           const workspaceId = String(payload.workspaceId ?? '')
           if (workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
@@ -6259,6 +6696,18 @@ function createRuntime(ctx, config) {
             requestId: String(payload.requestId ?? ''),
           }
           return json(await withRequestId('archive-workspace-final', input, () => archiveWorkspaceFinal(workspaceId, input), { required: true }))
+        }
+        case 'preview-archive-workspace': {
+          const workspaceId = String(payload.workspaceId ?? query.get('workspaceId') ?? '')
+          if (workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
+          return json(await previewWorkspaceArchive(workspaceId))
+        }
+        case 'set-auto-review': {
+          const workspaceId = String(payload.workspaceId ?? query.get('workspaceId') ?? '')
+          if (workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
+          if (typeof payload.enabled !== 'boolean') throw cleanupError('invalid_request', 'enabled must be a boolean', 400)
+          const input = { workspaceId, enabled: payload.enabled, requestId: String(payload.requestId ?? '') }
+          return json(await withRequestId('set-auto-review', input, () => setWorkspaceAutoReview(workspaceId, input.enabled)))
         }
         case 'refresh-review': {
           const found = payload.taskId !== undefined ? findTaskById(payload.taskId) : findTask(String(payload.sessionId ?? ''))
@@ -6312,27 +6761,34 @@ function createRuntime(ctx, config) {
     }
   }
 
-  /** Move a legacy plaintext config token into the credential store and clear it. */
+  /** Move legacy plaintext GitHub/GitLab config tokens into the credential store and clear them. */
   async function migrateConfigToken() {
     const credentials = ctx.get('credentials')
-    const configToken = (config.githubToken || '').trim()
-    if (credentials === undefined || configToken === '') return
-    configMigration = { at: new Date().toISOString(), status: 'started', hasConfigToken: true }
+    if (credentials === undefined) return
+    const tokens = [
+      { field: 'githubToken', record: 'workspace-calendar/github-token', value: String(config.githubToken ?? '').trim() },
+      { field: 'gitlabToken', record: 'workspace-calendar/gitlab-token', value: String(config.gitlabToken ?? '').trim() },
+    ].filter(item => item.value !== '')
+    if (tokens.length === 0) return
+    configMigration = { at: new Date().toISOString(), status: 'started', hasConfigToken: true, fields: tokens.map(item => item.field) }
     try {
-      const record = await credentials.readRecord('workspace-calendar/github-token')
-      const stored = record !== undefined && record.kind === 'api-key' && typeof record.key === 'string' ? record.key : ''
-      if (stored === '') {
-        await credentials.modifyRecord('workspace-calendar/github-token', async () => ({ kind: 'api-key', key: configToken }))
+      for (const token of tokens) {
+        const record = await credentials.readRecord(token.record)
+        const stored = record !== undefined && record.kind === 'api-key' && typeof record.key === 'string' ? record.key : ''
+        if (stored === '') {
+          await credentials.modifyRecord(token.record, async () => ({ kind: 'api-key', key: token.value }))
+        }
       }
       const editor = ctx.get('configEditor')
       const entry = ctx.fiber.entry
       if (editor !== undefined && entry !== undefined) {
         let cleared = false
         let attempts = 0
+        const emptyTokens = Object.fromEntries(tokens.map(item => [item.field, '']))
         for (let attempt = 0; attempt < 6; attempt += 1) {
           attempts = attempt + 1
           try {
-            await editor.edit(entry, current => ({ ...(current ?? {}), githubToken: '' }))
+            await editor.edit(entry, current => ({ ...(current ?? {}), ...emptyTokens }))
             cleared = true
             break
           } catch (error) {
@@ -6413,7 +6869,7 @@ function createRuntime(ctx, config) {
         }
       })
     }), 'workspace-calendar: unarchive observer')
-    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'complete-task', 'archive-task-final', 'archive-workspace-final', 'refresh-review', 'retry-review', 'edit-message', 'edit-message-preview', 'clear-chat', 'todo-save', 'todo-delete', 'todo-convert', 'todo-sync', 'todo-resolve-conflict', 'todo-export', 'todo-import']) {
+    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'set-auto-review', 'complete-task', 'preview-archive-task', 'archive-task-final', 'preview-archive-workspace', 'archive-workspace-final', 'refresh-review', 'retry-review', 'edit-message', 'edit-message-preview', 'clear-chat', 'todo-save', 'todo-delete', 'todo-convert', 'todo-sync', 'todo-resolve-conflict', 'todo-export', 'todo-import']) {
       ctx.effect(() => ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/${action}`,

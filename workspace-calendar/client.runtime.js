@@ -503,6 +503,191 @@
         }, missing.message ? h('div', { className: 'wc-modal-note' }, missing.message) : null)
       }
 
+      function ArchiveTaskDialog({ t, open, sessionId, title, previewArchiveTask, archiveTaskFinal, onClose, onArchived }) {
+        const [state, setState] = React.useState({ loading: false, info: null, error: null, discard: false, busy: false })
+        React.useEffect(() => {
+          if (!open || !sessionId) return
+          let cancelled = false
+          setState({ loading: true, info: null, error: null, discard: false, busy: false })
+          void previewArchiveTask(sessionId).then(info => {
+            if (!cancelled) setState(current => ({ ...current, loading: false, info }))
+          }).catch(error => {
+            if (!cancelled) setState(current => ({ ...current, loading: false, error: String(error?.message ?? error) }))
+          })
+          return () => { cancelled = true }
+        }, [open, sessionId])
+        const info = state.info
+        const taskTitle = info?.task?.title || title || ''
+        const blockers = info?.blockers ?? []
+        const requiresDiscard = info?.requiresDiscardUnmerged === true
+        const canConfirm = info !== null && blockers.length === 0 && (!requiresDiscard || state.discard) && state.busy !== true
+        const confirm = () => {
+          if (!canConfirm) return
+          setState(current => ({ ...current, busy: true, error: null }))
+          void archiveTaskFinal(sessionId, {
+            discardUnmerged: requiresDiscard && state.discard,
+            requestId: newRequestId(),
+          }).then(result => {
+            onArchived?.(result)
+          }).catch(error => {
+            setState(current => ({ ...current, busy: false, error: String(error?.message ?? error) }))
+          })
+        }
+        const rows = []
+        if (info !== null) {
+          const branchName = info.branch?.name || '—'
+          rows.push(info.branch?.existsLocal
+            ? (info.branch.isDefault
+              ? t('modal.archiveTaskDefaultBranch', { branch: branchName })
+              : t('modal.archiveTaskBranch', { branch: branchName }))
+            : t('modal.archiveTaskNoBranch', { branch: branchName }))
+          rows.push(info.branch?.existsRemote === true
+            ? t('modal.archiveTaskRemoteWillDelete', { branch: branchName })
+            : info.branch?.existsRemote === false
+              ? t('modal.archiveTaskRemoteNone', { branch: branchName })
+              : t('modal.archiveTaskRemoteUnknown', { branch: branchName }))
+          rows.push(t('modal.archiveTaskBase', { branch: info.baseBranch || '—' }))
+          rows.push(info.worktree?.isMainWorktree
+            ? t('modal.archiveTaskCanonicalWorktree', { path: info.worktree.path })
+            : info.worktree?.exists
+              ? t('modal.archiveTaskWorktree', { path: info.worktree.path })
+            : t('modal.archiveTaskNoWorktree'))
+        }
+        return h(Modal, {
+          open,
+          title: t('modal.archiveTaskTitle'),
+          description: t('modal.archiveTaskDesc', { name: taskTitle }),
+          onClose: state.busy === true ? undefined : onClose,
+          footer: h(React.Fragment, null,
+            h(TextButton, { onClick: onClose, disabled: state.busy === true }, t('modal.cancel')),
+            h(TextButton, { tone: 'danger', onClick: confirm, disabled: !canConfirm },
+              state.busy === true ? h(Spinner, { size: 12 }) : null,
+              t('modal.archiveTaskConfirm')),
+          ),
+        },
+          state.loading ? h('div', { className: 'wc-modal-note' }, t('modal.archiveTaskLoading')) : null,
+          state.error ? h('div', { className: 'wc-banner wc-banner-error' }, state.error) : null,
+          info !== null ? h(React.Fragment, null,
+            h('div', { className: 'wc-modal-list' }, rows.map((text, index) => h('div', {
+              key: index, className: 'wc-modal-list-row',
+            }, h('span', { className: 'wc-modal-list-branch' }, text)))),
+            h('div', { className: 'wc-modal-note' }, t('modal.archiveTaskKeep')),
+            blockers.length > 0
+              ? h('div', { className: 'wc-banner wc-banner-error' }, t('modal.archiveTaskBlocked', {
+                message: blockers.map(item => item.message ?? item.code).join('; '),
+              }))
+              : null,
+            requiresDiscard && blockers.length === 0
+              ? h('div', { className: 'wc-modal-warning' }, t('modal.archiveTaskUnmerged', {
+                n: info.branch?.aheadCount ?? 0,
+                base: info.baseBranch || '',
+              }))
+              : null,
+            requiresDiscard && blockers.length === 0
+              ? h('label', { className: 'wc-checkbox' },
+                h('input', {
+                  type: 'checkbox', checked: state.discard,
+                  onChange: event => setState(current => ({ ...current, discard: event.target.checked })),
+                }),
+                t('modal.archiveTaskForce'))
+              : null,
+            (info.warnings ?? []).filter(warning => !['branch-unmerged', 'worktree-dirty', 'branch-shared', 'worktree-shared'].includes(warning.code)).length > 0
+              ? h('div', { className: 'wc-modal-warning' },
+                (info.warnings ?? [])
+                  .filter(warning => !['branch-unmerged', 'worktree-dirty', 'branch-shared', 'worktree-shared'].includes(warning.code))
+                  .map((warning, index) => h('div', { key: index }, warning.message ?? warning.code)))
+              : null,
+          ) : null,
+        )
+      }
+
+      function ArchiveWorkspaceDialog({ t, open, workspaceId, title, previewArchiveWorkspace, archiveWorkspaceFinal, onClose, onArchived }) {
+        const [state, setState] = React.useState({ loading: false, info: null, error: null, discard: false, busy: false })
+        React.useEffect(() => {
+          if (!open || !workspaceId) return
+          let cancelled = false
+          setState({ loading: true, info: null, error: null, discard: false, busy: false })
+          void previewArchiveWorkspace(workspaceId).then(info => {
+            if (!cancelled) setState(current => ({ ...current, loading: false, info }))
+          }).catch(error => {
+            if (!cancelled) setState(current => ({ ...current, loading: false, error: String(error?.message ?? error) }))
+          })
+          return () => { cancelled = true }
+        }, [open, workspaceId])
+        const info = state.info
+        const blockers = info?.blockers ?? []
+        const requiresDiscard = info?.requiresDiscardBranches === true
+        const canConfirm = info !== null && blockers.length === 0 && (!requiresDiscard || state.discard) && state.busy !== true
+        const confirm = () => {
+          if (!canConfirm) return
+          setState(current => ({ ...current, busy: true, error: null }))
+          void archiveWorkspaceFinal(workspaceId, {
+            discardBranches: requiresDiscard && state.discard,
+            requestId: newRequestId(),
+          }).then(result => {
+            onArchived?.(result)
+          }).catch(error => {
+            setState(current => ({ ...current, busy: false, error: String(error?.message ?? error) }))
+          })
+        }
+        const userBranches = info?.userBranches ?? []
+        const branches = info?.branchesToDelete ?? []
+        const worktrees = info?.worktrees ?? []
+        return h(Modal, {
+          open,
+          title: t('workspace.finalizeArchive'),
+          description: t('modal.archiveWorkspaceDesc', { name: title ?? '' }),
+          onClose: state.busy === true ? undefined : onClose,
+          footer: h(React.Fragment, null,
+            h(TextButton, { onClick: onClose, disabled: state.busy === true }, t('modal.cancel')),
+            h(TextButton, { tone: 'danger', onClick: confirm, disabled: !canConfirm },
+              state.busy === true ? h(Spinner, { size: 12 }) : null,
+              t('modal.archiveWorkspaceConfirm')),
+          ),
+        },
+          state.loading ? h('div', { className: 'wc-modal-note' }, t('modal.archiveWorkspaceLoading')) : null,
+          state.error ? h('div', { className: 'wc-banner wc-banner-error' }, state.error) : null,
+          info !== null ? h(React.Fragment, null,
+            h('div', { className: 'wc-modal-note' }, t('modal.archiveWorkspaceSummary', {
+              archived: info.archivedTaskCount ?? 0,
+              total: info.taskCount ?? 0,
+              pending: info.pendingTasks?.length ?? 0,
+            })),
+            h('div', { className: 'wc-modal-list' },
+              h('div', { className: 'wc-modal-list-row' }, h('span', { className: 'wc-modal-list-branch' },
+                t('modal.archiveWorkspaceBase', { branch: info.baseBranch || '—' }))),
+              h('div', { className: 'wc-modal-list-row' }, h('span', { className: 'wc-modal-list-branch' },
+                t('modal.archiveWorkspaceBranches', { branches: branches.join(', ') || t('common.none') }))),
+              h('div', { className: 'wc-modal-list-row' }, h('span', { className: 'wc-modal-list-branch' },
+                t('modal.archiveWorkspaceWorktrees', { paths: worktrees.join(', ') || t('common.none') }))),
+              h('div', { className: 'wc-modal-list-row' }, h('span', { className: 'wc-modal-list-branch' },
+                t('modal.archiveWorkspaceUserBranches', { count: info.userBranchCount ?? 0, branches: userBranches.join(', ') || t('common.none') }))),
+            ),
+            (info.pendingTasks ?? []).length > 0
+              ? h('div', { className: 'wc-modal-warning' },
+                t('modal.archiveWorkspacePending', { tasks: (info.pendingTasks ?? []).map(task => `${task.branch || task.taskId} (${task.phase})`).join(', ') }))
+              : null,
+            blockers.length > 0
+              ? h('div', { className: 'wc-banner wc-banner-error' }, t('modal.archiveWorkspaceBlocked', {
+                message: blockers.map(item => item.message ?? item.code).join('; '),
+              }))
+              : null,
+            requiresDiscard && blockers.length === 0
+              ? h('label', { className: 'wc-checkbox' },
+                h('input', {
+                  type: 'checkbox', checked: state.discard,
+                  onChange: event => setState(current => ({ ...current, discard: event.target.checked })),
+                }),
+                t('modal.archiveWorkspaceDiscard', { n: branches.length }))
+              : null,
+            (info.warnings ?? []).filter(warning => warning.code !== 'user-branches-kept').length > 0
+              ? h('div', { className: 'wc-modal-warning' },
+                (info.warnings ?? []).filter(warning => warning.code !== 'user-branches-kept').map((warning, index) => h('div', { key: index }, warning.message ?? warning.code)))
+              : null,
+          ) : null,
+        )
+      }
+
       function TaskDeleteDialog({ t, open, sessionId, title, taskDeleteInfo, deleteTask, onClose, onDeleted }) {
         const [state, setState] = React.useState({ loading: false, info: null, error: null, force: false, busy: false })
         React.useEffect(() => {
@@ -786,6 +971,8 @@
         Modal,
         Toast,
         VscodeMissing,
+        ArchiveTaskDialog,
+        ArchiveWorkspaceDialog,
         TaskDeleteDialog,
         CleanupDialog,
         CloudDeleteDialog,

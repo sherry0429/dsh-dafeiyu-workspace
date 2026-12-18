@@ -17,17 +17,32 @@
         React, h, stateStore, selectionStore, vscodeMissingStore, notify, showError, postApi, useStore, pad2,
         formatDateTime, daysInMonth, sameDay, CalendarIcon, TodoListIcon, ChevronIcon, VscodeIcon, PlusIcon,
         CloseIcon, RefreshIcon, ArchiveIcon, TrashIcon, EditIcon, SyncIcon, CheckIcon, IconButton, TextButton,
-        Spinner, Modal, Toast, VscodeMissing, TaskDeleteDialog, repoStatusLabel, newRequestId,
+        Spinner, Modal, Toast, VscodeMissing, ArchiveTaskDialog, TaskDeleteDialog, repoStatusLabel, newRequestId,
       } = runtime
 
       /* ------------------------------------------------------------------ */
       /* Calendar panel                                                     */
       /* ------------------------------------------------------------------ */
 
+      /** Find a task in the shared Host snapshot for chat-action gating. */
+      function taskForSession(stateData, sessionId) {
+        for (const workspace of stateData?.workspaces ?? []) {
+          const task = (workspace.tasks ?? []).find(item => item.sessionId === sessionId || item.currentSessionId === sessionId)
+          if (task !== undefined) return task
+        }
+        return undefined
+      }
+
       function ChatUserEditAction(props) {
         const { sessionId, messageId, useChat, useSessions, t, openSession, refresh } = props
         const node = useChat(snapshot => snapshot.nodes.values().find(item => item.kind === 'user' && item.data?.messageId === messageId))
         const running = useSessions(snapshot => snapshot.byId[sessionId]?.running === true)
+        const hostState = useStore(stateStore)
+        const hostTask = taskForSession(hostState.data, sessionId)
+        const readOnly = hostTask !== undefined && (
+          hostTask.phase === 'archived' || hostTask.phase === 'archiving'
+          || hostTask.merge?.state === 'merged' || hostTask.review?.state === 'merged'
+        )
         const [open, setOpen] = React.useState(false)
         const [draft, setDraft] = React.useState('')
         const [busy, setBusy] = React.useState(false)
@@ -72,8 +87,8 @@
         }
         return h(React.Fragment, null,
           h(IconButton, {
-            label: t('chat.editMessage'),
-            disabled: running || node === undefined || !textOnly,
+            label: readOnly ? t('chat.readOnly') : t('chat.editMessage'),
+            disabled: running || readOnly || node === undefined || !textOnly,
             className: 'wc-chat-edit-trigger',
             onClick: openEditor,
           }, h(EditIcon, { size: 14 })),
@@ -115,6 +130,12 @@
 
       function ChatClearButton(props) {
         const { sessionId, t, openSession, refresh } = props
+        const hostState = useStore(stateStore)
+        const hostTask = taskForSession(hostState.data, sessionId)
+        const readOnly = hostTask !== undefined && (
+          hostTask.phase === 'archived' || hostTask.phase === 'archiving'
+          || hostTask.merge?.state === 'merged' || hostTask.review?.state === 'merged'
+        )
         const [open, setOpen] = React.useState(false)
         const [busy, setBusy] = React.useState(false)
         const [error, setError] = React.useState(null)
@@ -139,8 +160,9 @@
           h('button', {
             type: 'button',
             className: 'wc-chat-clear-trigger',
+            disabled: readOnly,
             onClick: () => { setError(null); setRequestId(newRequestId()); setOpen(true) },
-            title: t('chat.clear'),
+            title: readOnly ? t('chat.readOnly') : t('chat.clear'),
           }, h(TrashIcon, { size: 14 }), h('span', null, t('chat.clear'))),
           h(Modal, {
             open,
@@ -155,7 +177,7 @@
         )
       }
 
-      function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onArchive, onRestore, onDelete, onRetryPrepare, onRetryReview }) {
+      function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onArchive, onRestore, onDelete, onRetryPrepare, onRetryReview, onFinalize }) {
         const [draft, setDraft] = React.useState(task.branch ?? '')
         React.useEffect(() => { setDraft(task.branch ?? '') }, [task.branch])
         const title = session?.displayTitle || session?.title || t('task.untitled')
@@ -212,6 +234,9 @@
               : null,
             task.reviewError && task.phase === 'completed'
               ? h(TextButton, { tone: 'default', onClick: () => onRetryReview?.(task.sessionId) }, t('task.reviewRetryCreate'))
+              : null,
+            task.phase === 'completed' && !task.archived
+              ? h(TextButton, { tone: 'default', disabled: preparing, onClick: () => onFinalize?.(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('task.archiveFinal'))
               : null,
             task.archived
               ? h(TextButton, { tone: 'default', onClick: () => onRestore(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('calendar.drawer.restoreTask'))
@@ -304,6 +329,7 @@
         openTask, openVscode, archiveWorkspace, restoreWorkspace, syncWorkspace, syncStart, refresh, selectCalendar,
         startSession, archiveTask, restoreTask, assignBranch, retryPrepare, deleteTask, taskDeleteInfo,
         pickDirectory, todoSave, todoDelete, todoSync, todoConvert, todoResolveConflict, retryReview,
+        archiveTaskFinal, previewArchiveTask,
         } = props
         const calendar = useStore(stateStore)
         const selection = useStore(selectionStore)
@@ -314,6 +340,7 @@
         const [busy, setBusy] = React.useState(null)
         const [syncPending, setSyncPending] = React.useState(false)
         const [deleteTarget, setDeleteTarget] = React.useState(null)
+        const [archiveTarget, setArchiveTarget] = React.useState(null)
         const [todoEditor, setTodoEditor] = React.useState(null)
         const [todoBusy, setTodoBusy] = React.useState(false)
         const [todoError, setTodoError] = React.useState(null)
@@ -565,6 +592,10 @@
                     sessionId,
                     title: sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
                   }),
+                  onFinalize: sessionId => setArchiveTarget({
+                    sessionId,
+                    title: sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
+                  }),
                 })),
             ),
           ),
@@ -725,6 +756,20 @@
               if (result?.sessionDeletePending) pending.push(t('toast.sessionDeletePending'))
               if (pending.length > 0) notify(t('toast.taskDeletePartial', { message: pending.join(' / ') }), 'error')
               else notify(t('toast.taskDeleted'))
+              void refresh()
+            },
+          }),
+          h(ArchiveTaskDialog, {
+            t,
+            open: archiveTarget !== null,
+            sessionId: archiveTarget?.sessionId,
+            title: archiveTarget?.title,
+            previewArchiveTask,
+            archiveTaskFinal,
+            onClose: () => setArchiveTarget(null),
+            onArchived: () => {
+              setArchiveTarget(null)
+              notify(t('task.archiveFinalToast'))
               void refresh()
             },
           }),

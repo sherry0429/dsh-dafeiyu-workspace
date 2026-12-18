@@ -56,9 +56,10 @@ pnpm add dsh-dafeiyu-workspace
 
 ### 配置与安全
 
-在 **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure** 中按需配置 `workRoot`、`proxy`、`githubToken`、`githubOwner`、`githubPrivate`、`defaultArchiveDays`、`autoPush` 和 `vscodeCommand`。
+在 **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure** 中按需配置 `workRoot`、`proxy`、`githubToken`、`gitlabToken`、`githubOwner`、`githubPrivate`、`defaultArchiveDays`、`autoPush` 和 `vscodeCommand`。
 
-- GitHub Token 保存在 DSH 凭据库，不写入仓库，也不包含在导出的配置中。
+- GitHub 与 GitLab Token 保存在 DSH 凭据库，不写入仓库，也不包含在导出的配置中。
+- `autoReviewEnabled` 是大肥鱼工作区菜单中的工作区级开关：新的大肥鱼工作区默认开启，普通工作区始终关闭、不显示开关；支持 GitHub PR / GitLab MR，需要对应 token。托管工作区会把它同步到默认分支的 `.dsh-cloud.json`。
 - 新建 GitHub 仓库默认私有；已有远程不会被重建或改指向。
 - 推送优先使用 GIT地图或工作区菜单的“同步”。
 - 删除工作区注册不会删除云端仓库；可在 GIT地图中找回。
@@ -114,9 +115,10 @@ The site supports Chinese/English switching and selects a language from the visi
 
 ### Configuration and security
 
-Configure `workRoot`, `proxy`, `githubToken`, `githubOwner`, `githubPrivate`, `defaultArchiveDays`, `autoPush`, and `vscodeCommand` under **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure**.
+Configure `workRoot`, `proxy`, `githubToken`, `gitlabToken`, `githubOwner`, `githubPrivate`, `defaultArchiveDays`, `autoPush`, and `vscodeCommand` under **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure**.
 
-- The GitHub token stays in the DSH credential store and is never written into repositories or exported configuration.
+- GitHub and GitLab tokens stay in the DSH credential store and are never written into repositories or exported configuration.
+- `autoReviewEnabled` is a per-workspace switch in the cloud-workspace menu: new cloud workspaces default to on, while regular workspaces always remain off and do not show the switch. It supports GitHub PR / GitLab MR when the matching token is configured. Managed workspaces mirror the setting to `.dsh-cloud.json` on the default branch.
 - New GitHub repositories are private by default; existing remotes are never re-created or re-pointed.
 - Prefer the GIT map or workspace menu **同步** action for pushes.
 - Deleting a workspace registration does not delete its cloud repository; recover it from the GIT map.

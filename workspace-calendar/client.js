@@ -185,6 +185,13 @@
             ...(options.discardBranches === true ? { discardBranches: true } : {}),
             ...(typeof options.requestId === 'string' && options.requestId !== '' ? { requestId: options.requestId } : {}),
           })
+          const previewArchiveTask = sessionId => postApi('preview-archive-task', { sessionId })
+          const previewArchiveWorkspace = workspaceId => postApi('preview-archive-workspace', { workspaceId })
+          const setWorkspaceAutoReview = (workspaceId, enabled) => postApi('set-auto-review', {
+            workspaceId,
+            enabled: enabled === true,
+            requestId: newRequestId(),
+          })
           const enableTaskBranches = (workspaceId, options = {}) => postApi('enable-task-branches', {
             workspaceId, initialize: options.initialize === true,
           })
@@ -312,6 +319,9 @@
             completeTask,
             archiveTaskFinal,
             archiveWorkspaceFinal,
+            previewArchiveTask,
+            previewArchiveWorkspace,
+            setWorkspaceAutoReview,
             retryReview,
             enableTaskBranches,
             promoteWorkspace,
@@ -426,6 +436,8 @@
               todoConvert,
               todoResolveConflict,
               retryReview,
+              archiveTaskFinal,
+              previewArchiveTask,
             }),
           }, CalendarPanel))
 

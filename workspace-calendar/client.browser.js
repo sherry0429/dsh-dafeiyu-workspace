@@ -18,7 +18,7 @@
         showError, api, reportClientDiagnostic, useStore, CalendarIcon, FolderIcon, FishIcon, ChevronIcon,
         VscodeIcon, BranchIcon, PlusIcon, MoreIcon, CloseIcon, RefreshIcon, ArchiveIcon, TrashIcon, EditIcon,
         SyncIcon, CheckIcon, GitMapIcon, CloudIcon, LinkIcon, IconButton, TextButton, Spinner, Modal, Toast,
-        VscodeMissing, TaskDeleteDialog, CleanupDialog, CloudDeleteDialog, EmptyState, Portal, newRequestId,
+        VscodeMissing, ArchiveTaskDialog, ArchiveWorkspaceDialog, TaskDeleteDialog, CleanupDialog, CloudDeleteDialog, EmptyState, Portal, newRequestId,
       } = runtime
 
       /* ------------------------------------------------------------------ */
@@ -491,7 +491,8 @@
           archiveTask, restoreTask,
           deleteTask, cleanupWorkspace, deleteCloudWorkspace, taskDeleteInfo,
           pickDirectory, inspectPath, prepareIntent, retryPrepare,
-          completeTask, archiveTaskFinal, archiveWorkspaceFinal, enableTaskBranches, retryReview,
+          completeTask, archiveTaskFinal, archiveWorkspaceFinal, previewArchiveTask, previewArchiveWorkspace,
+          setWorkspaceAutoReview, enableTaskBranches, retryReview,
         } = props
         // A replacing occupant of a single slot does not own the shipped entry's
         // child-slot declarations, so the renderer may not provide renderSlot.
@@ -637,22 +638,13 @@
             } catch (error) { showError(error) }
           })
         }
-        const runArchiveTaskFinal = async sessionId => {
-          if (!window.confirm(t('task.archiveFinalConfirm'))) return
-          await runAction(`archiveFinal:${sessionId}`, async () => {
+        const openArchiveTask = (sessionId, title) => setModal({ kind: 'archiveTask', sessionId, title })
+        const openArchiveWorkspace = (workspaceId, title) => setModal({ kind: 'archiveWorkspace', workspaceId, title })
+        const runSetAutoReview = async (workspaceId, enabled) => {
+          await runAction(`autoReview:${workspaceId}`, async () => {
             try {
-              await archiveTaskFinal(sessionId, { requestId: newRequestId() })
-              notify(t('task.archiveFinalToast'))
-              await refresh()
-            } catch (error) { showError(error) }
-          })
-        }
-        const runArchiveWorkspaceFinal = async workspaceId => {
-          if (!window.confirm(t('workspace.finalizeArchiveConfirm'))) return
-          await runAction(`archiveWorkspaceFinal:${workspaceId}`, async () => {
-            try {
-              await archiveWorkspaceFinal(workspaceId, { requestId: newRequestId() })
-              notify(t('workspace.finalizeArchiveDone'))
+              await setWorkspaceAutoReview(workspaceId, enabled)
+              notify(t('workspace.autoReviewUpdated'))
               await refresh()
             } catch (error) { showError(error) }
           })
@@ -862,7 +854,7 @@
                 ? h(IconButton, {
                   label: t('task.archiveFinal'),
                   disabled: busy === `archiveFinal:${sessionId}`,
-                  onClick: () => { void runArchiveTaskFinal(sessionId) },
+                  onClick: () => { openArchiveTask(sessionId, title) },
                 }, h(ArchiveIcon, { size: 15 }))
                 : null,
               typeof renderSlot === 'function'
@@ -977,12 +969,21 @@
                   ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void runEnableTaskBranches(workspace.workspaceId) } },
                     h(BranchIcon, { size: 14 }), t('workspace.enableTaskBranches'))
                   : null,
+                host?.managed === true
+                  ? h('button', {
+                    type: 'button', className: 'wc-menu-item',
+                    disabled: busy === `autoReview:${workspace.workspaceId}` || (host?.autoReviewEnabled !== true && host?.autoReviewAvailable !== true),
+                    title: host?.autoReviewAvailable === true ? undefined : t('workspace.autoReviewUnavailable'),
+                    onClick: () => { setMenu(null); void runSetAutoReview(workspace.workspaceId, host?.autoReviewEnabled !== true) },
+                  }, h(CheckIcon, { size: 14 }),
+                    t(host?.autoReviewEnabled === true ? 'workspace.autoReviewOn' : 'workspace.autoReviewOff'))
+                  : null,
                 h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('rename', workspace.workspaceId, workspace.title) } },
                   h(EditIcon, { size: 14 }), t('workspace.rename')),
                 h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void handleVscode({ workspaceId: workspace.workspaceId }) } },
                   h(VscodeIcon, { size: 14 }), t('workspace.vscode')),
                 !archived && (host?.managed === true || host?.taskBranches === true)
-                  ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void runArchiveWorkspaceFinal(workspace.workspaceId) } },
+                  ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openArchiveWorkspace(workspace.workspaceId, workspace.title) } },
                     h(ArchiveIcon, { size: 14 }), t('workspace.finalizeArchive'))
                   : null,
                 archived && host?.lifecycle !== 'archived'
@@ -1191,6 +1192,34 @@
                 },
               }, t('common.delete')),
             ),
+          }),
+          h(ArchiveTaskDialog, {
+            t,
+            open: modal?.kind === 'archiveTask',
+            sessionId: modal?.sessionId,
+            title: modal?.title,
+            previewArchiveTask,
+            archiveTaskFinal,
+            onClose: () => setModal(null),
+            onArchived: () => {
+              setModal(null)
+              notify(t('task.archiveFinalToast'))
+              void refresh()
+            },
+          }),
+          h(ArchiveWorkspaceDialog, {
+            t,
+            open: modal?.kind === 'archiveWorkspace',
+            workspaceId: modal?.workspaceId,
+            title: modal?.title,
+            previewArchiveWorkspace,
+            archiveWorkspaceFinal,
+            onClose: () => setModal(null),
+            onArchived: () => {
+              setModal(null)
+              notify(t('workspace.finalizeArchiveDone'))
+              void refresh()
+            },
           }),
           h(TaskDeleteDialog, {
             t,

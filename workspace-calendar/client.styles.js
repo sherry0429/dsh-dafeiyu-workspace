@@ -110,6 +110,7 @@
         .wc-menu-danger { color: var(--dsw-alias-state-error-primary); }
         .wc-chat-clear-trigger { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 6px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-size: 11px; cursor: pointer; white-space: nowrap; }
         .wc-chat-clear-trigger:hover { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
+        .wc-chat-clear-trigger:disabled, .wc-chat-clear-trigger:disabled:hover { opacity: .45; cursor: default; color: var(--dsw-alias-label-secondary); border-color: var(--dsw-alias-border-l1); }
         .wc-chat-edit-label { display: block; margin-bottom: 5px; color: var(--dsw-alias-label-secondary); font-size: 11px; }
         .wc-chat-edit-area { box-sizing: border-box; width: 100%; min-height: 120px; resize: vertical; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); padding: 8px 10px; font: inherit; font-size: 12px; line-height: 1.6; outline: none; }
         .wc-chat-edit-area:focus { border-color: var(--dsw-alias-brand-primary); }

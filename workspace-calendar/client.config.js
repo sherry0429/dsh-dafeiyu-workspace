@@ -1,5 +1,5 @@
 /**
- * Plugin settings form, including the global auto-review switch and local calendar backup controls.
+ * Plugin settings form, including GitHub/GitLab token fields and local calendar backup controls.
  *
  * Chunk of the workspace calendar Client half. Registered as a package-local
  * module by the module system and loaded from client.js.
@@ -26,6 +26,8 @@
         const [state, setState] = React.useState({ status: 'loading', values: null, error: null, saving: false, saved: false })
         const [tokenDraft, setTokenDraft] = React.useState('')
         const [clearToken, setClearToken] = React.useState(false)
+        const [gitlabTokenDraft, setGitlabTokenDraft] = React.useState('')
+        const [clearGitlabToken, setClearGitlabToken] = React.useState(false)
         const fileRef = React.useRef(null)
         const calendarFileRef = React.useRef(null)
         React.useEffect(() => {
@@ -51,9 +53,17 @@
         const update = (key, value) => setState(current => ({ ...current, values: { ...current.values, [key]: value }, saved: false }))
         const save = () => {
           setState(current => ({ ...current, saving: true, error: null, saved: false }))
-          void saveConfig({ ...values, githubToken: tokenDraft, clearGithubToken: clearToken }).then(next => {
+          void saveConfig({
+            ...values,
+            githubToken: tokenDraft,
+            clearGithubToken: clearToken,
+            gitlabToken: gitlabTokenDraft,
+            clearGitlabToken,
+          }).then(next => {
             setTokenDraft('')
             setClearToken(false)
+            setGitlabTokenDraft('')
+            setClearGitlabToken(false)
             setState({ status: 'ready', values: next, error: null, saving: false, saved: true })
           }).catch(error => {
             setState(current => ({ ...current, saving: false, error: error instanceof Error ? error.message : String(error) }))
@@ -183,15 +193,25 @@
               h('span', null, t('config.clearToken')),
             ),
           ),
+          h('label', { className: 'wc-config-row' },
+            h('span', { className: 'wc-config-label' }, t('config.gitlabToken')),
+            h('input', {
+              className: 'wc-input',
+              type: 'password',
+              value: gitlabTokenDraft,
+              placeholder: values.gitlabTokenSet ? t('config.tokenSet') : t('config.gitlabToken'),
+              onChange: event => setGitlabTokenDraft(event.target.value),
+            }),
+            h('label', { className: 'wc-config-check' },
+              h('input', { type: 'checkbox', checked: clearGitlabToken, onChange: event => setClearGitlabToken(event.target.checked) }),
+              h('span', null, t('config.clearToken')),
+            ),
+          ),
+          h('div', { className: 'wc-config-note' }, t('config.gitlabTokenHelp')),
           checkField('githubPrivate', t('config.githubPrivate')),
           numberField('defaultArchiveDays', t('config.defaultArchiveDays')),
           checkField('autoPush', t('config.autoPush')),
           checkField('prepareGate', t('config.prepareGate')),
-          h('div', { className: 'wc-config-section' },
-            h('div', { className: 'wc-config-title' }, t('config.reviewTitle')),
-            checkField('autoReview', t('config.autoReview')),
-            h('div', { className: 'wc-config-note' }, t('config.autoReviewHelp')),
-          ),
           h('div', { className: 'wc-config-section' },
             h('div', { className: 'wc-config-title' }, t('config.calendarTitle')),
             checkField('localCalendar', t('config.localCalendar')),
