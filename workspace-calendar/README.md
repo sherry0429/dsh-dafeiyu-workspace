@@ -4,7 +4,7 @@
 >
 > 新版本使用全新的 `state.v3.json` 数据模型，不读取、不转换、不导入 1.x 的 `state.json`、任务、归档或 worktree 归属。旧数据一律视为不存在，也没有自动迁移入口。
 >
-> 升级后请重新添加普通工作区，或通过 GIT 地图找回/关联已有的大肥鱼仓库；旧任务分支和 worktree 先按 [升级指南](docs/workspace-evolution-design.md#10-breaking-changes-与用户升级指南) 人工检查、合并或清理。旧文件不会被自动删除。详细行为和字段以 [设计规范 v1.1](docs/workspace-evolution-design.md) 为准。
+> 升级后请重新添加普通工作区，或通过 GIT 地图找回/关联已有的大肥鱼仓库；旧任务分支和 worktree 先按 [升级指南](docs/workspace-evolution-design.md#10-breaking-changes-与用户升级指南) 人工检查、合并或清理。旧文件不会被自动删除。详细行为和字段以 [设计规范 v1.2](docs/workspace-evolution-design.md) 为准。
 
 云·大肥鱼工作区 is a DeepSeek Harness bundle that turns selected workspaces into Git-backed cloud workspaces. Each task becomes a branch and worktree; the plugin adds a calendar for workspace lifetimes, a GIT map for local and cloud-repository status, and recovery for repositories left behind by deleted workspaces.
 

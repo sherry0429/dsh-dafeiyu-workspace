@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="云·大肥鱼工作区：工作区、任务、对话与日历 TODO 重构设计稿。">
-  <title>工作区、任务与日历 TODO · 重构设计稿</title>
+  <meta name="description" content="云·大肥鱼工作区 2.0.3：工作区、任务、对话与日历 TODO 设计稿（实现对齐版）。">
+  <title>工作区、任务与日历 TODO · 实现对齐设计稿</title>
   <style>
     :root {
       color-scheme: light;
@@ -668,7 +668,7 @@
       <span class="brand-mark" aria-hidden="true"><svg><use href="#i-fish"></use></svg></span>
       <span class="brand-text">dsh-dafeiyu-workspace<small>DESIGN DOCUMENT</small></span>
     </a>
-    <span class="topbar-meta">v1.4.5 → 设计基线 v1.1 · 2026-12-17</span>
+    <span class="topbar-meta">v2.0.3 → 实现对齐版 v1.2 · 2026-12-18</span>
     <span class="topbar-spacer"></span>
     <div class="topbar-actions">
       <a class="top-link" href="./workspace-evolution-design.md"><svg aria-hidden="true"><use href="#i-spark"></use></svg>Markdown 规范</a>
@@ -689,7 +689,7 @@
         <a href="#calendar"><span class="toc-num">06</span>日历 TODO</a>
         <a href="#review"><span class="toc-num">07</span>审查与归档</a>
         <a href="#engineering"><span class="toc-num">08</span>数据与接口</a>
-        <a href="#rollout"><span class="toc-num">09</span>Breaking Changes 与实施</a>
+        <a href="#rollout"><span class="toc-num">09</span>Breaking Changes 与交付现状</a>
       </div>
       <div class="toc-foot">
         <strong>配套规范</strong>
@@ -699,7 +699,7 @@
 
     <main id="main">
       <section class="hero" id="overview" aria-labelledby="hero-title">
-        <span class="eyebrow">DESIGN BASELINE · v1.1 · 2026-12-17</span>
+        <span class="eyebrow">IMPLEMENTATION-ALIGNED · v1.2 · 2026-12-18</span>
         <h1 id="hero-title">工作区、任务与<br><span class="accented">日历 TODO</span><br>重构设计</h1>
         <p class="hero-lede">把工作区还给一份稳定的代码目录，把任务变成一条可审阅的分支，把 TODO 放回真正属于它的日期。</p>
         <div class="hero-actions">
@@ -710,17 +710,21 @@
           <div class="flow-step"><span class="step-no">01 / TODO</span><strong>记下待办</strong><span class="detail">日期、名称、描述，仅此而已</span></div>
           <div class="flow-step"><span class="step-no">02 / WORKSPACE</span><strong>转为工作区</strong><span class="detail">普通，或云·大肥鱼</span></div>
           <div class="flow-step"><span class="step-no">03 / TASK</span><strong>开启任务</strong><span class="detail">一条分支与一段会话</span></div>
-          <div class="flow-step"><span class="step-no">04 / REVIEW</span><strong>显式完成</strong><span class="detail">创建 PR/MR，等待人工接受</span></div>
+          <div class="flow-step"><span class="step-no">04 / REVIEW</span><strong>显式完成</strong><span class="detail">创建 GitHub PR，等待人工接受</span></div>
           <div class="flow-step"><span class="step-no">05 / ARCHIVE</span><strong>归档</strong><span class="detail">只清理插件拥有的分支</span></div>
         </div>
         <div class="hero-meta">
           <span><b>范围</b> dsh-dafeiyu-workspace</span>
           <span><b>配套</b> Markdown 详细规范 · 自包含 HTML 设计稿</span>
-          <span><b>状态</b> 设计基线，不含实施改动</span>
+          <span><b>状态</b> 已按 2.0.3 实现校对</span>
         </div>
         <div class="callout danger" style="position:relative;z-index:1;max-width:860px;margin-top:22px">
           <span class="callout-icon" aria-hidden="true"><svg><use href="#i-warn"></use></svg></span>
           <div><strong>BREAKING CHANGE · 不与 1.x 数据模型兼容。</strong> 旧状态、旧任务、旧 worktree 归属和旧归档记录一律视为不存在；新插件不读取、不转换、不导入，也不自动删除旧文件。升级前请阅读 <a href="#rollout">Breaking Changes 与升级步骤</a>。</div>
+        </div>
+        <div class="callout sea" style="position:relative;z-index:1;max-width:860px;margin-top:14px">
+          <span class="callout-icon" aria-hidden="true"><svg><use href="#i-spark"></use></svg></span>
+          <div><strong>实现快照 · 2.0.3。</strong> 状态只在 <code>state.v3.json</code>；自动审查是插件级 <code>autoReview</code>，当前只支持 GitHub PR；云日历通过 GitHub Contents API 读写，不存在本地 clone 或 outbox。首次 turn 的 worktree 准备是 fail-closed；未合并的强制放弃目前只有 Host API，没有 UI 入口。完整字段与现状见 <a href="./workspace-evolution-design.md">Markdown §0 实现快照</a>。</div>
         </div>
         <svg class="hero-watermark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fish"></use></svg>
       </section>
@@ -742,7 +746,7 @@
             <span class="big-no" aria-hidden="true">02</span>
             <h3>“完成”是显式动作</h3>
             <p>模型结束一次回复不等于任务完成。用户点击“完成任务”后，Host 才做提交预检、推送、创建审查请求和状态收尾。</p>
-            <div class="decision-footer"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>不会因每轮回复刷出 PR/MR</div>
+            <div class="decision-footer"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>不会因每轮回复刷出 PR</div>
           </article>
           <article class="card decision-card">
             <div class="decision-top"><span class="decision-icon" aria-hidden="true"><svg><use href="#i-pen"></use></svg></span><span class="tag accent">已确认</span></div>
@@ -756,7 +760,7 @@
           <span class="tag">默认 · 归档是合并后的清理</span>
           <span class="tag">默认 · 隐藏与归档分开</span>
           <span class="tag">默认 · 云日历用独立私有仓库</span>
-          <span class="tag">默认 · 自动请求只创建 PR/MR，不自动合并</span>
+          <span class="tag">默认 · 插件级 autoReview 只创建 GitHub PR，不自动合并</span>
           <span class="tag">默认 · 普通工作区可显式启用任务分支</span>
           <span class="tag coral">Breaking · 旧数据不迁移、不兼容</span>
         </div>
@@ -792,8 +796,8 @@
                       <span class="mock-ellipsis" aria-hidden="true">…</span>
                     </div>
                     <div class="task-list" aria-label="产品的任务示意">
-                      <div class="task-row"><svg class="icon" aria-hidden="true"><use href="#i-branch"></use></svg><span class="branch-name mono">task/fix-login-7b6b</span><span class="tag blue task-status">审查中 #128</span><span class="task-more" aria-hidden="true">…</span></div>
-                      <div class="task-row"><svg class="icon" aria-hidden="true"><use href="#i-branch"></use></svg><span class="branch-name mono">task/search-empty-3a1e</span><span class="tag task-status">已完成</span><span class="task-more" aria-hidden="true">…</span></div>
+                      <div class="task-row"><svg class="icon" aria-hidden="true"><use href="#i-branch"></use></svg><span class="branch-name mono">task-fix-login</span><span class="tag blue task-status">审查中 #128</span><span class="task-more" aria-hidden="true">…</span></div>
+                      <div class="task-row"><svg class="icon" aria-hidden="true"><use href="#i-branch"></use></svg><span class="branch-name mono">task-search-empty</span><span class="tag task-status">已完成</span><span class="task-more" aria-hidden="true">…</span></div>
                     </div>
                     <div class="menu-demo" aria-label="工作区省略号菜单示意">
                       <div class="menu-demo-caption">工作区 … 菜单 · 展开示意</div>
@@ -820,7 +824,7 @@
                     <li><strong>大肥鱼 = 鱼图标替换文件夹图标 + 强调色边缘。</strong>不显示“云”“大肥鱼”等文字徽标，长名称不再被挤压。由托管状态判断，不靠名称猜测。</li>
                     <li><strong>普通工作区 = 中性文件夹图标。</strong>没有鱼的图标，也没有类型文字徽标。</li>
                     <li><strong>先看形状，再看颜色。</strong>鱼与文件夹形状不同；强调色只是第二层提示，高对比主题下也要可辨。</li>
-                    <li><strong>菜单新增“打开工作区所在目录”。</strong>Host 用 workspace id 找 rootPath，再由系统文件管理器打开。</li>
+                    <li><strong>菜单新增“打开工作区所在目录”。</strong>Host 用 workspace id 找记录里的 <code>path</code>，再由系统文件管理器打开。</li>
                     <li><strong>目录缺失、未挂载或已归档时显示原因。</strong>不会静默失败，也不会打开别的目录。</li>
                   </ul>
                   <div class="note-line"><strong>路径稳定：</strong>切换到任何一个任务分支，打开目录动作仍然返回同一个规范工作区目录。</div>
@@ -883,7 +887,7 @@
                   <div class="calendar-legend">
                     <span class="legend-item"><i class="legend-swatch work"></i>工作区</span>
                     <span class="legend-item"><i class="legend-swatch todo"></i>TODO · 无结束时间</span>
-                    <span class="legend-item">双击空白日期创建 · 单击日期看详情</span>
+                    <span class="legend-item">双击空白日期创建 · 点 + 也能创建 · 点 TODO 查看</span>
                   </div>
                   <div class="calendar-toast" id="calendarToast" role="status" aria-live="polite"></div>
                 </div>
@@ -895,7 +899,7 @@
                     <li><strong>双击空白日期</strong>打开“新建 TODO”。字段只有名称和描述。</li>
                     <li><strong>没有结束时间。</strong>日期是本地时区的 <code>YYYY-MM-DD</code>，不是 UTC 时间戳。</li>
                     <li><strong>独立视觉层。</strong>金色虚线清单 ≠ 实心工作区条；大肥鱼仍带鱼。</li>
-                    <li><strong>不是只能双击。</strong>触屏或键盘也能用每格的 <code>+</code> 与日期详情中的“添加 TODO”。</li>
+                    <li><strong>不是只能双击。</strong>每格右上角的 <code>+</code> 提供同样的创建入口；当前没有日期详情页，也没有方向键网格导航。</li>
                     <li><strong>可以试一下：</strong>双击这个原型里的空白日期，或点日期格的 <code>+</code>。只更新当前页面，不会写入真实日历。</li>
                   </ul>
                   <div class="note-line"><strong>之后：</strong>TODO 可删除，也可转为普通工作区或大肥鱼工作区；转换成功后才标记“已转化”。</div>
@@ -908,7 +912,7 @@
                 <div>
                   <div class="chat-mock">
                     <div class="chat-head">
-                      <span class="branch-pill"><svg aria-hidden="true"><use href="#i-branch"></use></svg>task/fix-login-7b6b</span>
+                      <span class="branch-pill"><svg aria-hidden="true"><use href="#i-branch"></use></svg>task-fix-login</span>
                       <span class="chat-spacer"></span>
                       <span class="clear-button"><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg>清空聊天…</span>
                     </div>
@@ -955,57 +959,57 @@
               <div class="proto-grid">
                 <div>
                   <div class="settings-mock">
-                    <div class="workspace-label"><svg aria-hidden="true"><use href="#i-fish"></use></svg>大肥鱼工作区设置 · 产品站</div>
+                    <div class="workspace-label"><svg aria-hidden="true"><use href="#i-fish"></use></svg>插件设置 · 云·大肥鱼工作区</div>
                     <div class="setting-row">
                       <div>
-                        <h4>自动创建审查请求（PR/MR）</h4>
-                        <p>任务完成后自动创建或更新审查请求。不会自动合并；没有代码改动时不会创建。</p>
+                        <h4>自动创建审查请求（PR）</h4>
+                        <p>全局开关：任务完成后自动创建或更新 GitHub 审查请求。不会自动合并；没有代码改动时不会创建。</p>
                       </div>
-                      <button class="switch" id="demoAutoReview" type="button" role="switch" aria-checked="true" aria-label="自动创建审查请求，已开启" title="演示开关"></button>
+                      <button class="switch" id="demoAutoReview" type="button" role="switch" aria-checked="false" aria-label="自动创建审查请求，已关闭" title="演示开关"></button>
                     </div>
-                    <div class="settings-meta"><svg aria-hidden="true"><use href="#i-lock"></use></svg><span>保存到仓库元数据 <code>.dsh-cloud.json</code> 的默认分支，换电脑后仍然生效。写入不会落到当前检出的任务分支。</span></div>
+                    <div class="settings-meta"><svg aria-hidden="true"><use href="#i-lock"></use></svg><span>保存到插件配置 <code>autoReview</code>，不写 <code>.dsh-cloud.json</code>。开启后对所有启用任务分支的工作区生效；当前没有逐工作区开关或 provider 预检。</span></div>
                   </div>
                   <div class="task-mock">
                     <div class="task-mock-head">
                       <div>
                         <div class="task-mock-title"><svg aria-hidden="true"><use href="#i-branch"></use></svg>修复登录错误提示</div>
-                        <div class="branch-line">task/fix-login-7b6b · base: main</div>
+                        <div class="branch-line">task-fix-login · base: main</div>
                       </div>
                       <span class="review-status open">审查中 #128 ↗</span>
                     </div>
                     <div class="task-actions">
                       <span class="mock-action">在 VS Code 打开</span>
-                      <span class="mock-action disabled">归档任务…</span>
+                      <span class="mock-action">归档任务并清理分支</span>
                     </div>
-                    <div class="task-danger-note"><strong>未合并时</strong>“归档任务…”不可用；普通归档不能删除仍未被接受的提交。</div>
+                    <div class="task-danger-note"><strong>未合并时</strong>按钮仍会显示，但 Host 用 <code>branch_unmerged</code> 拒绝清理。当前 UI 没有“放弃并归档”确认框；它只存在于 Host API。</div>
                   </div>
                   <div class="task-mock">
                     <div class="task-mock-head">
                       <div>
                         <div class="task-mock-title"><svg aria-hidden="true"><use href="#i-branch"></use></svg>补全搜索空状态</div>
-                        <div class="branch-line">task/search-empty-3a1e · base: main</div>
+                        <div class="branch-line">task-search-empty · base: main</div>
                       </div>
                       <span class="review-status merged">已合并 #127</span>
                     </div>
                     <div class="task-actions">
                       <span class="mock-action">在 VS Code 打开</span>
-                      <span class="mock-action">归档任务…</span>
+                      <span class="mock-action">归档任务并清理分支</span>
                     </div>
-                    <div class="task-danger-note"><strong>已合并后</strong>才开放归档；清理前仍会检查目录是否干净、是否还有运行中的回合。</div>
+                    <div class="task-danger-note"><strong>已合并后</strong>归档清理才会通过 Host 检查；还会重新检查 branch/worktree 是否共享、目录是否 dirty、会话是否 idle。</div>
                   </div>
                 </div>
                 <aside class="proto-notes">
                   <span class="eyebrow">COMPLETE → REVIEW → ARCHIVE</span>
                   <h3>自动发起审查，<br>不替用户接受。</h3>
-                  <p>“自动”只表示自动创建或更新 PR/MR。是否接受、是否合并，仍由用户在 GitHub、GitLab 或 IDE 中完成。</p>
+                  <p>“自动”只表示创建或更新 GitHub Pull Request。是否接受、是否合并，仍由用户在 GitHub 或 IDE 中完成。</p>
                   <ul class="spec-list">
-                    <li><strong>仅大肥鱼有开关。</strong>普通工作区不显示；默认关闭；开关值跨设备同步。</li>
+                    <li><strong>插件级开关。</strong><code>autoReview</code> 默认关闭，对 managed 或启用了 taskBranches 的工作区生效；当前只支持 GitHub，没有 GitLab MR 适配器。</li>
                     <li><strong>只有点“完成任务”才触发。</strong>模型回复结束不算完成。</li>
-                    <li><strong>有改动才创建。</strong>以任务分支相对共同祖先的差异为准；无 diff 不建空请求。</li>
+                    <li><strong>有改动才创建。</strong>以任务分支相对共同祖先的差异为准；无 diff 不建空请求。远端不支持或缺 token 时，完成在 commit 后报错并保持 active。</li>
                     <li><strong>幂等：</strong>已有打开的请求就复用，不因重复点击再建一个。</li>
-                    <li><strong>无合并时先阻止归档。</strong>除非用户走单独、明确的“放弃更改并归档…”二次确认。</li>
+                    <li><strong>无合并时 Host 阻止归档。</strong>API 可显式传 <code>discardUnmerged: true</code>，但当前 UI 没有暴露这个确认入口。</li>
                   </ul>
-                  <div class="note-line"><strong>Provider：</strong>GitHub Pull Request 与 GitLab Merge Request 共用一套接口；没有可用远端或凭据时开关禁用并说明原因。</div>
+                  <div class="note-line"><strong>Provider：</strong>当前只有 GitHub Pull Request；没有 ReviewProvider 抽象，也没有 GitLab Merge Request。PR 创建失败会保留 <code>reviewError</code> 供 <code>retry-review</code> 重试。</div>
                 </aside>
               </div>
             </div>
@@ -1023,9 +1027,9 @@
           <span class="flow-arrow" aria-hidden="true">→</span>
           <div class="flow-node workspace"><div class="node-icon"><svg aria-hidden="true"><use href="#i-folder"></use></svg>WORKSPACE</div><strong>工作区</strong><span>一个项目的规范目录；普通或云·大肥鱼。</span></div>
           <span class="flow-arrow" aria-hidden="true">→</span>
-          <div class="flow-node"><div class="node-icon"><svg aria-hidden="true"><use href="#i-branch"></use></svg>TASK</div><strong>任务</strong><span>一条唯一分支 + 一段当前会话；旧会话不保留。</span></div>
+          <div class="flow-node"><div class="node-icon"><svg aria-hidden="true"><use href="#i-branch"></use></svg>TASK</div><strong>任务</strong><span>一条任务分支 + 一段当前会话；旧会话不保留。</span></div>
           <span class="flow-arrow" aria-hidden="true">→</span>
-          <div class="flow-node"><div class="node-icon"><svg aria-hidden="true"><use href="#i-spark"></use></svg>REVIEW</div><strong>审查请求</strong><span>PR/MR 只请求人工审查；不是自动合并。</span></div>
+          <div class="flow-node"><div class="node-icon"><svg aria-hidden="true"><use href="#i-spark"></use></svg>REVIEW</div><strong>审查请求</strong><span>当前实现只支持 GitHub PR；只请求人工审查，不自动合并。</span></div>
         </div>
 
         <div class="grid grid-4">
@@ -1039,18 +1043,18 @@
             <span class="object-icon" aria-hidden="true"><svg><use href="#i-folder"></use></svg></span>
             <h3>Workspace</h3>
             <p>用户唯一能直接打开的目录。大肥鱼身份用托管状态判断；普通工作区可以显式开启任务分支。</p>
-            <div class="object-meta"><strong>关键字段：</strong>workspaceKey、rootPath、kind、taskBranches、visibility、lifecycle、autoReviewEnabled。</div>
+            <div class="object-meta"><strong>关键字段：</strong>workspaceId、workspaceKey、path、managed、taskBranches、visibility、lifecycle。autoReviewEnabled 仍保留，但不是开关来源。</div>
           </article>
           <article class="card object-card">
             <span class="object-icon" aria-hidden="true"><svg><use href="#i-branch"></use></svg></span>
             <h3>TaskRecord</h3>
             <p>任务 ID 不能是 session id。编辑或清空会换会话，但仍是同一个任务、同一条分支。</p>
-            <div class="object-meta"><strong>关键字段：</strong>taskId、branchName、state、currentSessionId、review、merge。旧会话不存历史字段。</div>
+            <div class="object-meta"><strong>关键字段：</strong>taskId、branch、phase、currentSessionId、review、merge、worktreePath。tasks 以当前 session id 为键；旧会话不存历史字段。</div>
           </article>
           <article class="card object-card">
             <span class="object-icon" aria-hidden="true"><svg><use href="#i-spark"></use></svg></span>
             <h3>ReviewRequest</h3>
-            <p>GitHub PR / GitLab MR 的统一记录。状态由提供方同步，不靠本地猜测。</p>
+            <p>当前实现只写 GitHub PR。状态由提供方同步，不靠本地猜测；GitLab MR 适配器尚未实现。</p>
             <div class="object-meta"><strong>关键字段：</strong>provider、repository、number、url、state、headBranch、baseBranch。</div>
           </article>
         </div>
@@ -1062,7 +1066,7 @@
             <ul class="facts">
               <li><span class="mark dot">·</span><span><strong>运行 worktree：</strong>按 workspaceKey + taskId 派生的临时目录；完成后释放，从不注册为 DSH 工作区。</span></li>
               <li><span class="mark dot">·</span><span><strong>会话替换：</strong>编辑/清空时用新会话替换当前会话；旧会话物理删除。短期的 id 清理队列不是历史。</span></li>
-              <li><span class="mark dot">·</span><span><strong>同步缓存与 outbox：</strong>云日历的实现细节；离线也可以继续记录。</span></li>
+              <li><span class="mark dot">·</span><span><strong>TODO 的 dirty / syncedRevision：</strong>云日历同步的实现细节；状态存在 state.v3.json，没有独立 outbox。</span></li>
             </ul>
           </div>
           <div class="card">
@@ -1073,7 +1077,7 @@
               <li><strong>只有已合并且干净的任务才能普通归档。</strong>不删未合并分支，不覆盖未提交修改。</li>
               <li><strong>对话操作不碰 Git。</strong>编辑与清空不调用 switch、commit、reset 或 stash。</li>
               <li><strong>只删除插件可证明归属的分支。</strong>用户自己建的分支不因“归档工作区”被带走。</li>
-              <li><strong>所有破坏性操作先预检、后确认。</strong>预检过期必须重新确认。</li>
+              <li><strong>完成的预检带绑定状态的 token；最终归档在锁内重查。</strong>自动审查开关是全局配置，不存在 setAutoReview；归档没有“预览 token”。</li>
               <li><strong>云端状态不乐观伪装。</strong>冲突、请求失败、归档未清理完都保留可恢复状态与明确 UI。</li>
             </ol>
           </div>
@@ -1105,7 +1109,7 @@
           <div class="path-pair">
             <div class="path-card">
               <div class="path-role"><svg aria-hidden="true"><use href="#i-folder"></use></svg>规范工作目录 · canonical checkout</div>
-              <code>rootPath</code>
+              <code>workspace.path</code>
               <p>每个工作区唯一、长期稳定。用户打开文件夹、菜单“打开工作区所在目录”、在 VS Code 中切换分支，都针对它。它可以被用户切到某个空闲的任务分支，但不会自动切。</p>
             </div>
             <div class="path-card runtime">
@@ -1120,22 +1124,23 @@
           <span class="eyebrow">WHO OWNS THE BRANCH</span>
           <h3>分支的所有权与切换</h3>
           <p>一个普通的 Git 工作目录同一时刻只能检出一个分支。为保留并发，每个任务在后台有独立 worktree；为了让用户仍能只面对一份目录，打开 VS Code 时再安全地移交分支占用。</p>
+          <p>新任务初始分支是 <code>task-&lt;会话短 id&gt;</code>；首条用户消息后由模型生成英文摘要，改成 <code>task-&lt;slug&gt;</code>（最多 20 个 ASCII 字符）。任务卡仍可手动填已有分支，此时 <code>branch_shared</code> 会在最终归档阻止清理，不会假装独占。</p>
           <div class="table-scroll">
             <table>
               <thead><tr><th>分支当前由谁检出</th><th>点击“在 VS Code 打开任务”</th><th>要继续执行该任务</th></tr></thead>
               <tbody>
-                <tr><td><strong>运行 worktree</strong><span class="cell-sub">branch_occupied</span></td><td>不能强行切进规范目录；打开该运行目录，或等任务完成后再切。</td><td>已在这个 worktree 中。</td></tr>
-                <tr><td><strong>没有任何 worktree 检出</strong><span class="cell-sub">分支空闲，规范目录干净</span></td><td>确认后把规范目录 <code>git switch</code> 到任务分支，再打开它。</td><td>先检查规范目录是否在该分支；干净时先切回默认分支，再建运行 worktree。</td></tr>
-                <tr><td><strong>规范目录正在检出</strong><span class="cell-sub">规范目录干净</span></td><td>直接打开当前规范目录。</td><td>先安全释放占用，再建运行 worktree。</td></tr>
-                <tr><td><strong>被其他 worktree 占用</strong><span class="cell-sub">branch_occupied</span></td><td>返回占用路径，不硬切；等待或切到其他任务。</td><td>不抢同一个分支。</td></tr>
+                <tr><td><strong>active 任务，运行 worktree 可用</strong><span class="cell-sub">mode: runtime</span></td><td>直接打开该运行 worktree，不切规范目录。</td><td>已在这个 worktree 中；必要时先创建。</td></tr>
+                <tr><td><strong>completed，worktree 已释放</strong><span class="cell-sub">分支空闲，规范目录干净</span></td><td>把规范目录 <code>git switch</code> 到任务分支，再打开它；目标分支缺失时先尝试 fetch。</td><td>重新准备时先安全释放规范目录占用，再建运行 worktree。</td></tr>
+                <tr><td><strong>规范目录正在检出任务分支</strong><span class="cell-sub">clean 可继续</span></td><td>直接打开当前规范目录。</td><td>clean 时先切回基线，再建运行 worktree；dirty 时拒绝。</td></tr>
+                <tr><td><strong>被其他 worktree 占用 / 目录 dirty / 正在 Git 操作</strong><span class="cell-sub">结构化错误</span></td><td><code>branch_occupied</code>、<code>dirty_worktree</code> 或 <code>git_operation_in_progress</code>；不硬切、不 stash。</td><td>不抢同一个分支，解决阻塞后重试。</td></tr>
               </tbody>
             </table>
           </div>
           <ul class="facts" style="margin-top:16px">
-            <li><span class="mark yes">✓</span><span><strong>点击“打开工作区”不换分支。</strong>只有点击任务上的“在 VS Code 打开”才做分支切换预检。</span></li>
+            <li><span class="mark yes">✓</span><span><strong>点击“打开工作区”不换分支。</strong>active 任务在 VS Code 打开的是运行 worktree；completed 任务才尝试切到任务分支后打开规范目录。</span></li>
             <li><span class="mark no">×</span><span><strong>dirty 时绝不切换。</strong>列出未提交/未跟踪的非 ignored 文件，不自动 stash、不自动提交、不覆盖。</span></li>
             <li><span class="mark no">×</span><span><strong>不做 force switch，不抢分支。</strong>merge/rebase/cherry-pick 中间态也阻止切换。</span></li>
-            <li><span class="mark yes">✓</span><span><strong>只改规范目录当前分支。</strong>不创建新工作区、不改任务分支映射、不改变任务状态。</span></li>
+            <li><span class="mark yes">✓</span><span><strong>completed 的切换只改规范目录当前分支。</strong>不创建新工作区、不改任务分支映射、不改变任务状态。</span></li>
           </ul>
         </div>
 
@@ -1145,7 +1150,7 @@
           <div class="grid grid-2">
             <div class="card compact">
               <h4>从工作区 ID 到目录</h4>
-              <p class="muted" style="font-size:13px">Host 通过 <code>workspaceId</code> 找到工作区记录的 <code>rootPath</code>，确认目录可访问，再以独立参数调用系统文件管理器。客户端不传绝对路径，也不经过 shell 拼接命令。</p>
+              <p class="muted" style="font-size:13px">Host 通过 <code>workspaceId</code> 找到工作区记录的 <code>path</code>，确认目录可访问，再以独立参数调用系统文件管理器。客户端不传绝对路径，也不经过 shell 拼接命令。</p>
             </div>
             <div class="card compact soft">
               <h4>失败时<br>给原因，不装成功</h4>
@@ -1173,8 +1178,8 @@
               <span class="flow-pill void">物理删除旧会话</span>
             </div>
             <ul class="facts">
-              <li><span class="mark yes">✓</span><span>只在空闲会话上可用。运行中、等待审批或问题的会话先提示处理，不截在工具调用或流式输出中间。</span></li>
-              <li><span class="mark yes">✓</span><span>按<strong>消息序号</strong>定位，不按文本内容找重复串。新会话只包含前缀和编辑后的消息。</span></li>
+              <li><span class="mark yes">✓</span><span>只在空闲会话上可用；有 running turn、待审批或问题时 Host 以 <code>active_turn</code> 拒绝。带图片/文件附件或非纯文本的消息以 <code>unsupported_message</code> 拒绝。</span></li>
+              <li><span class="mark yes">✓</span><span>按 <code>messageId</code> 定位，再找它之前最近的 <code>turn/end</code> 作为 fork 边界。新会话只包含前缀和编辑后的消息。</span></li>
               <li><span class="mark no">×</span><span>旧会话物理删除：<span class="mono">原用户消息及其后的全部 event</span> 从持久化日志、记录和索引中删除；没有可找回的历史版本。</span></li>
               <li><span class="mark no">×</span><span>不修改任务分支、<code>baseBranch</code> 或 review 关联；同一个 taskId，换的是 <code>currentSessionId</code>。</span></li>
             </ul>
@@ -1187,12 +1192,12 @@
           <article class="card">
             <span class="tag accent" style="margin-bottom:11px"><svg aria-hidden="true"><use href="#i-archive"></use></svg>清空聊天</span>
             <h3>换一个空白会话，而不是清理代码</h3>
-            <p class="muted" style="font-size:13px;margin-bottom:12px">入口在聊天右上角。确认后停止（或让用户先停止）正在生成的 turn，为同一个 task 创建一个新空会话，然后物理删除旧会话。新会话的第一条消息仍经过首次 turn 的 worktree 准备门控。</p>
+            <p class="muted" style="font-size:13px;margin-bottom:12px">入口在聊天右上角。若正在运行或有待处理审批/问题，Host 返回 <code>active_turn</code>；清空不会自动停止 turn，用户需先停止。之后为同一个 task 创建一个新空会话，再归档/解绑并物理删除旧会话。清空本身不把 completed 改成 active；新会话的第一条消息仍经过首次 turn 的 worktree 准备门控。</p>
             <ul class="facts">
-              <li><span class="mark yes">✓</span><span><strong>不会：</strong>切分支、commit、删除 worktree、修改 PR/MR、删除文件。</span></li>
+              <li><span class="mark yes">✓</span><span><strong>不会：</strong>切分支、commit、删除 worktree、修改 GitHub PR、删除文件。</span></li>
               <li><span class="mark yes">✓</span><span><strong>清空的是对话：</strong>新会话没有旧消息；旧会话从持久化存储和索引物理删除，没有历史入口、不能恢复。</span></li>
               <li><span class="mark yes">✓</span><span><strong>失败时：</strong>新会话创建失败则保留原会话；新会话创建成功后旧会话删除失败，只进入 <code>sessionCleanupQueue</code> 隐藏重试，不把旧内容当历史。</span></li>
-              <li><span class="mark no">×</span><span><strong>已合并或已归档的任务：</strong>不给编辑/清空入口；继续工作应新建任务。</span></li>
+              <li><span class="mark no">×</span><span><strong>已合并或已归档的任务：</strong>Host 以 <code>not_editable</code> 拒绝编辑/清空；当前 UI 仍显示这些按钮，提交时会报错。继续工作应新建任务。</span></li>
             </ul>
             <div class="callout danger" style="margin-top:14px"><span class="callout-icon" aria-hidden="true"><svg><use href="#i-warn"></use></svg></span><div><strong>没有历史：</strong>任务卡不提供“对话历史”或“旧版本”；旧会话删除失败时只显示清理重试状态，不保留旧消息内容。</div></div>
           </article>
@@ -1200,7 +1205,7 @@
 
         <div class="callout sea" style="margin-top:18px">
           <span class="callout-icon" aria-hidden="true"><svg><use href="#i-spark"></use></svg></span>
-          <div><strong>状态与失败：</strong>编辑 fork/发送失败时旧任务不变，刚创建的子会话立即删除；成功后切换 <code>currentSessionId</code> 再物理删除旧会话。清空同理。删除失败只进入 <code>sessionCleanupQueue</code>，界面显示清理状态，绝不提供历史查看。两个按钮都不会让“已完成”任务偷偷回到运行状态；只有实际发送新消息或重新编辑后重发，才让未合并的任务重新进入 <code>active</code>。</div>
+          <div><strong>状态与失败：</strong>编辑 fork/发送失败时旧任务不变，刚创建的子会话立即删除；prompt 被接受后切换任务记录的 session 键，再物理删除旧会话。清空同理但不改 phase。删除失败只进入 <code>sessionCleanupQueue</code>，界面显示清理状态，绝不提供历史查看。编辑成功会把未合并任务置回 <code>active</code>；清空不会。</div>
         </div>
       </section>
 
@@ -1225,7 +1230,7 @@
           <div class="card">
             <span class="eyebrow">03 / CLOUD</span>
             <h3 style="margin-top:7px">跨工作区同步，<br>换电脑还在。</h3>
-            <p class="muted" style="font-size:13px">独立的私有云日历仓库存 TODO，不依赖任何一个工作区。离线可先记，联网后同步；冲突不静默覆盖。</p>
+            <p class="muted" style="font-size:13px">独立的私有 GitHub 日历仓库保存 TODO，不依赖任何一个工作区。通过 GitHub Contents API 读写；离线先写本地 state，联网后同步，冲突不静默覆盖。</p>
             <span class="tag accent" style="margin-top:10px">独立仓库 · 每个 TODO 一个文件</span>
           </div>
         </div>
@@ -1234,8 +1239,8 @@
           <span class="eyebrow">INTERACTION</span>
           <h3>双击创建，然后才是决定</h3>
           <div class="pipeline">
-            <div class="pipe-step"><div><h4>双击空白日期</h4><p>打开“新建 TODO”，日期预填并锁定。单击日期查看当天详情；双击不抢 TODO 条目和菜单的点击。触屏/键盘用日期格的 <code>+</code>。</p></div></div>
-            <div class="pipe-step"><div><h4>填写名称 + 描述，保存</h4><p>本地立即显示；若云端暂时不可达，显示“待同步”。同一操作重试不会因双击多建一条 TODO。</p></div></div>
+            <div class="pipe-step"><div><h4>双击日期格空白处</h4><p>打开“新建 TODO”，日期预填并锁定。当前没有日期详情页；双击不抢 TODO chip 和按钮的点击。触屏/键盘用日期格的 <code>+</code>。</p></div></div>
+            <div class="pipe-step"><div><h4>填写名称 + 描述，保存</h4><p>本地立即显示并置 <code>dirty</code>；云端暂不可达时仍可编辑。图例显示“仅本地”或最近同步时间，没有逐条“待同步”徽标。</p></div></div>
             <div class="pipe-step"><div><h4>编辑、删除、或转为工作区</h4><p>“转为普通工作区…”或“转为大肥鱼工作区…”。只有工作区真正创建成功，才标记 <code>converted</code> 并写入关联；失败则保持 open。</p></div></div>
           </div>
         </div>
@@ -1250,43 +1255,44 @@
               <li><span class="mark dot">·</span><span>一个工作区归档或删除时，不应该顺带弄丢日历里的待办。</span></li>
               <li><span class="mark dot">·</span><span>不同项目不用各自 fetch/push 同一份日历。</span></li>
             </ul>
-            <div class="note-line"><strong>同步协议：</strong>本地写先落 outbox；同步时 fetch，按每条的 <code>baseRevision</code> 重放；同一条 TODO 被两台设备并发修改则保留双方并提示冲突，不同条目可以在文件层合并。删除用 <code>deletedAt</code> 墓碑传播。</div>
+            <div class="note-line"><strong>同步协议：</strong>本地写改 <code>state.v3.json</code> 的带 <code>dirty / syncedRevision</code> 的 TODO；同步经 Contents API 列出并读取 <code>todos/*.json</code>，用 revision 和文件 sha 判断，冲突时列出 id 并让用户选 overwrite / copy / discard。没有本地 clone 或 outbox；删除用 <code>deletedAt</code> 墓碑传播。</div>
           </div>
           <div class="card">
             <span class="eyebrow">TODO → WORKSPACE</span>
             <h3 style="margin-top:7px">转化是显式动作，不是静默副作用</h3>
             <ul class="facts">
               <li><span class="mark yes">✓</span><span><strong>普通工作区：</strong>选目录、注册并启用任务分支；若尚未初始化 Git，另问一次是否初始化。</span></li>
-              <li><span class="mark yes">✓</span><span><strong>大肥鱼工作区：</strong>走现有云端仓库创建或关联流程，不改写已有远程。</span></li>
-              <li><span class="mark yes">✓</span><span><strong>成功后：</strong>写 <code>convertedTo</code> 的 workspaceKey 和远端身份；另一台设备用它识别。</span></li>
+              <li><span class="mark yes">✓</span><span><strong>大肥鱼工作区：</strong>先创建/注册目录，再调用 promotion（创建意图）；已有 remote 不改写，没有 remote 且有 token 才创建 GitHub 仓库。</span></li>
+              <li><span class="mark yes">✓</span><span><strong>成功后：</strong>写 <code>convertedTo</code> 的 workspaceId、workspaceKey、原日期、conversionId 和远端身份；当前 UI 只显示只读标记，没有跨设备跳转。</span></li>
               <li><span class="mark no">×</span><span><strong>删除已转化的 TODO：</strong>只删日历记录，不删工作区、分支或会话。</span></li>
             </ul>
             <div class="callout warn" style="margin-top:13px"><span class="callout-icon" aria-hidden="true"><svg><use href="#i-warn"></use></svg></span><div>普通工作区如果没有远端，关联仅在这台电脑有效；另一台设备能看见“已转化”，但不会凭空复制本地项目。</div></div>
           </div>
         </div>
+        <div class="note-line" style="margin-top:12px"><strong>本地模式：</strong>插件配置 <code>localCalendar: true</code> 时完全不调用云同步，日历仍可本地保存；同一 Configure 表单提供 TODO JSON 导出/导入。关闭时默认使用 <code>&lt;owner&gt;/dsh-dafeiyu-calendar</code>，新机器要先点一次“同步 TODO”才触发首次拉取。</div>
       </section>
 
       <section id="review" aria-labelledby="review-title">
         <div class="section-rule"><span>07 / COMPLETE, REVIEW, ARCHIVE</span></div>
         <h2 id="review-title">审查与归档</h2>
-        <p class="section-intro">“完成任务”是唯一触发点；“已合并”才是可普通归档的门槛。自动创建审查请求代表省掉点击，不代表替用户接受。</p>
+        <p class="section-intro">“完成任务”是唯一触发点；“已合并”（或 API 显式放弃）才是可清理任务分支的门槛。当前自动审查只支持 GitHub PR，开关是插件级配置，不代表替用户接受。</p>
 
         <div class="conversation-layout">
           <div>
             <span class="eyebrow">COMPLETE TASK</span>
             <h3 style="font-family:var(--serif);font-size:27px;font-weight:500;margin-top:7px">显式完成时的五步</h3>
             <div class="pipeline">
-              <div class="pipe-step"><div><h4>预检</h4><p>检查会话已停止、没有待审批问题、分支、dirty、merge-base 差异和分支归属。有未提交修改时返回文件清单 + 一次性提交确认。</p></div></div>
-              <div class="pipe-step"><div><h4>整理提交</h4><p>只提交任务 worktree 中未被 <code>.gitignore</code> 忽略的改动到任务分支。无差异直接完成，不创建空请求。</p></div></div>
-              <div class="pipe-step"><div><h4>释放运行 worktree</h4><p>提交成功后清理临时目录，分支重新空闲，可被规范目录安全检出。失败则保持 active，不丢改动。</p></div></div>
-              <div class="pipe-step"><div><h4>自动审查请求</h4><p>仅当开关开启、存在代码差异且 provider 可用：推送任务分支，复用打开的 PR/MR 或创建新的；记录 URL 和状态。</p></div></div>
-              <div class="pipe-step"><div><h4>等待人工</h4><p>永不自动接受或自动合并。用户去 GitHub、GitLab 或 IDE 审阅；插件只在刷新/预检时同步状态。</p></div></div>
+              <div class="pipe-step"><div><h4>dry-run 预检</h4><p>用 <code>complete-task { dryRun: true }</code> 检查 session idle、branch/worktree、dirty 与差异；有未提交修改时返回文件清单与绑定 HEAD/status 的 <code>commitPlanToken</code>。</p></div></div>
+              <div class="pipe-step"><div><h4>整理提交</h4><p>用户确认后 <code>git add -A</code>，只提交非 ignored 改动。commit 失败则保持 active，worktree 与改动保留。</p></div></div>
+              <div class="pipe-step"><div><h4>自动审查请求</h4><p>仅当全局 <code>autoReview</code> 开启且有差异：解析 remote，要求 GitHub + token，push 后查询 open PR 或创建。远端不支持/缺 token 会在 commit 后报错并保持 active；push 成功后 PR 创建失败则 completed + reviewError。</p></div></div>
+              <div class="pipe-step"><div><h4>释放运行 worktree</h4><p>提交和审查流程结束后移除临时目录，分支重新空闲，可被规范目录安全检出；删除失败则保留错误和重试状态。</p></div></div>
+              <div class="pipe-step"><div><h4>等待人工</h4><p>永不自动接受或自动合并。用户去 GitHub 或 IDE 审阅；UI 轮询、手动刷新和最终归档前会调用 GitHub 刷新 open/unknown PR 状态。</p></div></div>
             </div>
           </div>
           <div>
             <div class="grid grid-2">
-              <div class="card compact"><span class="tag">GitHub</span><h4 style="margin-top:10px">Pull Request</h4><p class="muted" style="font-size:12px">复用现有 GitHub token，通过 REST 查询/创建 PR；同一 head/base 的 open 请求复用，不重复创建。</p></div>
-              <div class="card compact"><span class="tag">GitLab</span><h4 style="margin-top:10px">Merge Request</h4><p class="muted" style="font-size:12px">同一 <code>ReviewProvider</code> 接口的第二个适配器；需要新增 GitLab 凭据与配置，没有适配前开关禁用。</p></div>
+              <div class="card compact"><span class="tag">GitHub</span><h4 style="margin-top:10px">Pull Request</h4><p class="muted" style="font-size:12px">复用现有 GitHub token，通过 REST 查询/创建 PR；同一 head/base 的 open 请求复用，不重复创建。当前只有这一条实现路径。</p></div>
+              <div class="card compact"><span class="tag">GitLab · 不支持</span><h4 style="margin-top:10px">Merge Request</h4><p class="muted" style="font-size:12px">评审稿中的第二适配器没有交付；当前没有 <code>ReviewProvider</code> 抽象、GitLab token 配置或 provider 预检。自动审查为 true 时非 GitHub remote 会在完成时报错。</p></div>
             </div>
             <div class="card" style="margin-top:14px">
               <span class="eyebrow">ONE REQUEST PER BRANCH STORY</span>
@@ -1294,11 +1300,11 @@
               <ul class="facts">
                 <li><span class="mark yes">✓</span><span><strong>重复点完成 / 重试：</strong>读到已完成状态就返回同一结果，不会建第二个请求。</span></li>
                 <li><span class="mark yes">✓</span><span><strong>重新打开后再完成：</strong>复用仍打开的请求；push 新提交即可让提供方刷新它。</span></li>
-                <li><span class="mark no">×</span><span><strong>已关闭但未合并：</strong>不自动新建；必须由用户显式点“重新创建审查请求”。</span></li>
+                <li><span class="mark no">×</span><span><strong>已关闭但未合并：</strong>再次完成且没有 open PR 时，当前实现会新建一个；没有“禁止自动重建”的分支。</span></li>
                 <li><span class="mark no">×</span><span><strong>已合并：</strong>任务不再允许继续编辑或新增提交；继续工作应新建任务。</span></li>
               </ul>
             </div>
-            <div class="note-line"><strong>元数据同步：</strong>开关存在默认分支的 <code>.dsh-cloud.json</code>，不会写进当前任务分支。更新经独立的元数据 worktree 提交并推送；换电脑同步默认分支即可读到。</div>
+            <div class="note-line"><strong>开关来源：</strong>插件配置 <code>autoReview</code>，不是 <code>.dsh-cloud.json</code>。没有 setAutoReview 或独立的 metadata worktree 更新路径；旧 <code>settings.autoReviewEnabled</code> 仍被保留，但完成流程不读取它。</div>
           </div>
         </div>
 
@@ -1310,16 +1316,16 @@
             <span class="state completed">completed</span><span class="arrow">→</span>
             <span class="state merging">review / merged</span><span class="arrow">→</span>
             <span class="state archived">archived</span>
-            <span class="ladder-caption">completed 可以回到 active（新消息或编辑后重发）；merged/archived 不可继续编辑。归档需要一个显式“归档任务…”动作。</span>
+            <span class="ladder-caption">completed 可以回到 active（新消息或编辑后重发）；merged/archived 的编辑由 Host 以 not_editable 拒绝。最终清理需要一个显式“归档任务并清理分支”动作。</span>
           </div>
           <div class="action-grid">
-            <div class="action-card"><h4><svg aria-hidden="true"><use href="#i-archive"></use></svg>隐藏</h4><p>仅从活动列表隐藏。保留分支、worktree、会话，可恢复。不会与清理动作混用同一个词。</p></div>
-            <div class="action-card"><h4><svg aria-hidden="true"><use href="#i-check"></use></svg>归档任务</h4><p>任务 completed + 已合并 + 干净 + 没有其他共享者。删除本任务 worktree、本地/远端任务分支；任务当前会话只读归档可查。</p></div>
-            <div class="action-card destructive"><h4><svg aria-hidden="true"><use href="#i-warn"></use></svg>归档工作区</h4><p>所有插件任务先归档，规范目录干净。删除剩余插件任务分支/worktree；默认分支和云仓库保留。用户自己分支不擅自删。</p></div>
+            <div class="action-card"><h4><svg aria-hidden="true"><use href="#i-archive"></use></svg>隐藏</h4><p>调 DSH <code>archiveSession</code> 并写 <code>archivedAt</code>；保留 phase、分支与 worktree，可 restore。不会与最终清理混用同一个动作。</p></div>
+            <div class="action-card"><h4><svg aria-hidden="true"><use href="#i-check"></use></svg>归档任务并清理分支</h4><p>phase completed + 已合并（或 API discardUnmerged）+ 干净 + 无共享。删除本任务 worktree、本地/远端任务分支；任务当前会话只读归档可查。</p></div>
+            <div class="action-card destructive"><h4><svg aria-hidden="true"><use href="#i-warn"></use></svg>归档工作区</h4><p>所有非删除任务先 archived，规范目录干净。只有 API 传 discardBranches 才删残留任务分支；默认分支和云仓库保留，用户自己分支不擅自删。</p></div>
           </div>
           <div class="callout danger" style="margin-top:15px">
             <span class="callout-icon" aria-hidden="true"><svg><use href="#i-warn"></use></svg></span>
-            <div><strong>未合并不等于可归档。</strong>普通归档必须被阻止。要丢弃未合并提交，只能走单独的“放弃更改并归档…”二次确认；确认框列出将丢失的分支与目录。拒绝、冲突或清理失败时保持原状态，绝不显示“已归档”直到后台步骤真的完成。</div>
+            <div><strong>未合并不等于可归档。</strong>Host 用 <code>branch_unmerged</code> 阻止清理；API 可传 <code>discardUnmerged: true</code>，当前 UI 没有这个二次确认。归档失败会保留 <code>archiving</code> 与退避重试，绝不显示“已归档”直到清理真的完成。</div>
           </div>
         </div>
       </section>
@@ -1334,14 +1340,19 @@
             <div class="code-head"><strong>TaskRecord · 摘录</strong><span>state.version 3</span></div>
             <pre><code><span class="k">interface</span> TaskRecord {
   taskId: string             <span class="c">// 不随会话改变</span>
-  workspaceKey: string
-  branchName: string
-  baseBranch: string
-  state: <span class="s">'active' | 'completed' | 'archiving' | 'archived'</span>
+  sessionId: string
   currentSessionId: string
+  phase: <span class="s">'active' | 'completed' | 'archiving' | 'archived'</span>
+  branch: string
+  baseBranch: string | null
+  worktreePath: string | null
+  createdAt: string
+  completedAt: string | null
   <span class="c">// 没有 sessionHistory；旧会话物理删除后不再引用</span>
-  review?: ReviewRequestRecord
-  merge?: { state: <span class="s">'unmerged'|'merged'|'unknown'</span> }
+  review: ReviewRequestRecord | null
+  merge: { state: <span class="s">'unmerged'|'merged'|'unknown'</span> }
+  prepare: PrepState | null
+  archive: ArchiveState | null
 }</code></pre>
           </div>
           <div class="code-card">
@@ -1353,6 +1364,7 @@
   <span class="s">"description"</span>: <span class="s">"列出回滚步骤"</span>,
   <span class="s">"revision"</span>: 1,
   <span class="s">"state"</span>: <span class="s">"open"</span>,
+  <span class="s">"convertedTo"</span>: null,
   <span class="s">"deletedAt"</span>: null          <span class="c">// 墓碑</span>
 }</code></pre>
           </div>
@@ -1360,11 +1372,11 @@
 
         <div class="sub-section">
           <span class="eyebrow">WHERE TRUTH LIVES</span>
-          <h3>三个事实源，各管一类数据</h3>
+          <h3>事实源分层，各管一类数据</h3>
           <div class="storage-list">
-            <div class="storage-row"><code>$DSH_HOME/workspace-calendar/state.v3.json</code><span>新状态文件：workspaceKey、任务、会话清理队列、分支清理队列。旧 <code>state.json</code> 完全不读取。</span></div>
-            <div class="storage-row"><code>$DSH_HOME/workspace-calendar/calendar/</code><span>云日历的本地副本、outbox 与同步元数据。不依赖任何工作区打开。</span></div>
-            <div class="storage-row"><code>.dsh-cloud.json · 默认分支</code><span>大肥鱼跨设备的 <code>workspaceKey</code> 与 <code>settings.autoReviewEnabled</code> 权威值。更新走元数据 worktree，不污染当前任务分支。</span></div>
+            <div class="storage-row"><code>$DSH_HOME/workspace-calendar/state.v3.json</code><span>含 workspaces、todos、pending、requestResults、sessionCleanupQueue、todoSync；任务记录挂在 workspace.tasks 下。旧 <code>state.json</code> 完全不读取。</span></div>
+            <div class="storage-row"><code>GitHub · &lt;owner&gt;/dsh-dafeiyu-calendar</code><span><code>.dsh-calendar.json</code> + <code>todos/&lt;uuid&gt;.json</code>。经 Contents API 读写；没有本地 clone、同步目录或 outbox。本地散在 <code>todos</code> 与 <code>todoSync</code>。</span></div>
+            <div class="storage-row"><code>.dsh-cloud.json · AGENTS.md</code><span>写 <code>workspaceId / workspaceKey / origin</code> 供跨设备识别；<code>settings.autoReviewEnabled</code> 保留但不是开关权威。当前 setup 直接在工作区当前分支提交生成文档。</span></div>
             <div class="storage-row"><code>&lt;workRoot&gt;/runtime/…</code><span>可丢弃、可重建的运行 worktree 缓存。不注册为 workspace，不写进日历或任务身份。</span></div>
           </div>
         </div>
@@ -1373,22 +1385,22 @@
           <span class="eyebrow">HOST OPERATIONS</span>
           <h3>所有关键动作走同一套预检、幂等、锁</h3>
           <div class="op-grid">
-            <div class="op"><code>openWorkspaceDirectory</code><span>workspaceId → rootPath → 系统文件管理器</span></div>
-            <div class="op"><code>setAutoReview</code><span>写默认分支元数据；校验 provider / 凭据</span></div>
-            <div class="op"><code>previewCompleteTask</code><span>读 diff / dirty / review；返回提交计划 token</span></div>
-            <div class="op"><code>completeTask</code><span>锁内 commit → push → 请求；requestId 幂等</span></div>
-            <div class="op"><code>previewArchiveTask</code><span>检查 merged / dirty / 共享；返回删除清单</span></div>
-            <div class="op"><code>archiveTask</code><span>清理 worktree / 分支；失败进入重试</span></div>
-            <div class="op"><code>openTaskInVscode</code><span>分支占用与 dirty 预检；安全 switch</span></div>
-            <div class="op"><code>editMessageAndResend</code><span>安全边界 fork；prompt 接受后切换并物理删除旧会话</span></div>
-            <div class="op"><code>clearChat</code><span>创建空会话；物理删除旧会话，不保留历史</span></div>
-            <div class="op"><code>saveTodo / deleteTodo</code><span>revision CAS；本地 outbox；墓碑</span></div>
-            <div class="op"><code>convertTodo</code><span>幂等创建 workspace；成功后标记 converted</span></div>
-            <div class="op"><code>syncCalendar</code><span>fetch → 重放 outbox → 冲突或 push</span></div>
+            <div class="op"><code>open-directory</code><span>workspaceId → workspace.path → 系统文件管理器</span></div>
+            <div class="op"><code>enable-task-branches</code><span>显式启用或确认 initialize；普通工作区不变 managed</span></div>
+            <div class="op"><code>complete-task { dryRun:true }</code><span>查 idle/dirty/差异；返回 commitPlanToken（5 分钟）</span></div>
+            <div class="op"><code>complete-task</code><span>task + workspace 锁内 commit → 可选 push/GitHub PR → 释放 worktree</span></div>
+            <div class="op"><code>archive-task-final</code><span>锁内重查 merged/dirty/共享；删 worktree、远端与本地分支，失败退避</span></div>
+            <div class="op"><code>archive-workspace-final</code><span>要求任务都 archived；可传 discardBranches；写 lifecycle archived</span></div>
+            <div class="op"><code>open</code><span>active 打开运行 worktree；completed 切规范目录前查 occupied/dirty/op</span></div>
+            <div class="op"><code>edit-message-preview / edit-message</code><span>按 messageId 找安全边界 fork；prompt 接受后重绑并删旧会话</span></div>
+            <div class="op"><code>clear-chat</code><span>创建空会话并物理删除旧会话；有 running 输入返回 active_turn</span></div>
+            <div class="op"><code>todo-save / todo-delete / todo-convert</code><span>state.todos revision CAS；conversionId 幂等；墓碑</span></div>
+            <div class="op"><code>todo-sync</code><span>Contents API 列读 → revision/sha 比较 → PUT 或冲突；无 outbox</span></div>
+            <div class="op"><code>config</code><span>插件级 autoReview / localCalendar；不写元数据开关</span></div>
           </div>
           <div class="callout sea" style="margin-top:15px">
             <span class="callout-icon" aria-hidden="true"><svg><use href="#i-lock"></use></svg></span>
-            <div><strong>并发顺序：</strong>同一 workspace 的切分支、完成、归档、开关同步、清理进入 <code>withWorkspaceChain</code>；所有写操作带 <code>requestId</code> 幂等键。预检 token 绑定 revision；预检过期就重新确认。编辑/清空另锁 task，完成时别人不能插入写状态。客户端不直接操作 Git，也不自行计算“已合并”。</div>
+            <div><strong>并发顺序：</strong>完成与最终归档先锁 task 再锁 workspace；编辑/清空只锁 task；workspace 的 branch/worktree/sync 用 workspace 锁。完成、最终归档、编辑、清空、转化强制要求 <code>requestId</code>，成功结果持久化最多 24h；完成 token 绑定 task/branch/worktree/HEAD/status，不是 workspace revision。TODO 才用 state revision；同步有单飞，不存在 setAutoReview 或 previewArchiveTask。客户端不直接操作 Git，也不自行判断“已合并”。</div>
           </div>
         </div>
 
@@ -1427,15 +1439,15 @@
       <section id="rollout" aria-labelledby="rollout-title">
         <div class="section-rule"><span>09 / DELIVERY &amp; ACCEPTANCE</span></div>
         <h2 id="rollout-title">Breaking Changes 与实施</h2>
-        <p class="section-intro">这是 2.0 的主版本基线：旧数据按不存在处理，不做迁移。按依赖切片交付，每个切片都带文案和测试；不能以“先上线一个能误删分支的版本”作为中间态。</p>
+        <p class="section-intro">这是 2.0.3 的实现对齐稿：旧数据按不存在处理，不做迁移。切片状态按代码实际交付列出；当前包没有测试脚本，下面的验收线是口径而不是已运行通过的测试报告。</p>
 
-        <div class="timeline" aria-label="实施切片">
-          <div class="timeline-row"><span class="phase">S0</span><strong>域模型与空状态启动</strong><p>state.v3.json、领域状态机、共享锁与 requestId、Breaking 升级说明、Node 内置 test 测试脚手架；不写旧数据迁移代码。</p></div>
-          <div class="timeline-row"><span class="phase">S1</span><strong>工作区体验</strong><p>鱼图标替换文件夹图标 + 颜色标识（无文字徽标）、打开工作区所在目录、visibility 与 kind 的基础 UI。快速且低风险。</p></div>
-          <div class="timeline-row"><span class="phase">S2</span><strong>分支与生命周期</strong><p>规范目录/运行 worktree、分支所有权、安全切分支、显式完成、隐藏/归档分离、工作区归档预检与清理。</p></div>
-          <div class="timeline-row"><span class="phase">S3</span><strong>对话操作</strong><p>会话 fork、编辑后重发、清空聊天、旧会话物理删除与清理重试。依赖 S0 的任务/会话映射，部分 UI 可在 S2 后并行。</p></div>
-          <div class="timeline-row"><span class="phase">S4</span><strong>自动审查请求</strong><p>GitHub adapter 先行、GitLab 同接口；开关跨设备元数据同步；同分支请求幂等与管理状态刷新。</p></div>
-          <div class="timeline-row"><span class="phase">S5</span><strong>云日历 TODO</strong><p>TODO 实体、双击创建、独立私有日历仓库、outbox/冲突/墓碑；转化工作区入口接 S2 的 workspaceKey 规则。</p></div>
+        <div class="timeline" aria-label="实现交付现状">
+          <div class="timeline-row"><span class="phase">S0</span><strong>状态与基础设施 · 已实现</strong><p>state.v3.json、workspace/task/todo 数据、requestResults、sessionCleanupQueue、锁与 requestId；没有旧的 state.json 迁移读取，也没有测试脚手架。</p></div>
+          <div class="timeline-row"><span class="phase">S1</span><strong>工作区体验 · 已实现</strong><p>鱼图标 + managed、打开目录菜单、任务分支启用、TODO 转化入口；无文字徽标。归档确认仍是简单 confirm。</p></div>
+          <div class="timeline-row"><span class="phase">S2</span><strong>分支与生命周期 · 已实现，有边界</strong><p>runtime worktree、首轮 fail-closed gate、AI 分支改名、complete/archive-final/workspace-final 与重试；discard 仅 API，UI 不提供。</p></div>
+          <div class="timeline-row"><span class="phase">S3</span><strong>对话操作 · 已实现</strong><p>messageId 定位、fork、编辑后重发、清空、旧会话物理删除与 sessionCleanupQueue；已合并/归档由 Host 拒绝 not_editable。</p></div>
+          <div class="timeline-row"><span class="phase">S4</span><strong>自动审查 · 部分实现</strong><p>只实现 GitHub PR；全局 autoReview 替代逐工作区开关；无 GitLab、无 ReviewProvider 抽象、无 provider 预检；PR 失败有 reviewError + retry-review。</p></div>
+          <div class="timeline-row"><span class="phase">S5</span><strong>云日历 TODO · 已实现，协议不同</strong><p>state.todos 的 dirty/syncedRevision，经 GitHub Contents API 读写；无本地 clone/outbox；有 localCalendar、JSON 导入导出和冲突三选择。</p></div>
         </div>
 
         <div class="card" style="margin-top:18px">
@@ -1445,11 +1457,11 @@
             <div class="check-item"><span><strong>看得清：</strong>大肥鱼只是鱼图标 + 强调色；没有“云/大肥鱼”文字徽标；普通仅文件夹；菜单能打开固定目录。</span></div>
             <div class="check-item"><span><strong>切得安全：</strong>dirty 不换分支；任务占用分支不硬抢；切换不产生新工作区。</span></div>
             <div class="check-item"><span><strong>并发不覆盖：</strong>同工作区两任务各有运行 worktree，外层列表仍只有一份工作区。</span></div>
-            <div class="check-item"><span><strong>完成才触发：</strong>模型结束不建请求；重复完成不建第二个 PR/MR；绝不自动合并。</span></div>
-            <div class="check-item"><span><strong>不丢代码：</strong>未合并阻止归档；强制放弃需二次确认；只删插件拥有的分支。</span></div>
+            <div class="check-item"><span><strong>完成才触发：</strong>模型结束不建请求；重复完成不建第二个 GitHub PR；绝不自动合并。</span></div>
+            <div class="check-item"><span><strong>不丢代码：</strong>未合并默认阻止归档；discardUnmerged 只在 API；只删插件拥有的分支。</span></div>
             <div class="check-item"><span><strong>不回退文件：</strong>编辑后新会话只含前缀 + 新消息；文件、提交、分支不变。</span></div>
             <div class="check-item"><span><strong>清空不切分支：</strong>同 task/分支的新空白会话；旧会话已被物理删除、没有历史入口；无文件操作。</span></div>
-            <div class="check-item"><span><strong>TODO 真的云：</strong>两台设备并发编辑有冲突提示；删除通过墓碑；换电脑能拉取。</span></div>
+            <div class="check-item"><span><strong>TODO 真的云：</strong>两台设备并发编辑进入 conflicts；删除通过墓碑；新机器点一次“同步 TODO”拉取默认仓库。</span></div>
             <div class="check-item"><span><strong>转换可恢复：</strong>创建失败 TODO 保持 open；重复提交不建两个工作区。</span></div>
             <div class="check-item"><span><strong>Breaking 明说：</strong>版本号/README/发布说明明确不兼容；旧 state 不被读取，也不作运行时检测；升级指南给出重新添加工作区、处理旧分支/worktree 的步骤。</span></div>
           </div>
@@ -1457,14 +1469,14 @@
 
         <div class="callout warn" style="margin-top:18px">
           <span class="callout-icon" aria-hidden="true"><svg><use href="#i-warn"></use></svg></span>
-          <div><strong>实施前先读 Markdown 规范的“不变量”和“验收标准”。</strong>本 HTML 是评审与理解视图；字段、请求结构、错误码、失败矩阵、测试场景以 <a href="./workspace-evolution-design.md">workspace-evolution-design.md</a> 为准，两者必须同步更新。</div>
+          <div><strong>实现对齐说明：</strong>本 HTML 是评审与理解视图；字段、请求结构、错误码、失败矩阵和验收口径以 <a href="./workspace-evolution-design.md">workspace-evolution-design.md</a> 为准。当前包没有 test script，验收用例是待补测试的口径，不是已运行报告。</div>
         </div>
       </section>
 
       <footer>
         <div>
-          <strong>设计基线 v1.1</strong> · 2026-12-17<br>
-          云·大肥鱼工作区 · <span class="mono">dsh-dafeiyu-workspace</span> v1.4.5
+          <strong>实现对齐版 v1.2</strong> · 2026-12-18<br>
+          云·大肥鱼工作区 · <span class="mono">dsh-dafeiyu-workspace</span> v2.0.3
         </div>
         <div class="foot-links">
           <a href="./workspace-evolution-design.md">Markdown 详细规范 ↗</a>
