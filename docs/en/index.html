@@ -1,1433 +1,541 @@
 <!doctype html>
 <html lang="en" data-theme="dark">
 <head>
- <meta charset="utf-8">
- <meta name="viewport" content="width=device-width, initial-scale=1">
- <title>Cloud Big Fish Workspace · Calendar TODOs and workspace management, synced across devices</title>
- <meta name="description" content="Cloud Big Fish Workspace: double-click a date to add a TODO and sync it to your private cloud calendar; convert a TODO into a workspace, with tasks on branches and worktrees. Multi-device sync, GIT map recovery and automatic review requests.">
- <meta name="keywords" content="DeepSeek Harness,cloud workspace,Git workspace,GIT map,workspace calendar,calendar TODO,cloud calendar,cross-device development,parallel development,workspace-calendar,plugin">
- <meta name="author" content="Cloud Big Fish Workspace">
- <meta name="theme-color" content="#05080f">
- <meta property="og:type" content="website">
- <meta property="og:title" content="Cloud Big Fish Workspace · Calendar TODOs and workspace management, synced across devices">
- <meta property="og:description" content="Write TODOs in the calendar and sync them to a private cloud calendar. Turn a TODO into a workspace with branches and worktrees. Pick up on another computer.">
- <meta property="og:url" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/en/">
- <meta property="og:image" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/assets/og-en.png">
- <meta property="og:image:alt" content="Cloud Big Fish Workspace: calendar TODOs, workspace management and device sync.">
- <meta property="og:image:width" content="1200">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cloud Big Fish Workspace · Calendar TODOs and Git workspace management</title>
+  <meta name="description" content="A DeepSeek Harness plugin: keep TODOs in a calendar, turn a TODO into a Git workspace, and give every task its own branch and worktree. With a token configured, TODOs sync to a private cloud calendar repository.">
+  <meta name="keywords" content="DeepSeek Harness,cloud workspace,Git workspace,GIT map,workspace calendar,calendar TODO,cloud calendar,cross-device development,parallel development,workspace-calendar,plugin">
+  <meta name="author" content="Cloud Big Fish Workspace">
+  <meta name="theme-color" content="#05080f">
+  <meta name="color-scheme" content="dark light">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Cloud Big Fish Workspace · Calendar TODOs and Git workspace management">
+  <meta property="og:description" content="Keep TODOs in the DSH calendar and turn them into Git workspaces. Every task gets its own branch and worktree. With a token configured, TODOs sync to a private cloud calendar repository.">
+  <meta property="og:url" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/en/">
+  <meta property="og:image" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/assets/og-en.png">
+  <meta property="og:image:alt" content="Cloud Big Fish Workspace: calendar TODOs, workspace management and device sync.">
+  <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:video" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/assets/promo-en.mp4">
   <meta property="og:video:type" content="video/mp4">
   <meta property="og:video:width" content="1920">
   <meta property="og:video:height" content="1080">
- <meta property="og:site_name" content="Cloud Big Fish Workspace">
- <meta name="twitter:card" content="summary_large_image">
- <meta name="twitter:title" content="Cloud Big Fish Workspace · Calendar TODOs and workspace management, synced across devices">
- <meta name="twitter:description" content="Calendar TODOs, workspace management, multi-device sync. Pick up on another computer and keep going.">
- <meta name="twitter:image" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/assets/og-en.png">
- <meta name="twitter:image:alt" content="Cloud Big Fish Workspace: calendar TODOs, workspace management and device sync.">
- <link rel="canonical" href="https://sherry0429.github.io/dsh-dafeiyu-workspace/en/">
- <link rel="alternate" hreflang="zh-CN" href="https://sherry0429.github.io/dsh-dafeiyu-workspace/">
- <link rel="alternate" hreflang="en" href="https://sherry0429.github.io/dsh-dafeiyu-workspace/en/">
- <link rel="alternate" hreflang="x-default" href="https://sherry0429.github.io/dsh-dafeiyu-workspace/">
- <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
- <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
- <script>
-  (function () {
-   var root = document.documentElement;
-   root.classList.add("js");
-   try {
-    var theme = localStorage.getItem("wc-site-theme");
-    if (theme === "light" || theme === "dark") root.dataset.theme = theme;
-   } catch (error) { /* Storage is optional. */ }
+  <meta property="og:site_name" content="Cloud Big Fish Workspace">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Cloud Big Fish Workspace · Calendar TODOs and Git workspace management">
+  <meta name="twitter:description" content="Keep TODOs in the calendar and turn them into workspaces with their own branches and worktrees.">
+  <meta name="twitter:image" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/assets/og-en.png">
+  <meta name="twitter:image:alt" content="Cloud Big Fish Workspace: calendar TODOs, workspace management and device sync.">
+  <link rel="canonical" href="https://sherry0429.github.io/dsh-dafeiyu-workspace/en/">
+  <link rel="alternate" hreflang="zh-CN" href="https://sherry0429.github.io/dsh-dafeiyu-workspace/">
+  <link rel="alternate" hreflang="en" href="https://sherry0429.github.io/dsh-dafeiyu-workspace/en/">
+  <link rel="alternate" hreflang="x-default" href="https://sherry0429.github.io/dsh-dafeiyu-workspace/">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+  <script>
+    (function () {
+      var root = document.documentElement;
+      root.classList.add("js");
+      try {
+        var theme = localStorage.getItem("wc-site-theme");
+        if (theme === "light" || theme === "dark") root.dataset.theme = theme;
+      } catch (error) { /* Storage is optional. */ }
 
-   var isEnglish = /\/en\/?(?:index\.html)?$/.test(location.pathname);
-   var queryLang = new URLSearchParams(location.search).get("lang");
-   var stored = null;
-   var detected = null;
-   try { stored = localStorage.getItem("wc-site-lang"); } catch (error) { stored = null; }
-   try { detected = sessionStorage.getItem("wc-site-lang-detected"); } catch (error) { detected = null; }
+      var isEnglish = /\/en\/?(?:index\.html)?$/.test(location.pathname);
+      var queryLang = new URLSearchParams(location.search).get("lang");
+      var stored = null;
+      var detected = null;
+      try { stored = localStorage.getItem("wc-site-lang"); } catch (error) { stored = null; }
+      try { detected = sessionStorage.getItem("wc-site-lang-detected"); } catch (error) { detected = null; }
 
-   if (queryLang === "zh" || queryLang === "en") {
-    stored = queryLang;
-    try { localStorage.setItem("wc-site-lang", queryLang); } catch (error) { /* ignore */ }
-   }
+      if (queryLang === "zh" || queryLang === "en") {
+        stored = queryLang;
+        try { localStorage.setItem("wc-site-lang", queryLang); } catch (error) { /* ignore */ }
+      }
 
-   var target = stored || detected;
-   if (target === "zh" || target === "en") {
-    if (target === "en" && !isEnglish) { location.replace("en/"); return; }
-    if (target === "zh" && isEnglish) { location.replace("../"); return; }
-    return;
-   }
+      var target = stored || detected;
+      if (target === "zh" || target === "en") {
+        if (target === "en" && !isEnglish) { location.replace("en/"); return; }
+        if (target === "zh" && isEnglish) { location.replace("../"); return; }
+        return;
+      }
 
-   root.classList.add("lang-pending");
-   var finished = false;
-   var timer = window.setTimeout(function () { finish(browserLanguage()); }, 1500);
+      root.classList.add("lang-pending");
+      var finished = false;
+      var timer = window.setTimeout(function () { finish(browserLanguage()); }, 1500);
 
-   function finish(language) {
-    if (finished) return;
-    finished = true;
-    window.clearTimeout(timer);
-    try { sessionStorage.setItem("wc-site-lang-detected", language); } catch (error) { /* ignore */ }
-    root.classList.remove("lang-pending");
-    if (language === "en" && !isEnglish) location.replace("en/");
-    else if (language === "zh" && isEnglish) location.replace("../");
-   }
+      function finish(language) {
+        if (finished) return;
+        finished = true;
+        window.clearTimeout(timer);
+        try { sessionStorage.setItem("wc-site-lang-detected", language); } catch (error) { /* ignore */ }
+        root.classList.remove("lang-pending");
+        if (language === "en" && !isEnglish) location.replace("en/");
+        else if (language === "zh" && isEnglish) location.replace("../");
+      }
 
-   function browserLanguage() {
-    var language = (navigator.language || "en").toLowerCase();
-    return language.indexOf("zh") === 0 ? "zh" : "en";
-   }
+      function browserLanguage() {
+        var language = (navigator.language || "en").toLowerCase();
+        return language.indexOf("zh") === 0 ? "zh" : "en";
+      }
 
-   fetch("https://api.country.is/", { cache: "no-store" })
-    .then(function (response) { return response.json(); })
-    .then(function (data) {
-     var country = String((data && data.country) || "").toUpperCase();
-     var chinese = ["CN", "HK", "MO", "TW"].indexOf(country) !== -1;
-     finish(chinese ? "zh" : "en");
-    })
-    .catch(function () { finish(browserLanguage()); });
-  })();
- </script>
- <link rel="stylesheet" href="../styles.css">
- <script type="application/ld+json">
- {
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Cloud Big Fish Workspace",
-  "alternateName": "workspace-calendar",
-  "applicationCategory": "DeveloperApplication",
-  "operatingSystem": "macOS, Windows, Linux",
-  "softwareVersion": "2.1.0",
-  "description": "Cloud Big Fish Workspace brings calendar TODOs, workspace management and multi-device sync together. TODOs can become workspaces, with tasks on isolated branches and worktrees.",
-  "url": "https://sherry0429.github.io/dsh-dafeiyu-workspace/en/",
-  "inLanguage": "en",
-  "codeRepository": "https://github.com/sherry0429/dsh-dafeiyu-workspace",
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" }
- }
- </script>
+      fetch("https://api.country.is/", { cache: "no-store" })
+        .then(function (response) { return response.json(); })
+        .then(function (data) {
+          var country = String((data && data.country) || "").toUpperCase();
+          var chinese = ["CN", "HK", "MO", "TW"].indexOf(country) !== -1;
+          finish(chinese ? "zh" : "en");
+        })
+        .catch(function () { finish(browserLanguage()); });
+    })();
+  </script>
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Cloud Big Fish Workspace",
+    "alternateName": "workspace-calendar",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "macOS, Windows, Linux",
+    "softwareVersion": "2.1.0",
+    "description": "Cloud Big Fish Workspace: keep TODOs in the DSH calendar, turn a TODO into a Git workspace, and give every task its own branch and worktree. With a token configured, TODOs sync to a private cloud calendar repository.",
+    "url": "https://sherry0429.github.io/dsh-dafeiyu-workspace/en/",
+    "inLanguage": "en",
+    "codeRepository": "https://github.com/sherry0429/dsh-dafeiyu-workspace",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" }
+  }
+  </script>
 </head>
 <body>
- <a class="skip-link" href="#main">Skip to main content</a>
- <div class="scroll-progress" aria-hidden="true"><span data-scroll-progress></span></div>
+  <a class="skip-link" href="#main">Skip to main content</a>
 
- <svg class="icon-sprite" aria-hidden="true" focusable="false">
-  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></symbol>
-  <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z"/><path d="M9 3v15M15 6v15"/></symbol>
-  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M6 12a6 6 0 0 0 6-6h2"/></symbol>
-  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
-  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a4 4 0 0 1 1 7.9"/><path d="M9 18h9"/></symbol>
-  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
-  <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6M14 4l-4 16"/></symbol>
-  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-4M4 13a8 8 0 0 0 14.9 4"/><path d="M20 4v7h-7M4 20v-7h7"/></symbol>
-  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
-  <symbol id="i-recover" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></symbol>
-  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
-  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
-  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
-  <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
-  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
-  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
-  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
-  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
-  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 17l6-5-6-5M12 19h8"/></symbol>
-  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
-  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></symbol>
-  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
-  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 18l9 5 9-5"/></symbol>
-  <symbol id="i-todo" viewBox="0 0 24 24"><path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9"/></symbol>
-  <symbol id="i-review" viewBox="0 0 24 24"><path d="M6 4v16M6 12h6a4 4 0 0 0 4-4V8"/><path d="M13 5l3 3-3 3"/></symbol>
-  <symbol id="i-gitlab" viewBox="0 0 24 24"><path d="M12 21l9-6.5-2-11-3.5 7.5h-7L5 3.5l-2 11z"/></symbol>
-  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
-  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></symbol>
-  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-9 9"/></symbol>
-  <symbol id="i-device" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
- </svg>
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z"/><path d="M9 3v15M15 6v15"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 18l9 5 9-5"/></symbol>
+    <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.9-4M4 13a8 8 0 0 0 14.9 4"/><path d="M20 4v7h-7M4 20v-7h7"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a4 4 0 0 1 1 7.9"/><path d="M9 18h9"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M6 12a6 6 0 0 0 6-6h2"/></symbol>
+    <symbol id="i-todo" viewBox="0 0 24 24"><path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9"/></symbol>
+    <symbol id="i-recover" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></symbol>
+    <symbol id="i-review" viewBox="0 0 24 24"><path d="M6 4v16M6 12h6a4 4 0 0 0 4-4V8"/><path d="M13 5l3 3-3 3"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M4 17l6-5-6-5M12 19h8"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  </svg>
 
- <div class="announcement">
-  <div class="wrap announcement-inner">
-   <span class="live-dot" aria-hidden="true"></span>
-   <span class="announcement-text"><strong>v2.1.0</strong> · Published on npm and GitHub Release</span>
-   <a class="announcement-link" href="https://github.com/sherry0429/dsh-dafeiyu-workspace/releases/tag/v2.1.0">Release notes <svg class="icon"><use href="#i-arrow"></use></svg></a>
-  </div>
- </div>
-
- <header class="site-header">
-  <nav class="nav wrap" aria-label="Main navigation">
-   <a class="brand" href="#top" aria-label="Cloud Big Fish Workspace home">
-    <img src="../assets/icon.svg" width="32" height="32" alt="">
-    <span class="brand-text">Cloud Big Fish Workspace</span>
-    <span class="brand-version">v2.1.0</span>
-   </a>
-   <div class="nav-links">
-    <a href="#film">Film</a>
-    <a href="#flows">Flows</a>
-    <a href="#core">Core</a>
-    <a href="#features">Capabilities</a>
-    <a href="#preview">Interface</a>
-    <a href="#how">How it works</a>
-    <a href="#config">Configuration</a>
-    <a href="#safety">Boundaries</a>
-    <a href="#faq">FAQ</a>
-   </div>
-   <div class="nav-actions">
-    <a class="lang-switch" href="../" data-lang-switch="zh" hreflang="zh-CN" lang="zh-CN" aria-label="切换到中文">中文</a>
-    <button class="icon-btn theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">
-     <svg class="icon icon-moon"><use href="#i-moon"></use></svg>
-     <svg class="icon icon-sun"><use href="#i-sun"></use></svg>
-    </button>
-    <a class="icon-btn github-link" href="https://github.com/sherry0429/dsh-dafeiyu-workspace" aria-label="GitHub Repository" title="GitHub Repository">
-     <svg class="icon"><use href="#i-github"></use></svg>
-    </a>
-    <a class="btn btn-primary btn-sm nav-install" href="#start">Install <svg class="icon"><use href="#i-arrow"></use></svg></a>
-    <button class="icon-btn menu-toggle" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu">
-     <svg class="icon"><use href="#i-menu"></use></svg>
-    </button>
-   </div>
-  </nav>
-  <div class="mobile-menu" id="mobile-menu" hidden>
-   <div class="wrap mobile-menu-inner">
-    <a class="mobile-lang" href="../" data-lang-switch="zh" hreflang="zh-CN" lang="zh-CN">中文</a>
-    <a href="#film">Promo film</a>
-    <a href="#flows">Onboarding</a>
-      <a href="#core">Core capabilities</a>
-    <a href="#features">Capabilities</a>
-    <a href="#preview">Interface</a>
-    <a href="#how">How it works</a>
-    <a href="#config">Configuration</a>
-    <a href="#safety">Boundaries</a>
-    <a href="#faq">FAQ</a>
-    <a href="#start" class="btn btn-primary btn-sm">Install plugin</a>
-   </div>
-  </div>
- </header>
-
- <main id="main">
-  <section class="hero" id="top">
-   <div class="hero-bg" aria-hidden="true">
-    <div class="hero-glow glow-a"></div>
-    <div class="hero-glow glow-b"></div>
-    <div class="hero-grid-lines"></div>
-   </div>
-   <div class="wrap hero-grid">
-    <div class="hero-copy">
-     <div class="eyebrow hero-eyebrow"><span class="pulse" aria-hidden="true"></span> CLOUD BIG FISH WORKSPACE · DEEPSEEK HARNESS BUNDLE</div>
-     <h1>Calendar + workspace management,<br><span class="grad">synced across devices.</span></h1>
-     <p class="hero-lead">Double-click a date to write a TODO that syncs to your own private cloud calendar. Turn a TODO into a workspace in one step and let tasks land on branches with worktrees. Pick up on another computer.</p>
-     <div class="hero-pillars" aria-label="Three core capabilities">
-      <div class="pillar">
-       <span class="pillar-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
-       <span class="pillar-text"><strong>Calendar TODOs</strong><small>double-click · cloud sync · convert</small></span>
-      </div>
-      <div class="pillar">
-       <span class="pillar-icon"><svg class="icon"><use href="#i-layers"></use></svg></span>
-       <span class="pillar-text"><strong>Workspaces</strong><small>branches · worktrees · auto review</small></span>
-      </div>
-      <div class="pillar">
-       <span class="pillar-icon"><svg class="icon"><use href="#i-sync"></use></svg></span>
-       <span class="pillar-text"><strong>Device sync</strong><small>private cloud calendar · recovery</small></span>
-      </div>
-     </div>
-     <div class="hero-cta">
-      <a class="btn btn-primary" href="#film"><svg class="icon"><use href="#i-play"></use></svg> Watch the 45s film</a>
-      <a class="btn btn-ghost" href="#start">Install plugin <svg class="icon"><use href="#i-arrow"></use></svg></a>
-      <a class="btn btn-ghost" href="#core">View core capabilities</a>
-     </div>
-     <div class="hero-meta">
-      <span><svg class="icon"><use href="#i-check"></use></svg> Regular workspaces stay untouched</span>
-      <span><svg class="icon"><use href="#i-lock"></use></svg> Token stored in credential store</span>
-      <span><svg class="icon"><use href="#i-cloud"></use></svg> GitHub / GitLab / local Git</span>
-     </div>
-     <div class="hero-trust">
-      <span class="trust-label">Core capabilities</span>
-      <div class="trust-tags">
-       <span>Cross-device continuity</span>
-       <span>Calendar TODOs &amp; sync</span>
-       <span>Parallel development</span>
-       <span>Doesn't disrupt existing projects</span>
-      </div>
-     </div>
+  <div class="announcement">
+    <div class="wrap announcement-inner">
+      <span class="live-dot" aria-hidden="true"></span>
+      <span class="announcement-text"><strong>v2.1.0</strong> · Published on npm and GitHub Release</span>
+      <a class="announcement-link" href="https://github.com/sherry0429/dsh-dafeiyu-workspace/releases/tag/v2.1.0">Release notes <svg class="icon"><use href="#i-arrow"></use></svg></a>
     </div>
-
-    <div class="hero-visual">
-     <div class="mock-window" aria-hidden="true">
-      <div class="mock-titlebar">
-       <div class="mock-dots"><i></i><i></i><i></i></div>
-       <span class="mock-title">Cloud Big Fish Workspace</span>
-       <span class="mock-app-badge">DSH</span>
-      </div>
-      <div class="mock-app">
-       <aside class="mock-side">
-        <div class="mock-brand">
-         <span class="mock-logo">Fish</span>
-         <span>dafeiyu-workspace</span>
-        </div>
-        <div class="mock-label">Workspace</div>
-        <div class="mock-ws active">
-         <div class="mock-ws-row">
-          <span class="ws-dot"></span>
-          <span class="mock-ws-name">Cloud Big Fish Workspace</span>
-          <span class="chip chip-cloud">Cloud</span>
-         </div>
-         <div class="mock-ws-meta">Created Dec 08 · 3 tasks</div>
-        </div>
-        <div class="mock-task">
-         <span class="mock-task-icon"><svg class="icon"><use href="#i-branch"></use></svg></span>
-         <span class="mock-task-name">Set up GitHub Pages</span>
-         <span class="chip chip-branch">task/pages</span>
-         <span class="mock-vscode">VS</span>
-        </div>
-        <div class="mock-task">
-         <span class="mock-task-icon"><svg class="icon"><use href="#i-branch"></use></svg></span>
-         <span class="mock-task-name">Improve calendar view</span>
-         <span class="chip chip-branch">task/calendar</span>
-         <span class="mock-vscode">VS</span>
-        </div>
-        <div class="mock-task">
-         <span class="mock-task-icon"><svg class="icon"><use href="#i-branch"></use></svg></span>
-         <span class="mock-task-name">Connect GIT map</span>
-         <span class="chip chip-branch">task/git-map</span>
-         <span class="mock-vscode">VS</span>
-        </div>
-        <div class="mock-label">Panels</div>
-        <div class="mock-panel active"><svg class="icon"><use href="#i-calendar"></use></svg> Calendar <span class="mock-count">3</span></div>
-        <div class="mock-panel"><svg class="icon"><use href="#i-map"></use></svg> GIT map</div>
-        <div class="mock-panel"><svg class="icon"><use href="#i-layers"></use></svg> Workspace</div>
-       </aside>
-       <div class="mock-main">
-        <div class="mock-main-head">
-         <span class="mock-main-title">Calendar</span>
-         <span class="mock-month">December 2026</span>
-        </div>
-        <div class="mock-calendar">
-         <div class="mock-week"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-         <div class="mock-days">
-          <div class="mock-day"></div>
-          <div class="mock-day"><span>1</span></div>
-          <div class="mock-day"><span>2</span></div>
-          <div class="mock-day"><span>3</span><i class="bar b1"></i></div>
-          <div class="mock-day"><span>4</span><i class="bar b1"></i></div>
-          <div class="mock-day"><span>5</span></div>
-          <div class="mock-day"><span>6</span></div>
-          <div class="mock-day"><span>7</span></div>
-          <div class="mock-day today"><span>8</span><i class="bar b1"></i><span class="mock-todo">TODO</span></div>
-          <div class="mock-day"><span>9</span><i class="bar b1"></i></div>
-          <div class="mock-day"><span>10</span><i class="bar b1"></i><i class="bar b2"></i></div>
-          <div class="mock-day"><span>11</span><i class="bar b2"></i></div>
-          <div class="mock-day"><span>12</span><span class="mock-todo">TODO</span></div>
-          <div class="mock-day"><span>13</span></div>
-          <div class="mock-day"><span>14</span></div>
-          <div class="mock-day"><span>15</span><i class="bar b3"></i><span class="mock-todo">TODO</span></div>
-          <div class="mock-day"><span>16</span><i class="bar b3"></i></div>
-          <div class="mock-day"><span>17</span><i class="bar b3"></i></div>
-          <div class="mock-day"><span>18</span></div>
-          <div class="mock-day"><span>19</span></div>
-          <div class="mock-day"><span>20</span></div>
-          <div class="mock-day"><span>21</span><i class="bar b2"></i></div>
-          <div class="mock-day"><span>22</span><i class="bar b2"></i></div>
-          <div class="mock-day"><span>23</span><i class="bar b2"></i></div>
-          <div class="mock-day"><span>24</span></div>
-          <div class="mock-day"><span>25</span></div>
-          <div class="mock-day"><span>26</span></div>
-          <div class="mock-day"><span>27</span></div>
-          <div class="mock-day"><span>28</span><i class="bar b4"></i></div>
-          <div class="mock-day"><span>29</span><i class="bar b4"></i></div>
-          <div class="mock-day"><span>30</span></div>
-          <div class="mock-day"><span>31</span></div>
-         </div>
-        </div>
-        <div class="mock-detail">
-         <div class="mock-detail-top">
-          <span class="mock-detail-title">Cloud Big Fish Workspace</span>
-          <span class="chip chip-cloud">Cloud</span>
-         </div>
-         <div class="mock-detail-meta">Created Dec 08 · expected archive Mar 08 · 3 tasks</div>
-         <div class="mock-detail-task"><span class="mock-dot teal"></span> Set up GitHub Pages <span class="mock-link">Open conversation</span></div>
-         <div class="mock-detail-task"><span class="mock-dot blue"></span> Improve calendar view <span class="mock-link">Open conversation</span></div>
-         <div class="mock-detail-todos">
-          <div class="mock-detail-todo"><span class="mock-todo-dot"></span> Prepare the release checklist <span class="mock-link">Convert to workspace</span></div>
-          <div class="mock-detail-todo"><span class="mock-todo-dot"></span> Write release notes <span class="mock-link">Edit</span></div>
-         </div>
-        </div>
-       </div>
-      </div>
-     </div>
-
-     <div class="float-card float-cal">
-      <div class="float-head"><span class="float-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span> Calendar tracking</div>
-      <div class="float-row"><span>Created Dec 08</span><span>Archive Mar 08</span></div>
-      <div class="float-track"><span></span></div>
-      <div class="float-note">90-day window · <span class="status-dot ok"></span> TODOs synced</div>
-     </div>
-
-     <div class="float-card float-git">
-      <div class="float-head"><span class="float-icon"><svg class="icon"><use href="#i-map"></use></svg></span> GIT map</div>
-      <div class="float-status"><span class="status-dot ok"></span> GitHub · Connected</div>
-      <div class="float-chips"><span class="chip chip-cloud">Plugin-created</span><span class="chip chip-soft">Private repository</span></div>
-     </div>
-
-     <div class="float-card float-sync">
-      <div class="float-head"><span class="float-icon"><svg class="icon"><use href="#i-sync"></use></svg></span> Multi-device sync</div>
-      <div class="sync-rail" aria-hidden="true">
-       <span class="sync-node">A</span>
-       <span class="sync-wire"><i></i><i></i><i></i></span>
-       <span class="sync-node sync-cloud"><svg class="icon"><use href="#i-cloud"></use></svg></span>
-       <span class="sync-wire"><i></i><i></i><i></i></span>
-       <span class="sync-node">B</span>
-      </div>
-      <div class="float-note"><span class="status-dot ok"></span> 2 devices online · just synced</div>
-     </div>
-    </div>
-   </div>
-
-   <div class="wrap stats-strip reveal">
-    <div class="stat"><span class="stat-value"><span data-count="1">1</span> workspace</span><span class="stat-label">maps to 1 Git repository</span></div>
-    <div class="stat"><span class="stat-value">Each task</span><span class="stat-label">isolated branch + worktree</span></div>
-    <div class="stat"><span class="stat-value"><span data-count="90">90</span> days</span><span class="stat-label">default calendar lifetime</span></div>
-    <div class="stat"><span class="stat-value"><span data-count="30">30</span> sec</span><span class="stat-label">cloud repository search cache</span></div>
-   </div>
-  </section>
-
-  <div class="capability-ticker" aria-hidden="true">
-   <div class="ticker-track">
-    <div class="ticker-group">
-     <span>Calendar TODOs</span><span>Cloud calendar sync</span><span>Workspace management</span><span>Multi-device sync</span><span>Task branches</span><span>Auto review</span><span>GIT map</span><span>Recover workspaces</span>
-    </div>
-    <div class="ticker-group">
-     <span>Calendar TODOs</span><span>Cloud calendar sync</span><span>Workspace management</span><span>Multi-device sync</span><span>Task branches</span><span>Auto review</span><span>GIT map</span><span>Recover workspaces</span>
-    </div>
-   </div>
   </div>
 
-  <section class="section film" id="film">
-   <div class="wrap">
-    <div class="section-head reveal">
-     <div class="eyebrow">PROMO FILM · 45 SECONDS · v2.1.0</div>
-     <h2>45 seconds, from a TODO to<br class="br-desktop">a workspace on another computer.</h2>
-     <p class="section-lead">The new film: calendar TODOs, private cloud-calendar sync, converting a TODO into a workspace, task branches and worktrees, auto-created PR/MRs and GIT map recovery. The film and assets are here to download and share.</p>
-    </div>
-    <div class="film-grid">
-     <div class="film-player reveal" data-film>
-      <video class="film-video" poster="../assets/promo-en-poster.jpg" preload="none" playsinline data-film-video aria-label="Cloud Big Fish Workspace promo film">
-       <source src="../assets/promo-en.mp4" type="video/mp4">
-       Your browser cannot play video. You can <a href="../assets/promo-en.mp4">download the film</a>.
-      </video>
-      <button class="film-play" type="button" data-film-play aria-label="Play promo film">
-       <span class="film-play-ring" aria-hidden="true"></span>
-       <svg class="icon"><use href="#i-play"></use></svg>
-       <span class="film-play-label">Play the film</span>
-      </button>
-      <div class="film-frame" aria-hidden="true"></div>
-      <div class="film-caption">English film · 45 seconds · 1080p · v2.1.0</div>
-     </div>
-     <aside class="film-aside reveal">
-      <div class="film-side-block">
-       <h3>What's in the film</h3>
-       <ol class="film-chapters">
-        <li><span>00:00</span> A new computer should not mean starting over</li>
-        <li><span>00:10</span> Calendar TODOs: double-click to add, convert to a workspace</li>
-        <li><span>00:17</span> Cloud-calendar sync and conflict handling</li>
-        <li><span>00:23</span> Task branches, worktrees and review requests</li>
-        <li><span>00:29</span> GIT map and continuing on another device</li>
-        <li><span>00:35</span> Boundaries and the local calendar</li>
-        <li><span>00:40</span> One command to get started</li>
-       </ol>
+  <header class="site-header">
+    <nav class="nav wrap" aria-label="Main navigation">
+      <a class="brand" href="#top" aria-label="Cloud Big Fish Workspace home">
+        <img src="../assets/icon.svg" width="30" height="30" alt="">
+        <span class="brand-text">Cloud Big Fish Workspace</span>
+        <span class="brand-version">v2.1.0</span>
+      </a>
+      <div class="nav-links">
+        <a href="#film">Film</a>
+        <a href="#features">Features</a>
+        <a href="#how">How to use</a>
+        <a href="#start">Install</a>
+        <a href="#boundaries">Boundaries</a>
       </div>
-      <div class="film-side-block">
-       <h3>Promotional assets</h3>
-       <div class="asset-links">
-        <a class="asset-link" href="../assets/promo-en.mp4" download><span class="asset-icon"><svg class="icon"><use href="#i-play"></use></svg></span><span><strong>Promo film · English</strong><small>MP4 · 1080p</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
-        <a class="asset-link" href="../assets/promo-zh.mp4" download><span class="asset-icon"><svg class="icon"><use href="#i-play"></use></svg></span><span><strong>宣传片 · 中文</strong><small>MP4 · 1080p</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
-        <a class="asset-link" href="../assets/promo-en-poster.jpg" download><span class="asset-icon"><svg class="icon"><use href="#i-image"></use></svg></span><span><strong>Promo poster</strong><small>JPG · 1920×1080</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
-        <a class="asset-link" href="../assets/og-en.png" download><span class="asset-icon"><svg class="icon"><use href="#i-image"></use></svg></span><span><strong>Share cover</strong><small>PNG · 1200×630</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
-       </div>
+      <div class="nav-actions">
+        <a class="lang-switch" href="../" data-lang-switch="zh" hreflang="zh-CN" lang="zh-CN" aria-label="切换到中文">中文</a>
+        <button class="icon-btn theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">
+          <svg class="icon icon-moon"><use href="#i-moon"></use></svg>
+          <svg class="icon icon-sun"><use href="#i-sun"></use></svg>
+        </button>
+        <a class="icon-btn github-link" href="https://github.com/sherry0429/dsh-dafeiyu-workspace" aria-label="GitHub repository" title="GitHub repository">
+          <svg class="icon"><use href="#i-github"></use></svg>
+        </a>
+        <a class="btn btn-primary btn-sm nav-install" href="#start">Install <svg class="icon"><use href="#i-arrow"></use></svg></a>
+        <button class="icon-btn menu-toggle" type="button" aria-controls="mobile-menu" aria-expanded="false" aria-label="Open menu">
+          <svg class="icon"><use href="#i-menu"></use></svg>
+        </button>
       </div>
-     </aside>
-    </div>
-    <div class="film-shots reveal">
-     <div class="film-shots-head">
-      <h3>Onboarding screenshots</h3>
-      <span>Click any image to open it full size and download</span>
-     </div>
-     <div class="film-shot-grid">
-      <a href="../assets/shots/flow-new.jpg" target="_blank" rel="noopener"><img src="../assets/shots/flow-new.jpg" width="1140" height="570" alt="Add workspace dialog with the cloud workspace option" loading="lazy"><span>01 · Create cloud workspace</span></a>
-      <a href="../assets/shots/flow-local.jpg" target="_blank" rel="noopener"><img src="../assets/shots/flow-local.jpg" width="1140" height="570" alt="Convert a local project into a cloud workspace" loading="lazy"><span>02 · Adopt local project</span></a>
-      <a href="../assets/shots/flow-cloud.jpg" target="_blank" rel="noopener"><img src="../assets/shots/flow-cloud.jpg" width="1140" height="570" alt="Link a cloud repository as a workspace" loading="lazy"><span>03 · Link cloud repository</span></a>
-      <a href="../assets/shots/flow-recover.jpg" target="_blank" rel="noopener"><img src="../assets/shots/flow-recover.jpg" width="1140" height="570" alt="Recover a workspace on a new computer" loading="lazy"><span>04 · Recover on a new device</span></a>
-      <a href="../assets/shots/flow-switch.jpg" target="_blank" rel="noopener"><img src="../assets/shots/flow-switch.jpg" width="1140" height="570" alt="Restore a cloud workspace to a regular workspace" loading="lazy"><span>05 · Switch workspace type</span></a>
-     </div>
-    </div>
-   </div>
-  </section>
-
-    <section class="section flows" id="flows">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <div class="eyebrow">ONBOARDING · 5 SCENARIOS</div>
-        <h2>Bringing an existing project in?<br class="br-desktop">Five cases, one path.</h2>
-        <p class="section-lead">Whether the code is already on this machine, already on GitHub, or not written yet — the entry point is the same GIT map and the same workspace-type switch. Screenshots come from the real DeepSeek Harness; project names are masked.</p>
+    </nav>
+    <div class="mobile-menu" id="mobile-menu" hidden>
+      <div class="wrap mobile-menu-inner">
+        <a class="mobile-lang" href="../" data-lang-switch="zh" hreflang="zh-CN" lang="zh-CN">中文</a>
+        <a href="#film">Film</a>
+        <a href="#features">Features</a>
+        <a href="#how">How to use</a>
+        <a href="#start">Install</a>
+        <a href="#boundaries">Boundaries</a>
+        <a href="#faq">FAQ</a>
+        <a href="#start" class="btn btn-primary btn-sm">Install plugin</a>
       </div>
+    </div>
+  </header>
 
-      <div class="flow-carousel" data-flow-carousel data-flow-tab-label="Scenario" data-flow-interval="5000" role="region" aria-roledescription="carousel" aria-label="Five onboarding paths">
-        <div class="flow-stage">
-          <div class="flow-track" data-flow-track>
-
-            <article class="flow-slide" data-flow-slide data-tab="Local" role="tabpanel" aria-label="Scenario 1: an existing local project">
-              <div class="flow-visual">
-                <figure class="flow-shot">
-                  <img src="../assets/shots/flow-local.jpg" width="1140" height="570" alt="GIT map action menu on a regular workspace, showing Convert to cloud workspace">
-                </figure>
-              </div>
-              <div class="flow-copy">
-                <div class="flow-index">01 · Local project</div>
-                <h3>An existing local project</h3>
-                <p>In the GIT map, find the regular workspace, open ⋯ and choose Convert to cloud workspace. The plugin initializes Git, writes the cloud marker, and creates or links a repository when needed.</p>
-                <ul class="flow-points">
-                  <li><svg class="icon"><use href="#i-check"></use></svg>Branches and files stay untouched</li>
-                  <li><svg class="icon"><use href="#i-check"></use></svg>A repository is created only when none exists</li>
-                </ul>
-              </div>
-            </article>
-
-            <article class="flow-slide" data-flow-slide data-tab="Cloud" role="tabpanel" aria-label="Scenario 2: an existing cloud repository">
-              <div class="flow-visual">
-                <figure class="flow-shot">
-                  <img src="../assets/shots/flow-cloud.jpg" width="1140" height="570" alt="GIT map repository search result with the Link as workspace action">
-                </figure>
-              </div>
-              <div class="flow-copy">
-                <div class="flow-index">02 · Cloud repository</div>
-                <h3>An existing cloud repository</h3>
-                <p>Search under Find cloud repositories, open ⋯ and choose Link as workspace to attach it to an existing local directory without creating a new workspace.</p>
-                <ul class="flow-points">
-                  <li><svg class="icon"><use href="#i-check"></use></svg>Search by name or owner/name</li>
-                  <li><svg class="icon"><use href="#i-check"></use></svg>Private repositories work too</li>
-                </ul>
-              </div>
-            </article>
-
-            <article class="flow-slide" data-flow-slide data-tab="New" role="tabpanel" aria-label="Scenario 3: a brand-new project">
-              <div class="flow-visual">
-                <figure class="flow-shot">
-                  <img src="../assets/shots/flow-new.jpg" width="1140" height="570" alt="Add workspace dialog offering a regular workspace or a cloud workspace">
-                </figure>
-              </div>
-              <div class="flow-copy">
-                <div class="flow-index">03 · New project</div>
-                <h3>A brand-new project</h3>
-                <p>Click + in the sidebar and pick Cloud Big Fish Workspace. The plugin initializes Git, writes AGENTS.md and the cloud marker, and enables calendar tracking.</p>
-                <ul class="flow-points">
-                  <li><svg class="icon"><use href="#i-check"></use></svg>Regular workspaces are never taken over</li>
-                  <li><svg class="icon"><use href="#i-check"></use></svg>New repositories are private by default</li>
-                </ul>
-              </div>
-            </article>
-
-            <article class="flow-slide" data-flow-slide data-tab="Switch" role="tabpanel" aria-label="Scenario 4: switching between workspace types">
-              <div class="flow-visual">
-                <figure class="flow-shot">
-                  <img src="../assets/shots/flow-switch.jpg" width="1140" height="570" alt="Cloud workspace action menu showing Revert to regular workspace">
-                </figure>
-              </div>
-              <div class="flow-copy">
-                <div class="flow-index">04 · Switch type</div>
-                <h3>Regular ↔ cloud workspace</h3>
-                <p>Cloud workspaces offer Revert to regular workspace in ⋯; regular ones offer Convert to cloud workspace. Reverting only removes the cloud marker and automation — repository and files stay.</p>
-                <ul class="flow-points">
-                  <li><svg class="icon"><use href="#i-check"></use></svg>Reversible at any time</li>
-                  <li><svg class="icon"><use href="#i-check"></use></svg>Recoverable from the GIT map</li>
-                </ul>
-              </div>
-            </article>
-
-            <article class="flow-slide" data-flow-slide data-tab="Recover" role="tabpanel" aria-label="Scenario 5: recovering an old project on a new computer">
-              <div class="flow-visual">
-                <figure class="flow-shot">
-                  <img src="../assets/shots/flow-recover.jpg" width="1140" height="570" alt="GIT map list of recoverable repositories">
-                </figure>
-              </div>
-              <div class="flow-copy">
-                <div class="flow-index">05 · New computer</div>
-                <h3>Recover an old project on a new computer</h3>
-                <p>On the new device, open the GIT map. Recoverable repos lists cloud repositories that still exist. Choose Recover as workspace, pick a directory, and continue.</p>
-                <ul class="flow-points">
-                  <li><svg class="icon"><use href="#i-check"></use></svg>Review the repository and update time first</li>
-                  <li><svg class="icon"><use href="#i-check"></use></svg>Non-empty directories warn about overwrites</li>
-                </ul>
-              </div>
-            </article>
-
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="pulse" aria-hidden="true"></span> DeepSeek Harness plugin · v2.1.0</p>
+          <h1>Keep TODOs in the calendar.<br><span class="accent">Turn them into workspaces.</span></h1>
+          <p class="lead">Cloud Big Fish Workspace is a DeepSeek Harness plugin. Write TODOs in the calendar, turn a TODO into a workspace, and give every task its own branch and worktree. With a token configured, TODOs sync to a private cloud calendar repository.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#start">Install plugin <svg class="icon"><use href="#i-arrow"></use></svg></a>
+            <a class="btn btn-ghost" href="#film"><svg class="icon"><use href="#i-play"></use></svg> Watch the 45-second film</a>
           </div>
-          <button class="flow-nav flow-nav-prev" data-flow-prev type="button" aria-label="Previous scenario"><svg class="icon icon-flip"><use href="#i-arrow"></use></svg></button>
-          <button class="flow-nav flow-nav-next" data-flow-next type="button" aria-label="Next scenario"><svg class="icon"><use href="#i-arrow"></use></svg></button>
-          <div class="flow-progress" aria-hidden="true"><span class="flow-progress-bar" data-flow-progress></span></div>
+          <p class="hero-note">Requires DeepSeek Harness desktop and Git. VS Code and GitHub / GitLab tokens are optional.</p>
+          <ul class="pillars" aria-label="Three core capabilities">
+            <li>
+              <span class="pillar-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
+              <span><strong>Calendar TODOs</strong><span>Double-click a date or select + to add a TODO. Saved TODOs sync to a private cloud calendar repository.</span></span>
+            </li>
+            <li>
+              <span class="pillar-icon"><svg class="icon"><use href="#i-layers"></use></svg></span>
+              <span><strong>Workspace management</strong><span>Turn a TODO into a regular or cloud workspace. Each task gets its own branch and worktree.</span></span>
+            </li>
+            <li>
+              <span class="pillar-icon"><svg class="icon"><use href="#i-sync"></use></svg></span>
+              <span><strong>Device sync</strong><span>Recover a cloud repository from the GIT map on another computer and continue the same project.</span></span>
+            </li>
+          </ul>
         </div>
-        <div class="flow-controls">
-          <div class="flow-tabs" data-flow-tabs role="tablist" aria-label="Choose a scenario"></div>
-          <div class="flow-status" data-flow-status aria-live="polite">01 / 05</div>
+
+        <div class="hero-visual" aria-hidden="true">
+          <div class="app-window">
+            <div class="app-bar">
+              <span class="app-dots"><i></i><i></i><i></i></span>
+              <span class="app-title">DeepSeek Harness</span>
+              <span class="app-badge">Cloud Big Fish Workspace</span>
+            </div>
+            <div class="app-body">
+              <aside class="app-side">
+                <div class="side-label">Panels</div>
+                <div class="side-item active"><svg class="icon"><use href="#i-calendar"></use></svg> Calendar</div>
+                <div class="side-item"><svg class="icon"><use href="#i-map"></use></svg> GIT map</div>
+                <div class="side-item"><svg class="icon"><use href="#i-layers"></use></svg> Workspaces</div>
+                <div class="side-rule"></div>
+                <div class="side-label">Cloud workspaces</div>
+                <div class="side-ws"><i></i>Release flow</div>
+                <div class="side-ws"><i></i>Design system</div>
+              </aside>
+              <div class="app-main">
+                <div class="cal-head"><span>Calendar</span><span class="cal-month">December 2026</span></div>
+                <div class="cal-week"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+                <div class="cal-grid">
+                  <span class="cal-day empty"></span>
+                  <span class="cal-day">1</span><span class="cal-day">2</span><span class="cal-day">3</span><span class="cal-day">4</span><span class="cal-day">5</span><span class="cal-day">6</span>
+                  <span class="cal-day">7</span><span class="cal-day today">8</span><span class="cal-day">9</span><span class="cal-day">10</span><span class="cal-day">11</span><span class="cal-day has-todo">12</span><span class="cal-day">13</span>
+                  <span class="cal-day">14</span><span class="cal-day has-todo">15</span><span class="cal-day">16</span><span class="cal-day">17</span><span class="cal-day">18</span><span class="cal-day">19</span><span class="cal-day">20</span>
+                  <span class="cal-day">21</span><span class="cal-day">22</span><span class="cal-day">23</span><span class="cal-day">24</span><span class="cal-day">25</span><span class="cal-day">26</span><span class="cal-day">27</span>
+                  <span class="cal-day">28</span><span class="cal-day">29</span><span class="cal-day">30</span><span class="cal-day">31</span>
+                </div>
+                <div class="todo-card">
+                  <div class="todo-card-head"><span>December 12</span><span class="todo-badge">+ New TODO</span></div>
+                  <div class="todo-line"><span class="todo-check"></span><span>Collect release checklist</span><span class="todo-state">Open</span></div>
+                  <div class="todo-line"><span class="todo-check"></span><span>Write release notes</span><span class="todo-state">Open</span></div>
+                  <div class="todo-card-foot"><span>Synced to the private cloud calendar</span><span class="mini-primary">Convert to workspace</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="app-float float-a"><span class="status-dot ok"></span> task-release-notes · worktree</div>
+          <div class="app-float float-b"><span class="status-dot ok"></span> PR #42 created, waiting for review</div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="section core" id="core">
-   <div class="wrap">
-    <div class="section-head reveal">
-     <div class="eyebrow">01 / Core capabilities</div>
-     <h2>Not tied to one computer,<br class="br-desktop">and won't disrupt existing projects.</h2>
-     <p class="section-lead">Calendar TODOs, cross-device continuity and parallel branches are not three isolated features but three views of one cloud workspace: capture what needs doing, then turn it into a workspace you can ship.</p>
-    </div>
-    <div class="core-grid">
-     <article class="core-card reveal">
-      <div class="core-top"><span class="core-num">01</span><span class="core-tag">CONTINUITY</span></div>
-      <h3>Continue on another device.</h3>
-      <p>TODOs sync to a private cloud calendar, and projects continue from cloud repositories. Open DSH on another device, register the cloud workspace and continue; every task gets its own branch and worktree.</p>
-      <div class="continuity-visual" aria-hidden="true">
-       <div class="continuity-row">
-        <div class="device"><i class="device-screen"><span></span></i><span class="device-label">Device A</span></div>
-        <div class="continuity-link"><span class="link-line"></span><span class="link-cloud"><svg class="icon"><use href="#i-cloud"></use></svg></span><span class="link-line"></span></div>
-        <div class="device"><i class="device-screen"><span></span></i><span class="device-label">Device B</span></div>
-       </div>
-       <div class="continuity-caption"><span class="status-dot ok"></span> Cloud repository · open and continue</div>
-      </div>
-     </article>
-
-     <article class="core-card reveal" style="--delay:.08s">
-      <div class="core-top"><span class="core-num">02</span><span class="core-tag">CALENDAR TODO</span></div>
-      <h3>Write TODOs in the calendar, and review what you've done.</h3>
-      <p>Double-click a date or use + to add a TODO; it lives in the calendar without creating a workspace. TODOs sync to a private cloud calendar, and workspace lifetimes can still be reviewed by date.</p>
-      <div class="history-visual" aria-hidden="true">
-       <div class="history-head"><span>December 2026</span><span>Last 30 days</span></div>
-       <div class="history-chart">
-        <i style="--h:26%"></i><i style="--h:48%"></i><i style="--h:34%"></i><i style="--h:72%"></i><i style="--h:58%"></i><i style="--h:84%"></i>
-        <i style="--h:46%"></i><i style="--h:66%"></i><i style="--h:38%"></i><i style="--h:78%"></i><i style="--h:54%"></i><i style="--h:88%"></i>
-       </div>
-       <div class="history-todo-line"><span class="history-todo"><svg class="icon"><use href="#i-todo"></use></svg> Prepare the release checklist</span><span class="history-todo"><svg class="icon"><use href="#i-todo"></use></svg> Write release notes</span></div>
-       <div class="history-legend"><span><i class="legend-dot blue"></i> Workspace</span><span><i class="legend-dot teal"></i> Tasks</span><span><i class="legend-dot violet"></i> Archive</span><span><i class="legend-dot amber"></i> TODO</span><span class="history-sync"><i class="status-dot ok"></i> Cloud calendar synced</span></div>
-      </div>
-     </article>
-
-     <article class="core-card reveal" style="--delay:.16s">
-      <div class="core-top"><span class="core-num">03</span><span class="core-tag">PARALLEL</span></div>
-      <h3>Develop in parallel without breaking existing projects.</h3>
-      <p>A workspace maps to a repository; tasks map to isolated branches and worktrees. New ideas go on new branches while the existing project stays stable. Completed tasks can auto-create PR/MRs for review; the plugin never merges for you.</p>
-      <div class="parallel-visual" aria-hidden="true">
-       <div class="parallel-main"><span class="branch-dot"></span><span>main · existing project</span><span class="core-chip">Protected</span></div>
-       <div class="parallel-list">
-        <div class="parallel-row"><span class="branch-dot"></span><span class="parallel-name">task/idea-a</span><span class="parallel-state">worktree</span></div>
-        <div class="parallel-row"><span class="branch-dot"></span><span class="parallel-name">task/idea-b</span><span class="parallel-state">worktree</span></div>
-        <div class="parallel-row"><span class="branch-dot"></span><span class="parallel-name">task/idea-c</span><span class="parallel-state">worktree</span></div>
-       </div>
-       <div class="parallel-caption">Parallel work · no impact on main</div>
-      </div>
-     </article>
-    </div>
-   </div>
-  </section>
-
-  <section class="section problems" id="problems">
-   <div class="wrap">
-    <div class="section-head reveal">
-     <div class="eyebrow">02 / Problems</div>
-     <h2>When projects multiply, workspaces get out of control.</h2>
-     <p class="section-lead">Directories, branches, sessions, and cloud repositories are scattered; handoffs and device switches make it worse.</p>
-    </div>
-    <div class="problem-grid">
-     <article class="problem-card reveal">
-      <span class="problem-num">01</span>
-      <span class="card-icon"><svg class="icon"><use href="#i-folder"></use></svg></span>
-      <h3>Scattered projects</h3>
-      <p>Code locally, repository in the cloud, tasks in conversations. Switch computers and the relationship breaks.</p>
-     </article>
-     <article class="problem-card reveal" style="--delay:.08s">
-      <span class="problem-num">02</span>
-      <span class="card-icon"><svg class="icon"><use href="#i-branch"></use></svg></span>
-      <h3>Disconnected branches</h3>
-      <p>Tasks aren't tied to branches and worktrees; after switching around, you lose track of which code belongs to which conversation.</p>
-     </article>
-     <article class="problem-card reveal" style="--delay:.16s">
-      <span class="problem-num">03</span>
-      <span class="card-icon"><svg class="icon"><use href="#i-todo"></use></svg></span>
-      <h3>TODOs and state don't travel</h3>
-      <p>TODOs live in chats, branches hide locally, repository status depends on memory — switch computers and it all falls apart.</p>
-     </article>
-    </div>
-    <p class="solution-line reveal"><span>Cloud Big Fish Workspace brings these relationships into one workflow:</span> workspace = repository, task = branch, calendar = TODOs and lifetime, GIT map = cloud status.</p>
-   </div>
-  </section>
-
-  <section class="section features" id="features">
-   <div class="wrap">
-    <div class="section-head reveal">
-     <div class="eyebrow">03 / Capabilities</div>
-     <h2>From a single TODO,<br class="br-desktop">to recovering a workspace.</h2>
-     <p class="section-lead">The plugin only manages workspaces you explicitly mark as cloud workspaces; regular workspaces are never initialized as Git repositories or written with markers. Calendar TODOs are independent of workspaces — you can write and sync them without a project.</p>
-    </div>
-
-    <div class="bento">
-     <article class="bento-card span-7 reveal">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-cloud"></use></svg></span>
-       <span class="bento-tag">CREATE</span>
-      </div>
-      <h3>Create cloud workspace</h3>
-      <p>Choose a directory, initialize or adopt Git; if there is no <code>.git</code> , link an existing cloud repository or create a new GitHub repository.</p>
-      <div class="flow-visual" aria-hidden="true">
-       <div class="flow-node"><span class="flow-icon"><svg class="icon"><use href="#i-folder"></use></svg></span><span>Project directory</span><span class="flow-sub">Local</span></div>
-       <span class="flow-arrow"><svg class="icon"><use href="#i-arrow"></use></svg></span>
-       <div class="flow-node"><span class="flow-icon"><svg class="icon"><use href="#i-branch"></use></svg></span><span>Git Repository</span><span class="flow-sub">Initialize / adopt</span></div>
-       <span class="flow-arrow"><svg class="icon"><use href="#i-arrow"></use></svg></span>
-       <div class="flow-node accent"><span class="flow-icon"><svg class="icon"><use href="#i-github"></use></svg></span><span>Cloud repository</span><span class="flow-sub">Private · optional</span></div>
-      </div>
-      <div class="bento-foot"><span class="mini-pill"><svg class="icon"><use href="#i-lock"></use></svg> Private by default</span><span class="mini-pill"><svg class="icon"><use href="#i-sync"></use></svg> Existing remotes untouched</span></div>
-     </article>
-
-     <article class="bento-card span-5 reveal" style="--delay:.06s">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-todo"></use></svg></span>
-       <span class="bento-tag">CALENDAR TODO</span>
-      </div>
-      <h3>Calendar TODOs and cloud sync</h3>
-      <p>Double-click a date or use + to add a TODO; it appears on that day immediately. TODOs sync to a private cloud calendar, and conflicts ask you to overwrite, save a copy or discard. Cloud workspace lifetimes can still be reviewed by date.</p>
-      <div class="mini-calendar" aria-hidden="true">
-       <div class="mini-cal-head"><span>December 2026</span><span class="mini-cal-legend"><i></i> Cloud workspace <i class="amber"></i> TODO</span></div>
-       <div class="mini-cal-grid">
-        <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
-        <span></span><span>1</span><span>2</span><span class="has-bar"><i class="b1"></i>3</span><span class="has-bar"><i class="b1"></i>4</span><span>5</span><span>6</span>
-        <span>7</span><span class="has-bar today"><i class="b1"></i>8</span><span class="has-bar"><i class="b1"></i>9</span><span class="has-bar"><i class="b1"></i><i class="b2"></i>10</span><span class="has-bar"><i class="b2"></i>11</span><span class="has-todo">12<i class="td"></i></span><span>13</span>
-        <span>14</span><span class="has-bar"><i class="b3"></i>15</span><span class="has-bar"><i class="b3"></i>16</span><span class="has-bar"><i class="b3"></i>17</span><span>18</span><span>19</span><span>20</span>
-        <span>21</span><span class="has-bar"><i class="b2"></i>22</span><span class="has-bar"><i class="b2"></i>23</span><span class="has-todo">24<i class="td"></i></span><span>25</span><span>26</span><span>27</span>
-       </div>
-       <div class="mini-cal-todos"><span class="mini-todo"><svg class="icon"><use href="#i-todo"></use></svg>Prepare the release checklist</span><span class="mini-sync"><span class="status-dot ok"></span> Cloud calendar synced</span></div>
-      </div>
-      <div class="bento-foot"><span class="mini-pill">Double-click to add</span><span class="mini-pill">Local calendar is exportable</span></div>
-     </article>
-
-     <article class="bento-card span-5 reveal">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-map"></use></svg></span>
-       <span class="bento-tag">MAP</span>
-      </div>
-      <h3>GIT map</h3>
-      <p>Classify workspaces by GitHub, GitLab, other cloud, local-only Git; search cloud repositories on demand, mark repositories created or adopted by the plugin, and inspect sync status plus background task progress.</p>
-      <div class="map-visual" aria-hidden="true">
-       <div class="map-row"><span class="status-dot ok"></span><span class="map-name">Cloud Big Fish Workspace</span><span class="chip chip-cloud">GitHub</span><span class="map-state">Connected</span></div>
-       <div class="map-row"><span class="status-dot ok"></span><span class="map-name">Design system</span><span class="chip chip-soft">GitLab</span><span class="map-state">Connected</span></div>
-       <div class="map-row"><span class="status-dot local"></span><span class="map-name">Experimental</span><span class="chip chip-soft">Local only</span><span class="map-state">Unsynced</span></div>
-       <div class="map-row recoverable"><span class="status-dot warn"></span><span class="map-name">Old experiment</span><span class="chip chip-warn">Recoverable</span><span class="map-state">Repository still exists</span></div>
-      </div>
-      <div class="bento-foot"><span class="mini-pill">On-demand search</span><span class="mini-pill">30 sec cache</span><span class="mini-pill">Background tasks</span></div>
-     </article>
-
-     <article class="bento-card span-3 reveal" style="--delay:.06s">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-branch"></use></svg></span>
-       <span class="bento-tag">BRANCH</span>
-      </div>
-      <h3>Task branches and worktrees</h3>
-      <p>Each task gets an independent branch name (an AI summary of the first prompt); opening a task creates a worktree so conversations, branches, and directories map one-to-one.</p>
-      <div class="branch-visual" aria-hidden="true">
-       <div class="branch-line"></div>
-       <div class="branch-node"><span class="branch-dot"></span><span class="branch-label">main</span></div>
-       <div class="branch-node offset"><span class="branch-dot"></span><span class="branch-label">task/pages</span></div>
-       <div class="branch-node offset2"><span class="branch-dot"></span><span class="branch-label">task/calendar</span></div>
-       <div class="branch-worktree">worktree · Isolated directory</div>
-      </div>
-     </article>
-
-     <article class="bento-card span-4 reveal" style="--delay:.1s">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-todo"></use></svg></span>
-       <span class="bento-tag">CONVERT</span>
-      </div>
-      <h3>Convert TODO to a workspace</h3>
-      <p>A calendar TODO can be converted directly into a regular or cloud workspace; pick a folder and confirm whether to initialize Git. The TODO becomes read-only converted history only after the workspace is actually created.</p>
-      <div class="todo-convert-visual" aria-hidden="true">
-       <div class="todo-node"><span class="todo-node-icon"><svg class="icon"><use href="#i-todo"></use></svg></span><span>Prepare the release checklist</span><span class="todo-tag">TODO</span></div>
-       <span class="convert-arrow"><svg class="icon"><use href="#i-arrow"></use></svg></span>
-       <div class="workspace-node"><span class="workspace-node-icon"><svg class="icon"><use href="#i-layers"></use></svg></span><span>Cloud Big Fish Workspace</span><span class="chip chip-cloud">Cloud</span></div>
-       <div class="convert-note"><span class="status-dot ok"></span> Converted · kept as history</div>
-      </div>
-      <div class="bento-foot"><span class="mini-pill">Regular / cloud workspace</span><span class="mini-pill">Folder and Git confirmed</span></div>
-     </article>
-
-     <article class="bento-card span-4 reveal" style="--delay:.12s">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-recover"></use></svg></span>
-       <span class="bento-tag">RECOVER</span>
-      </div>
-      <h3>Repository recovery</h3>
-      <p>Deleting a workspace registration does not delete its cloud repository. Search for leftover repositories in the GIT map and choose “Recover as workspace” to continue from history.</p>
-      <div class="recover-visual" aria-hidden="true">
-       <div class="recover-step done"><span class="recover-dot"></span>Workspace deleted</div>
-       <div class="recover-step"><span class="recover-dot"></span>Repository still in cloud</div>
-       <div class="recover-step accent"><span class="recover-dot"></span>Recover as workspace</div>
-      </div>
-     </article>
-
-     <article class="bento-card span-4 reveal">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-code"></use></svg></span>
-       <span class="bento-tag">OPEN</span>
-      </div>
-      <h3>Open in VS Code</h3>
-      <p>Open the task's branch worktree directly from the task row. The plugin tries the configured command, <code>code</code>, macOS app bundle, and explains how to install VS Code if none is found.</p>
-      <div class="editor-visual" aria-hidden="true">
-       <div class="editor-bar"><i></i><i></i><i></i><span>task/pages — worktree</span></div>
-       <div class="editor-body">
-        <div class="editor-line"><span>1</span><em>const</em> workspace = <b>createCloudWorkspace</b>();</div>
-        <div class="editor-line"><span>2</span><em>await</em> workspace.openInVSCode();</div>
-        <div class="editor-line"><span>3</span><span class="editor-cursor"></span></div>
-       </div>
-      </div>
-      <div class="bento-foot"><span class="mini-pill">Task row button</span><span class="mini-pill">Automatic fallback</span></div>
-     </article>
-
-     <article class="bento-card span-4 reveal" style="--delay:.06s">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-sync"></use></svg></span>
-       <span class="bento-tag">LIFECYCLE</span>
-      </div>
-      <h3>Convert and revert</h3>
-      <p>A regular workspace can be converted to a cloud workspace, and a cloud workspace can be reverted. Reverting stops calendar tracking, removes the cloud marker and origin, but keeps local Git.</p>
-      <div class="toggle-visual" aria-hidden="true">
-       <div class="toggle-row"><span>Regular workspace</span><span class="toggle-switch on"><i></i></span><span>Cloud workspace</span></div>
-       <div class="toggle-note">Convert / revert · local repository retained</div>
-      </div>
-      <div class="bento-foot"><span class="mini-pill">Explicit action</span><span class="mini-pill">No silent rewrites</span></div>
-     </article>
-
-     <article class="bento-card span-4 reveal" style="--delay:.12s">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-shield"></use></svg></span>
-       <span class="bento-tag">GUARD</span>
-      </div>
-      <h3>Credentials and boundaries</h3>
-      <p>GitHub and GitLab tokens are stored in the DSH credential store and injected as a temporary HTTP header on push; exported configuration does not contain the token. Existing remotes are never rewritten.</p>
-      <div class="guard-visual" aria-hidden="true">
-       <div class="guard-shield"><svg class="icon"><use href="#i-shield"></use></svg></div>
-       <div class="guard-rows">
-        <div><span class="guard-dot"></span>Credential store</div>
-        <div><span class="guard-dot"></span>Temporary header injection</div>
-        <div><span class="guard-dot"></span>No token in exports</div>
-       </div>
-      </div>
-     </article>
-
-     <article class="bento-card span-4 reveal">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-review"></use></svg></span>
-       <span class="bento-tag">REVIEW</span>
-      </div>
-      <h3>Auto-create review requests</h3>
-      <p>Each cloud workspace can enable automatic review. When a task completes with code changes, the plugin pushes its branch and creates or reuses a GitHub PR / GitLab MR. It only creates the request; it never merges.</p>
-      <div class="review-visual" aria-hidden="true">
-       <div class="review-head"><span class="review-icon"><svg class="icon"><use href="#i-review"></use></svg></span><span>Pull Request #42</span><span class="status-pill warn">In review</span></div>
-       <div class="review-branch">task-release-notes → main</div>
-       <div class="review-toggle"><span class="toggle-switch on"><i></i></span><span>Auto-create review request: On</span></div>
-       <div class="review-gitlab"><svg class="icon"><use href="#i-gitlab"></use></svg>GitLab Merge Request works too</div>
-      </div>
-      <div class="bento-foot"><span class="mini-pill">GitHub PR</span><span class="mini-pill">GitLab MR</span><span class="mini-pill">Never auto-merges</span></div>
-     </article>
-
-     <article class="bento-card span-4 reveal" style="--delay:.12s">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-lock"></use></svg></span>
-       <span class="bento-tag">LOCAL</span>
-      </div>
-      <h3>Local calendar and backups</h3>
-      <p>With cloud sync off, TODOs stay on this machine; export or import a JSON backup from configuration. The same TODO edited on two devices is never overwritten silently.</p>
-      <div class="local-calendar-visual" aria-hidden="true">
-       <div class="local-row"><span class="toggle-switch"><i></i></span><span>Local calendar (no cloud sync)</span></div>
-       <div class="local-conflict"><span>Conflict handling</span><span class="conflict-pill">Overwrite cloud</span><span class="conflict-pill">Save a copy</span><span class="conflict-pill">Discard local edits</span></div>
-       <div class="local-backup"><svg class="icon"><use href="#i-download"></use></svg>Export calendar · Import calendar</div>
-      </div>
-      <div class="bento-foot"><span class="mini-pill">localCalendar</span><span class="mini-pill">JSON export / import</span></div>
-     </article>
-
-     <article class="bento-card span-12 cleanup-card reveal">
-      <div class="bento-head">
-       <span class="card-icon"><svg class="icon"><use href="#i-recover"></use></svg></span>
-       <span class="bento-tag">CLEANUP</span>
-      </div>
-      <div class="cleanup-grid">
-       <div class="cleanup-copy">
-        <h3>Archived cleanup and background tasks</h3>
-        <p>Deleting an archived task stops activity, removes the worktree, local and remote branches, and retries session/remote cleanup in the background. The GIT map lists background task progress and lets you stop it.</p>
-        <div class="bento-foot"><span class="mini-pill">Unmerged branch needs confirmation</span><span class="mini-pill">Shared branches protected</span><span class="mini-pill">Background retry</span></div>
-       </div>
-       <div class="cleanup-visual" aria-hidden="true">
-        <div class="cleanup-row"><span class="cleanup-source">Archived task</span><span class="cleanup-arrow">→</span><span class="cleanup-chip">worktree</span><span class="cleanup-chip">branch</span><span class="cleanup-chip">session</span></div>
-        <div class="cleanup-progress"><span>Background cleanup</span><span class="cleanup-track"><i></i></span><span class="cleanup-stop">Stoppable</span></div>
-        <div class="cleanup-note">Unmerged / dirty worktree needs explicit confirmation</div>
-       </div>
-      </div>
-     </article>
-    </div>
-   </div>
-  </section>
-
-  <section class="section preview-section" id="preview">
-   <div class="wrap">
-    <div class="section-head reveal">
-     <div class="eyebrow">04 / Interface</div>
-     <h2>Calendar, GIT map, workspaces—<br class="br-desktop">all in the sidebar.</h2>
-     <p class="section-lead">Not another dashboard, but a workflow embedded in DeepSeek Harness. The panels below are illustrative.</p>
-    </div>
-
-    <div class="demo-wrap reveal">
-     <div class="demo-tabs" role="tablist" aria-label="Interface preview">
-      <button class="demo-tab active" id="tab-calendar" role="tab" aria-selected="true" aria-controls="panel-calendar" type="button"><svg class="icon"><use href="#i-calendar"></use></svg> Calendar</button>
-      <button class="demo-tab" id="tab-map" role="tab" aria-selected="false" aria-controls="panel-map" tabindex="-1" type="button"><svg class="icon"><use href="#i-map"></use></svg> GIT map</button>
-      <button class="demo-tab" id="tab-workspace" role="tab" aria-selected="false" aria-controls="panel-workspace" tabindex="-1" type="button"><svg class="icon"><use href="#i-layers"></use></svg> Workspace</button>
-      <span class="demo-tab-note">Illustrative UI · not a screenshot</span>
-     </div>
-
-     <div class="demo-window">
-      <div class="demo-titlebar">
-       <div class="demo-dots"><i></i><i></i><i></i></div>
-       <span class="demo-title">Cloud Big Fish Workspace · DeepSeek Harness</span>
-       <span class="demo-env">Local</span>
-      </div>
-      <div class="demo-body">
-       <aside class="demo-side" aria-label="Workspace list illustration">
-        <div class="demo-side-brand"><img src="../assets/icon.svg" width="24" height="24" alt=""><span>Workspace</span></div>
-        <div class="demo-side-label">Cloud workspace</div>
-        <div class="demo-side-item active">
-         <div class="demo-side-row"><span class="status-dot ok"></span><span>Cloud Big Fish Workspace</span><span class="chip chip-cloud">Cloud</span></div>
-         <div class="demo-side-meta">Created Dec 08 · 3 tasks</div>
+    <section class="section film" id="film">
+      <div class="wrap wrap-narrow">
+        <div class="section-head">
+          <p class="eyebrow">Promo film · 45 seconds</p>
+          <h2>45-second promo film</h2>
+          <p class="section-lead">The film shows calendar TODOs, private cloud-calendar sync, converting a TODO into a workspace, task branches and worktrees, auto-created PRs and MRs, and recovering a workspace from the GIT map.</p>
         </div>
-        <div class="demo-side-item">
-         <div class="demo-side-row"><span class="status-dot ok"></span><span>Design system</span><span class="chip chip-cloud">Cloud</span></div>
-         <div class="demo-side-meta">Created Nov 21 · 2 tasks</div>
+        <div class="film-player" data-film>
+          <video class="film-video" poster="../assets/promo-en-poster.jpg" preload="none" playsinline data-film-video aria-label="Cloud Big Fish Workspace promo film">
+            <source src="../assets/promo-en.mp4" type="video/mp4">
+            Your browser cannot play video. You can <a href="../assets/promo-en.mp4">download the film</a>.
+          </video>
+          <button class="film-play" type="button" data-film-play aria-label="Play the promo film">
+            <span class="film-play-ring" aria-hidden="true"></span>
+            <svg class="icon"><use href="#i-play"></use></svg>
+            <span class="film-play-label">Play the film</span>
+          </button>
         </div>
-        <div class="demo-side-label">Regular workspace</div>
-        <div class="demo-side-item">
-         <div class="demo-side-row"><span class="status-dot local"></span><span>Temporary notes</span><span class="chip chip-soft">Regular</span></div>
-         <div class="demo-side-meta">No Git initialization</div>
+        <p class="film-caption">English promo film · 45 seconds · 1080p · v2.1.0</p>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">01 / Features</p>
+          <h2>From a TODO to a review request.</h2>
+          <p class="section-lead">These features are available in v2.1.0. Regular workspaces stay unchanged; automation applies only to cloud workspaces that you create, convert, or recover.</p>
         </div>
-        <div class="demo-side-divider"></div>
-        <div class="demo-side-panel active"><svg class="icon"><use href="#i-calendar"></use></svg> Calendar</div>
-        <div class="demo-side-panel"><svg class="icon"><use href="#i-map"></use></svg> GIT map</div>
-        <div class="demo-side-panel"><svg class="icon"><use href="#i-layers"></use></svg> Workspace</div>
-       </aside>
-
-       <div class="demo-main">
-        <section class="demo-panel" id="panel-calendar" role="tabpanel" aria-labelledby="tab-calendar">
-         <div class="panel-head">
-          <div>
-           <div class="panel-eyebrow">CALENDAR</div>
-           <h3>TODOs and workspace lifecycle</h3>
-          </div>
-          <div class="panel-controls"><span class="month-pill">‹</span><span class="month-pill strong">December 2026</span><span class="month-pill">›</span><span class="month-pill todo-pill">+ Add TODO</span></div>
-         </div>
-         <div class="calendar-legend"><span><i class="legend-dot blue"></i> Cloud workspace</span><span><i class="legend-dot teal"></i> Tasks</span><span><i class="legend-dot violet"></i> Archive</span><span><i class="legend-dot amber"></i> TODO</span><span class="legend-note">Double-click a date to add a TODO</span></div>
-         <div class="big-calendar">
-          <div class="big-week"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-          <div class="big-days">
-           <div class="big-day"></div>
-           <div class="big-day"><span class="daynum">1</span></div>
-           <div class="big-day"><span class="daynum">2</span></div>
-           <div class="big-day"><span class="daynum">3</span><i class="life-bar b1" style="--w:88%">Cloud Big Fish</i></div>
-           <div class="big-day"><span class="daynum">4</span><i class="life-bar b1" style="--w:88%">Cloud Big Fish</i></div>
-           <div class="big-day"><span class="daynum">5</span></div>
-           <div class="big-day"><span class="daynum">6</span></div>
-           <div class="big-day"><span class="daynum">7</span></div>
-           <div class="big-day today"><span class="daynum">8</span><i class="life-bar b1" style="--w:88%">Cloud Big Fish</i><i class="life-bar b3" style="--w:44%">docs-site</i></div>
-           <div class="big-day"><span class="daynum">9</span><i class="life-bar b1" style="--w:88%">Cloud Big Fish</i><i class="life-bar b3" style="--w:52%">docs-site</i></div>
-           <div class="big-day"><span class="daynum">10</span><i class="life-bar b1" style="--w:70%">Cloud Big Fish</i><i class="life-bar b2" style="--w:64%">Design system</i></div>
-           <div class="big-day"><span class="daynum">11</span><i class="life-bar b2" style="--w:72%">Design system</i></div>
-           <div class="big-day"><span class="daynum">12</span><span class="cal-todo-add">+</span><span class="cal-todo"><svg class="icon"><use href="#i-todo"></use></svg>Prepare the release checklist</span></div>
-           <div class="big-day"><span class="daynum">13</span></div>
-           <div class="big-day"><span class="daynum">14</span></div>
-           <div class="big-day"><span class="daynum">15</span><i class="life-bar b3" style="--w:58%">docs-site</i><span class="cal-todo"><svg class="icon"><use href="#i-todo"></use></svg>Write release notes</span></div>
-           <div class="big-day"><span class="daynum">16</span><i class="life-bar b3" style="--w:66%">docs-site</i></div>
-           <div class="big-day"><span class="daynum">17</span><i class="life-bar b3" style="--w:72%">docs-site</i></div>
-           <div class="big-day"><span class="daynum">18</span><span class="cal-todo"><svg class="icon"><use href="#i-todo"></use></svg>Back up local calendar</span></div>
-           <div class="big-day"><span class="daynum">19</span></div>
-           <div class="big-day"><span class="daynum">20</span></div>
-           <div class="big-day"><span class="daynum">21</span><i class="life-bar b2" style="--w:60%">Design system</i></div>
-           <div class="big-day"><span class="daynum">22</span><i class="life-bar b2" style="--w:68%">Design system</i></div>
-           <div class="big-day"><span class="daynum">23</span><i class="life-bar b2" style="--w:74%">Design system</i></div>
-           <div class="big-day"><span class="daynum">24</span><span class="cal-todo"><svg class="icon"><use href="#i-todo"></use></svg>Test GitLab MRs</span></div>
-           <div class="big-day"><span class="daynum">25</span></div>
-           <div class="big-day"><span class="daynum">26</span></div>
-           <div class="big-day"><span class="daynum">27</span></div>
-           <div class="big-day"><span class="daynum">28</span><i class="life-bar b4" style="--w:40%">Experimental</i></div>
-           <div class="big-day"><span class="daynum">29</span><i class="life-bar b4" style="--w:46%">Experimental</i></div>
-           <div class="big-day"><span class="daynum">30</span></div>
-           <div class="big-day"><span class="daynum">31</span></div>
-          </div>
-         </div>
-         <div class="calendar-drawer">
-          <div class="drawer-head">
-           <div><span class="drawer-title">Cloud Big Fish Workspace</span><span class="chip chip-cloud">Cloud</span></div>
-           <span class="drawer-close">×</span>
-          </div>
-          <div class="drawer-meta">Created Dec 08 · expected archive Mar 08 · 3 tasks · 2 TODOs</div>
-          <div class="drawer-task"><span class="drawer-task-name"><svg class="icon"><use href="#i-branch"></use></svg> Set up GitHub Pages</span><span class="chip chip-branch">task/pages</span><span class="drawer-open">Open conversation →</span></div>
-          <div class="drawer-task"><span class="drawer-task-name"><svg class="icon"><use href="#i-branch"></use></svg> Improve calendar view</span><span class="chip chip-branch">task/calendar</span><span class="drawer-open">Open conversation →</span></div>
-          <div class="drawer-task"><span class="drawer-task-name"><svg class="icon"><use href="#i-branch"></use></svg> Connect GIT map</span><span class="chip chip-branch">task/git-map</span><span class="drawer-open">Open conversation →</span></div>
-          <div class="drawer-todos">
-           <div class="drawer-todo-head"><span>TODOs</span><span class="drawer-sync"><svg class="icon"><use href="#i-sync"></use></svg> Cloud calendar synced</span></div>
-           <div class="drawer-todo"><span class="drawer-todo-name"><svg class="icon"><use href="#i-todo"></use></svg> Prepare the release checklist</span><span class="drawer-open">Convert to workspace →</span></div>
-           <div class="drawer-todo"><span class="drawer-todo-name"><svg class="icon"><use href="#i-todo"></use></svg> Write release notes</span><span class="drawer-open">Edit</span></div>
-          </div>
-         </div>
-        </section>
-
-        <section class="demo-panel" id="panel-map" role="tabpanel" aria-labelledby="tab-map" hidden>
-         <div class="panel-head">
-          <div>
-           <div class="panel-eyebrow">GIT MAP</div>
-           <h3>Local and cloud status</h3>
-          </div>
-          <button class="sync-btn" type="button"><svg class="icon"><use href="#i-sync"></use></svg> Sync</button>
-         </div>
-         <div class="map-toolbar">
-          <div class="filter-chips"><span class="filter-chip active">All</span><span class="filter-chip">Cloud workspace</span><span class="filter-chip">Recoverable</span><span class="filter-chip">Local only</span></div>
-          <div class="search-mock"><svg class="icon"><use href="#i-search"></use></svg><span>Search cloud repositories</span></div>
-         </div>
-         <div class="repo-grid">
-          <article class="repo-card">
-           <div class="repo-top"><span class="repo-icon"><svg class="icon"><use href="#i-github"></use></svg></span><span class="chip chip-cloud">Plugin-created</span><span class="status-pill ok">Connected</span></div>
-           <h4>Cloud Big Fish Workspace</h4>
-           <p class="repo-meta">GitHub · sherry0429/dsh-dafeiyu-workspace</p>
-           <div class="repo-foot"><span class="repo-branch">main</span><span class="repo-action">Link workspace</span></div>
+        <div class="feature-grid">
+          <article class="feature-card feature-wide">
+            <div class="feature-copy">
+              <span class="feature-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
+              <h3>Calendar TODOs and cloud sync</h3>
+              <p>Keep TODOs in the DSH calendar and sync them to a private cloud calendar repository when needed. You choose how conflicts are handled.</p>
+              <div class="tag-row"><span class="tag">Double-click to add</span><span class="tag">Private cloud calendar</span><span class="tag">localCalendar</span></div>
+            </div>
+            <ul class="fact-list">
+              <li>Double-click a date or select + to create a TODO. Enter a name, description, and date; there is no end time.</li>
+              <li>With a GitHub token configured, TODOs sync to the private cloud calendar repository <code>dsh-dafeiyu-calendar</code>.</li>
+              <li>If the same TODO changes on two devices, choose to overwrite the cloud copy, save a copy, or discard the local change.</li>
+              <li>Enable <code>localCalendar</code> to keep TODOs on this machine only. Export and import JSON from the configuration page.</li>
+            </ul>
           </article>
-          <article class="repo-card">
-           <div class="repo-top"><span class="repo-icon"><svg class="icon"><use href="#i-github"></use></svg></span><span class="chip chip-soft">Plugin-adopted</span><span class="status-pill ok">Connected</span></div>
-           <h4>docs-site</h4>
-           <p class="repo-meta">GitHub · sherry0429/docs-site</p>
-           <div class="repo-foot"><span class="repo-branch">main</span><span class="repo-action">Open GIT map</span></div>
-          </article>
-          <article class="repo-card">
-           <div class="repo-top"><span class="repo-icon"><svg class="icon"><use href="#i-branch"></use></svg></span><span class="chip chip-soft">GitLab</span><span class="status-pill ok">Connected</span></div>
-           <h4>Design system</h4>
-           <p class="repo-meta">GitLab · Linked remote</p>
-           <div class="repo-foot"><span class="repo-branch">main</span><span class="repo-action">View workspace</span></div>
-          </article>
-          <article class="repo-card recoverable">
-           <div class="repo-top"><span class="repo-icon"><svg class="icon"><use href="#i-github"></use></svg></span><span class="chip chip-warn">Recoverable</span><span class="status-pill warn">Unlinked</span></div>
-           <h4>old-experiment</h4>
-           <p class="repo-meta">GitHub · Deleted workspace registration</p>
-           <div class="repo-foot"><span class="repo-branch">main</span><span class="repo-action strong">Recover as workspace →</span></div>
-          </article>
-         </div>
-         <div class="map-summary">
-          <div><span class="summary-num">3</span><span class="summary-label">Cloud workspace</span></div>
-          <div><span class="summary-num">2</span><span class="summary-label">GitHub Repository</span></div>
-          <div><span class="summary-num">1</span><span class="summary-label">Recoverable</span></div>
-          <div><span class="summary-num">1</span><span class="summary-label">Local only</span></div>
-         </div>
-         <div class="sync-log">
-          <div class="sync-log-head"><span>Recent sync</span><span>This workspace only</span></div>
-          <div class="sync-log-row"><span class="status-dot ok"></span><span class="sync-log-name">Cloud Big Fish Workspace</span><span class="sync-log-state">Synced · 2 minutes ago</span></div>
-          <div class="sync-log-row"><span class="status-dot warn"></span><span class="sync-log-name">docs-site</span><span class="sync-log-state">Waiting to push</span></div>
-         </div>
-         <p class="map-foot-note">Cloud repositories are searched on demand and cached for 30 seconds; the plugin does not enumerate every repository in the account.</p>
-        </section>
 
-        <section class="demo-panel" id="panel-workspace" role="tabpanel" aria-labelledby="tab-workspace" hidden>
-         <div class="panel-head">
-          <div>
-           <div class="panel-eyebrow">WORKSPACES</div>
-           <h3>Workspaces and tasks</h3>
+          <article class="feature-card">
+            <span class="feature-icon"><svg class="icon"><use href="#i-layers"></use></svg></span>
+            <h3>Convert a TODO into a workspace</h3>
+            <p>In the TODO editor, choose a regular workspace or a Cloud Big Fish Workspace, then select a directory and confirm whether to initialize Git. After the workspace is created, the TODO remains as read-only history. If you cancel or creation fails, the TODO stays unchanged.</p>
+            <div class="tag-row"><span class="tag">Regular workspace</span><span class="tag">Cloud workspace</span><span class="tag">Read-only history</span></div>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon"><svg class="icon"><use href="#i-branch"></use></svg></span>
+            <h3>Task branches and worktrees</h3>
+            <p>Each task gets its own branch and worktree. The branch name comes from an AI summary of the first prompt. The worktree is created when you open the task.</p>
+            <div class="tag-row"><span class="tag">task-release-notes</span><span class="tag">worktree</span></div>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon"><svg class="icon"><use href="#i-review"></use></svg></span>
+            <h3>Automatic review requests</h3>
+            <p>Automatic review is a per-workspace setting. When a task finishes with code changes, the plugin pushes the branch and creates or reuses a GitHub PR or GitLab MR. It does not merge automatically. It requires the corresponding remote and token.</p>
+            <div class="tag-row"><span class="tag">GitHub PR</span><span class="tag">GitLab MR</span><span class="tag">No automatic merge</span></div>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-icon"><svg class="icon"><use href="#i-terminal"></use></svg></span>
+            <h3>Open a task in VS Code</h3>
+            <p>A task row can open its worktree directly in VS Code. The plugin tries the configured command, the <code>code</code> command, and the macOS app bundle in that order. If none is found, it shows an installation hint.</p>
+            <div class="tag-row"><span class="tag">Optional</span><span class="tag">worktree</span></div>
+          </article>
+
+          <article class="feature-card feature-wide">
+            <div class="feature-copy">
+              <span class="feature-icon"><svg class="icon"><use href="#i-map"></use></svg></span>
+              <h3>GIT map</h3>
+              <p>Review cloud status for your workspaces and search, link, recover, or clean up repositories from one panel.</p>
+              <div class="tag-row"><span class="tag">GitHub</span><span class="tag">GitLab</span><span class="tag">Other remotes</span><span class="tag">Local Git</span></div>
+            </div>
+            <ul class="fact-list">
+              <li>Groups workspaces by GitHub, GitLab, other remotes, and local Git.</li>
+              <li>Searches GitHub cloud repositories on demand and caches results for 30 seconds.</li>
+              <li>Links a found repository to an existing local directory or recovers it as a new workspace.</li>
+              <li>Shows background tasks. You can stop or retry them.</li>
+              <li>When you clean up an archived task, the plugin removes its worktree and branches. An unmerged branch requires confirmation first.</li>
+              <li>Deleting a workspace registration does not delete the cloud repository. The repository appears in the GIT map as recoverable.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">02 / How to use</p>
+          <h2>Five steps for one task.</h2>
+          <p class="section-lead">Each step happens in the DeepSeek Harness interface. You do not need to type Git commands.</p>
+        </div>
+        <ol class="steps">
+          <li class="step">
+            <span class="step-num">1</span>
+            <div><h3>Write the TODO</h3><p>Double-click a date or select +, then enter a name, description, and date. With a GitHub token configured, the TODO syncs to the private cloud calendar repository.</p></div>
+          </li>
+          <li class="step">
+            <span class="step-num">2</span>
+            <div><h3>Convert it into a workspace</h3><p>In the TODO editor, choose a regular workspace or a Cloud Big Fish Workspace. Select a directory and confirm whether to initialize Git. After the workspace is created, the TODO remains as read-only history.</p></div>
+          </li>
+          <li class="step">
+            <span class="step-num">3</span>
+            <div><h3>Break the work into tasks</h3><p>Each task gets its own branch and worktree. The branch name comes from an AI summary of the first prompt. The worktree is created when you open the task.</p></div>
+          </li>
+          <li class="step">
+            <span class="step-num">4</span>
+            <div><h3>Enable automatic review</h3><p>Turn on automatic review for the cloud workspace. When a task finishes with code changes, the plugin creates or reuses a GitHub PR or GitLab MR. It does not merge automatically.</p></div>
+          </li>
+          <li class="step">
+            <span class="step-num">5</span>
+            <div><h3>Continue on another computer</h3><p>Open the GIT map, search for the leftover cloud repository, and choose Recover as workspace with a target directory. Deleting a workspace registration does not delete the cloud repository.</p></div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section install" id="start">
+      <div class="wrap install-grid">
+        <div>
+          <div class="section-head">
+            <p class="eyebrow">03 / Install</p>
+            <h2>Install the plugin</h2>
+            <p class="section-lead">Requires DeepSeek Harness desktop and Git. VS Code and GitHub / GitLab tokens are optional.</p>
           </div>
-          <div class="panel-controls"><span class="month-pill strong">All</span><span class="month-pill">Cloud workspace</span></div>
-         </div>
-         <div class="ws-list">
-          <article class="ws-card active">
-           <div class="ws-card-head">
-            <div class="ws-card-title"><span class="status-dot ok"></span><span>Cloud Big Fish Workspace</span><span class="chip chip-cloud">Cloud</span><span class="chip chip-soft">GitHub</span></div>
-            <span class="ws-actions">···</span>
-           </div>
-           <div class="ws-card-meta">Created 2026.12.08 · branches 3 · worktrees 3</div>
-           <div class="ws-task-row"><span class="ws-task-name"><svg class="icon"><use href="#i-branch"></use></svg> Set up GitHub Pages</span><span class="chip chip-branch">task/pages</span><span class="vscode-btn">VS Code</span></div>
-           <div class="ws-task-row"><span class="ws-task-name"><svg class="icon"><use href="#i-branch"></use></svg> Improve calendar view</span><span class="chip chip-branch">task/calendar</span><span class="vscode-btn">VS Code</span></div>
-           <div class="ws-task-row"><span class="ws-task-name"><svg class="icon"><use href="#i-branch"></use></svg> Connect GIT map</span><span class="chip chip-branch">task/git-map</span><span class="vscode-btn">VS Code</span></div>
-          </article>
-          <article class="ws-card">
-           <div class="ws-card-head">
-            <div class="ws-card-title"><span class="status-dot ok"></span><span>Design system</span><span class="chip chip-cloud">Cloud</span><span class="chip chip-soft">GitLab</span></div>
-            <span class="ws-actions">···</span>
-           </div>
-           <div class="ws-card-meta">Created 2026.11.21 · branches 2 · worktrees 2</div>
-           <div class="ws-task-row"><span class="ws-task-name"><svg class="icon"><use href="#i-branch"></use></svg> Update design tokens</span><span class="chip chip-branch">task/tokens</span><span class="vscode-btn">VS Code</span></div>
-           <div class="ws-task-row"><span class="ws-task-name"><svg class="icon"><use href="#i-branch"></use></svg> Component docs</span><span class="chip chip-branch">task/docs</span><span class="vscode-btn">VS Code</span></div>
-          </article>
-          <article class="ws-card regular">
-           <div class="ws-card-head">
-            <div class="ws-card-title"><span class="status-dot local"></span><span>Temporary notes</span><span class="chip chip-soft">Regular</span></div>
-            <span class="ws-actions">···</span>
-           </div>
-           <div class="ws-card-meta">No Git initialization · no calendar tracking · GIT map shows status only</div>
-          </article>
-         </div>
-         <div class="ws-footer">
-          <span class="ws-footer-icon"><svg class="icon"><use href="#i-shield"></use></svg></span>
-          <div>
-           <strong>Regular workspaces stay untouched</strong>
-           <p>No Git initialization, no cloud marker, and no calendar tracking.</p>
+          <ol class="install-steps">
+            <li>
+              <h3>Run the install command</h3>
+              <div class="command">
+                <code id="install-command">npm install dsh-dafeiyu-workspace</code>
+                <button class="copy-btn" type="button" data-copy-target="install-command" data-copy-label="Copy" data-copied-label="Copied" aria-label="Copy the install command">
+                  <svg class="icon"><use href="#i-copy"></use></svg><span>Copy</span>
+                </button>
+              </div>
+            </li>
+            <li>
+              <h3>Enable the plugin</h3>
+              <p>Enable Cloud Big Fish Workspace in the DSH plugin manager.</p>
+            </li>
+            <li>
+              <h3>Configure as needed</h3>
+              <p>In Plugins → Installed plugins → Cloud Big Fish Workspace → Configuration, add tokens as needed. Enable <code>localCalendar</code> if TODOs should stay on this machine.</p>
+            </li>
+            <li>
+              <h3>Start</h3>
+              <p>Create a cloud workspace or convert an existing regular workspace. Then add TODOs in the calendar.</p>
+            </li>
+          </ol>
+          <div class="install-actions">
+            <a class="btn btn-primary" href="https://www.npmjs.com/package/dsh-dafeiyu-workspace">npm page <svg class="icon"><use href="#i-external"></use></svg></a>
+            <a class="btn btn-ghost" href="https://github.com/sherry0429/dsh-dafeiyu-workspace">GitHub repository <svg class="icon"><use href="#i-github"></use></svg></a>
+            <a class="btn btn-ghost" href="https://github.com/sherry0429/dsh-dafeiyu-workspace/blob/main/workspace-calendar/docs/DETAIL.md">Detailed documentation <svg class="icon"><use href="#i-external"></use></svg></a>
           </div>
-         </div>
-         <div class="ws-action-bar">
-          <span class="ws-action primary">Create task</span>
-          <span class="ws-action">Convert workspace</span>
-          <span class="ws-action">Revert</span>
-          <span class="ws-action-note">Actions write or remove cloud capability</span>
-         </div>
-        </section>
-       </div>
+        </div>
+        <aside class="env-card" aria-label="Runtime requirements">
+          <h3>Runtime requirements</h3>
+          <dl class="env-list">
+            <div><dt>Required</dt><dd>DeepSeek Harness desktop, Git</dd></div>
+            <div><dt>Optional</dt><dd>VS Code</dd></div>
+            <div><dt>Optional</dt><dd>GitHub token (create and push repositories, sync the cloud calendar, create PRs)</dd></div>
+            <div><dt>Optional</dt><dd>GitLab token (push branches, create MRs)</dd></div>
+            <div><dt>Version</dt><dd>v2.1.0</dd></div>
+          </dl>
+          <p class="env-note">You can also use the <code>workspace-calendar/</code> directory in this repository as a local bundle.</p>
+        </aside>
       </div>
-     </div>
-     <p class="demo-caption">Illustrative UI: the real panels open in the DSH sidebar and adapt to the theme and window size.</p>
-    </div>
-   </div>
-  </section>
+    </section>
 
-  <section class="section how" id="how">
-   <div class="wrap">
-    <div class="section-head reveal">
-     <div class="eyebrow">05 / How it works</div>
-     <h2>No commands to type.</h2>
-     <p class="section-lead">The plugin handles Git automation on the host; TODOs live in the calendar and can be independent of workspaces. You only choose a directory, confirm the cloud repository, or turn a TODO into a workspace.</p>
-    </div>
-    <div class="how-grid">
-     <div class="steps">
-      <article class="step reveal">
-       <span class="step-num">1</span>
-       <div class="step-body">
-        <h3>Write a TODO in the calendar</h3>
-        <p>Double-click a date or use +, then fill in a name, description and date; it appears on that day immediately and syncs to a private cloud calendar when online.</p>
-       </div>
-      </article>
-      <article class="step reveal" style="--delay:.05s">
-       <span class="step-num">2</span>
-       <div class="step-body">
-        <h3>Choose a cloud workspace</h3>
-        <p>In a new session or the sidebar "Add workspace", choose "Cloud Big Fish Workspace", or convert a TODO into a regular / cloud workspace, then select a directory.</p>
-       </div>
-      </article>
-      <article class="step reveal" style="--delay:.1s">
-       <span class="step-num">3</span>
-       <div class="step-body">
-        <h3>Create the repository and cloud marker</h3>
-        <p>Initialize or adopt Git, generate README / AGENTS.md, and write <code>.dsh-cloud.json</code>; with a token configured, you can create a private GitHub repository.</p>
-       </div>
-      </article>
-      <article class="step reveal" style="--delay:.15s">
-       <span class="step-num">4</span>
-       <div class="step-body">
-        <h3>Move tasks onto branches</h3>
-        <p>Tasks automatically get branch names; opening a task creates a worktree. With a token configured, completed tasks with code changes can auto-create PR / MRs.</p>
-       </div>
-      </article>
-      <article class="step reveal" style="--delay:.2s">
-       <span class="step-num">5</span>
-       <div class="step-body">
-        <h3>Manage from the calendar and GIT map</h3>
-        <p>Handle TODO cloud sync and conflicts, review lifetimes and cloud status, and sync, link, recover, convert, or revert.</p>
-       </div>
-      </article>
-     </div>
+    <section class="section" id="boundaries">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">04 / Boundaries</p>
+          <h2>Safety boundaries</h2>
+          <p class="section-lead">These behaviors stay the same in v2.1.0.</p>
+        </div>
+        <ul class="limit-grid">
+          <li class="limit-card">
+            <span class="limit-icon"><svg class="icon"><use href="#i-folder"></use></svg></span>
+            <div><h3>Regular workspaces stay untouched by default</h3><p>By default, no Git initialization, no <code>.dsh-cloud.json</code> or <code>AGENTS.md</code> marker, and no calendar entry. Task branches can be enabled manually in a regular workspace.</p></div>
+          </li>
+          <li class="limit-card">
+            <span class="limit-icon"><svg class="icon"><use href="#i-lock"></use></svg></span>
+            <div><h3>Tokens stay in the DSH credential store</h3><p>The plugin injects them as a temporary HTTP header when pushing. Exported configuration does not include tokens.</p></div>
+          </li>
+          <li class="limit-card">
+            <span class="limit-icon"><svg class="icon"><use href="#i-cloud"></use></svg></span>
+            <div><h3>Existing remotes are not rewritten</h3><p>New GitHub repositories are private by default. Linking or adopting an existing repository keeps its current remote URL.</p></div>
+          </li>
+          <li class="limit-card">
+            <span class="limit-icon"><svg class="icon"><use href="#i-sync"></use></svg></span>
+            <div><h3>TODO conflicts are never overwritten silently</h3><p>When the same TODO changes on two devices, you choose to overwrite the cloud copy, save a copy, or discard the local change. With <code>localCalendar</code> enabled, TODOs stay on this machine and can be exported or imported as JSON.</p></div>
+          </li>
+          <li class="limit-card">
+            <span class="limit-icon"><svg class="icon"><use href="#i-review"></use></svg></span>
+            <div><h3>Automatic review never merges</h3><p>The plugin only creates or reuses a GitHub PR or GitLab MR. It requires the corresponding remote and token.</p></div>
+          </li>
+          <li class="limit-card">
+            <span class="limit-icon"><svg class="icon"><use href="#i-recover"></use></svg></span>
+            <div><h3>Deleting a registration keeps the repository</h3><p>After you delete a workspace registration, the cloud repository remains and can be recovered from the GIT map.</p></div>
+          </li>
+        </ul>
 
-     <aside class="marker-card reveal" aria-label="Cloud workspace marker example">
-      <div class="marker-head">
-       <span><svg class="icon"><use href="#i-terminal"></use></svg> Repository marker</span>
-       <button class="copy-btn" type="button" data-copy-target="marker-code" aria-label="Copy marker example"><svg class="icon"><use href="#i-copy"></use></svg> Copy</button>
+        <div class="faq" id="faq">
+          <h3>Frequently asked questions</h3>
+          <details>
+            <summary>Local features work without a token</summary>
+            <div class="faq-body"><p>Yes. Local Git, calendar TODOs, the local calendar, and the GIT map remain available. Creating or linking cloud repositories, syncing the cloud calendar, and creating PRs or MRs require the matching GitHub or GitLab token.</p></div>
+          </details>
+          <details>
+            <summary>git push in a shell uses the system Git credential helper</summary>
+            <div class="faq-body"><p>The plugin token is stored in the DSH credential store, while <code>git push</code> in a shell uses system Git credentials. Prefer Sync in the GIT map or the workspace menu. A <code>could not read Username</code> error does not mean the plugin token is invalid.</p></div>
+          </details>
+          <details>
+            <summary>GitLab supports linking, branch pushes, and MRs</summary>
+            <div class="faq-body"><p>The GIT map searches GitHub cloud repositories. GitLab repositories can be linked by URL and are detected from local remotes. With a GitLab token configured, tasks can push branches and create Merge Requests. The plugin does not create GitLab repositories.</p></div>
+          </details>
+          <details>
+            <summary>TODOs are stored in plugin state and a private cloud calendar repository</summary>
+            <div class="faq-body"><p>TODOs are not written to the project repository. They are stored in plugin state. With a GitHub token configured, they sync to the private cloud calendar repository <code>dsh-dafeiyu-calendar</code>, which the plugin manages. With <code>localCalendar</code> enabled, TODOs stay on this machine only.</p></div>
+          </details>
+        </div>
       </div>
-      <pre class="code-block" id="marker-code"><code>{
-  <span class="code-key">"plugin"</span>: <span class="code-str">"dsh-dafeiyu-workspace"</span>,
-  <span class="code-key">"kind"</span>: <span class="code-str">"dsh-cloud-workspace"</span>,
-  <span class="code-key">"version"</span>: <span class="code-num">1</span>,
-  <span class="code-key">"workspaceId"</span>: <span class="code-str">"…"</span>,
-  <span class="code-key">"workspaceTitle"</span>: <span class="code-str">"…"</span>,
-  <span class="code-key">"origin"</span>: <span class="code-str">"created"</span>,
-  <span class="code-key">"createdAt"</span>: <span class="code-str">"…"</span>
-}</code></pre>
-      <div class="marker-note">
-       <p><strong>origin</strong> set to <code>created</code> means the plugin created it; <code>adopted</code> means it adopted an existing repository.</p>
-       <p>Older repositories without the marker are recognized by the plugin note in AGENTS.md; regular workspaces are never modified.</p>
-       <p>Calendar TODOs do not use this marker: they live in plugin state and a separate private cloud calendar repository at <code>todos/&lt;uuid&gt;.json</code>, never inside a project repository.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top"><img src="../assets/icon.svg" width="28" height="28" alt=""><span class="brand-text">Cloud Big Fish Workspace</span></a>
+        <p>A DeepSeek Harness plugin for calendar TODOs, Git workspaces, and device sync.</p>
+        <div class="footer-badges"><span class="tag">v2.1.0</span><span class="tag">DeepSeek Harness Bundle</span></div>
       </div>
-      <div class="marker-badges">
-       <span class="mini-pill"><svg class="icon"><use href="#i-lock"></use></svg> Local-first</span>
-       <span class="mini-pill"><svg class="icon"><use href="#i-cloud"></use></svg> Cloud optional</span>
+      <div class="footer-col">
+        <h3>Page</h3>
+        <a href="#film">Film</a>
+        <a href="#features">Features</a>
+        <a href="#how">How to use</a>
+        <a href="#start">Install</a>
+        <a href="#boundaries">Boundaries</a>
       </div>
-     </aside>
-    </div>
-
-    <div class="type-matrix reveal">
-     <div class="matrix-head">
-      <div>
-       <div class="eyebrow">Workspace types</div>
-       <h3>Only cloud workspaces are managed.</h3>
+      <div class="footer-col">
+        <h3>Docs</h3>
+        <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace/blob/main/workspace-calendar/docs/DETAIL.md">DETAIL.md</a>
+        <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace/blob/main/README.md">README</a>
+        <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace/blob/main/AGENTS.md">AGENTS.md</a>
       </div>
-      <p>Conversion, recovery, and explicit creation are the only ways into a cloud workspace. Calendar TODOs are independent of workspace type and can be written and synced without a project.</p>
-     </div>
-     <div class="table-scroll">
-      <table class="matrix-table">
-       <thead>
-        <tr><th scope="col">Capabilities</th><th scope="col">Regular workspace</th><th scope="col">Cloud workspace</th></tr>
-       </thead>
-       <tbody>
-        <tr><th scope="row">Git Initialize / adopt</th><td class="muted-cell">—</td><td class="ok-cell"><svg class="icon"><use href="#i-check"></use></svg></td></tr>
-        <tr><th scope="row">Cloud repository creation / linking</th><td class="muted-cell">—</td><td class="ok-cell"><svg class="icon"><use href="#i-check"></use></svg></td></tr>
-        <tr><th scope="row">Calendar lifetime</th><td class="muted-cell">—</td><td class="ok-cell"><svg class="icon"><use href="#i-check"></use></svg></td></tr>
-        <tr><th scope="row">Calendar TODOs and cloud sync</th><td>Available (independent of workspace)</td><td>Available (independent of workspace)</td></tr>
-        <tr><th scope="row">GIT map</th><td>Visible status</td><td class="ok-cell">Full management</td></tr>
-        <tr><th scope="row">Task branches and worktrees</th><td class="muted-cell">—</td><td class="ok-cell"><svg class="icon"><use href="#i-check"></use></svg></td></tr>
-        <tr><th scope="row">Open in VS Code</th><td class="muted-cell">—</td><td class="ok-cell"><svg class="icon"><use href="#i-check"></use></svg></td></tr>
-        <tr><th scope="row">Directory writes</th><td>Untouched</td><td>Generated files and cloud marker</td></tr>
-       </tbody>
-      </table>
-     </div>
-    </div>
-   </div>
-  </section>
-
-  <section class="section config" id="config">
-   <div class="wrap">
-    <div class="section-head reveal">
-     <div class="eyebrow">06 / Configuration</div>
-     <h2>Configure for your cloud and local environment.</h2>
-     <p class="section-lead">Edit under "Plugins → Installed plugins → Cloud Big Fish Workspace → Configure". Enable cloud features as needed; local Git, calendar TODOs and the local calendar work without a token.</p>
-    </div>
-    <div class="config-grid">
-     <div class="config-table-wrap reveal">
-      <div class="table-scroll">
-       <table class="config-table">
-        <thead>
-         <tr><th scope="col">Field</th><th scope="col">Description</th><th scope="col">Default</th></tr>
-        </thead>
-        <tbody>
-         <tr><th scope="row"><code>workRoot</code></th><td>Base directory for task worktrees; cloned repositories go in the workspace's registered directory. Empty uses <code>$DSH_HOME/workspace-calendar</code>. </td><td>Empty</td></tr>
-         <tr><th scope="row"><code>proxy</code></th><td>Git HTTP(S) proxy for Git operations, e.g. <code>http://127.0.0.1:7897</code>; empty uses direct access. GitHub API requests use direct access.</td><td>Empty</td></tr>
-         <tr><th scope="row"><code>githubToken</code></th><td>GitHub token for creating, deleting, and pushing repositories; empty falls back to <code>GITHUB_TOKEN</code> / <code>GH_TOKEN</code>. Stored in the DSH credential store.</td><td>Empty</td></tr>
-         <tr><th scope="row"><code>githubOwner</code></th><td>Account or organization that owns new repositories; empty uses the token user. Organizations need repository creation permission.</td><td>Token user</td></tr>
-         <tr><th scope="row"><code>githubPrivate</code></th><td>Whether new GitHub repositories are private; existing remotes are never rewritten.</td><td><code>true</code></td></tr>
-         <tr><th scope="row"><code>gitlabToken</code></th><td>Token for GitLab branch pushes and Merge Requests; empty falls back to <code>GITLAB_TOKEN</code> / <code>GLAB_TOKEN</code>. Stored in the DSH credential store.</td><td>Empty</td></tr>
-         <tr><th scope="row"><code>defaultArchiveDays</code></th><td>Default calendar lifetime when no archive time exists.</td><td><code>90</code></td></tr>
-         <tr><th scope="row"><code>autoPush</code></th><td>Automatically push after archive, conversion, or explicit sync.</td><td><code>true</code></td></tr>
-         <tr><th scope="row"><code>prepareGate</code></th><td>Wait up to 10 seconds for a task worktree before the first model turn; when enabled, an unready worktree fails with <code>worktree_not_ready</code> instead of running in the main workspace.</td><td><code>true</code></td></tr>
-         <tr><th scope="row"><code>localCalendar</code></th><td>Turn off cloud sync and keep TODOs on this machine only; export / import a JSON backup from the same settings form.</td><td><code>false</code></td></tr>
-         <tr><th scope="row"><code>vscodeCommand</code></th><td>Command used to launch VS Code.</td><td><code>code</code></td></tr>
-        </tbody>
-       </table>
+      <div class="footer-col">
+        <h3>Repository</h3>
+        <a href="https://www.npmjs.com/package/dsh-dafeiyu-workspace">npm</a>
+        <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace">GitHub</a>
+        <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace/issues">Issues</a>
+        <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace/releases">Releases</a>
       </div>
-     </div>
-     <aside class="config-aside reveal" style="--delay:.08s">
-      <span class="card-icon"><svg class="icon"><use href="#i-lock"></use></svg></span>
-      <h3>Configuration can stay minimal.</h3>
-      <p>Without a token, local Git, calendar TODOs, the local calendar and the GIT map still work. The GitHub token is for creating, deleting, or pushing repositories; the GitLab token is for pushing branches and creating MRs.</p>
-      <ul class="check-list">
-       <li><svg class="icon"><use href="#i-check"></use></svg> Token stored in DSH credential store</li>
-       <li><svg class="icon"><use href="#i-check"></use></svg> Exports exclude the token</li>
-       <li><svg class="icon"><use href="#i-check"></use></svg> Existing remotes untouched</li>
-       <li><svg class="icon"><use href="#i-check"></use></svg> Auto review is a per-workspace switch and never merges</li>
-       <li><svg class="icon"><use href="#i-check"></use></svg> Local calendar exports / imports JSON</li>
-       <li><svg class="icon"><use href="#i-check"></use></svg> TODO conflicts are never silently overwritten</li>
-      </ul>
-      <a class="text-link" href="https://github.com/sherry0429/dsh-dafeiyu-workspace/blob/main/workspace-calendar/docs/DETAIL.md">View full configuration reference <svg class="icon"><use href="#i-external"></use></svg></a>
-     </aside>
     </div>
-   </div>
-  </section>
+    <div class="wrap footer-bottom">
+      <span>© <span id="year">2026</span> Cloud Big Fish Workspace</span>
+      <span>v2.1.0 · Local-first · Cloud optional</span>
+      <a href="#top">Back to top ↑</a>
+    </div>
+  </footer>
 
-  <section class="section safety" id="safety">
-   <div class="wrap">
-    <div class="section-head reveal">
-     <div class="eyebrow">07 / Boundaries</div>
-     <h2>Secure by default, clear boundaries.</h2>
-     <p class="section-lead">The plugin only changes code when you explicitly enable a cloud workspace; calendar TODOs and the cloud calendar have their own sync and conflict rules.</p>
-    </div>
-    <div class="safety-grid">
-     <article class="safety-card reveal">
-      <span class="card-icon"><svg class="icon"><use href="#i-lock"></use></svg></span>
-      <h3>Private by default</h3>
-      <p>New GitHub and cloud calendar repositories are private by default; existing GitHub, GitLab, or other remotes are never recreated or re-pointed.</p>
-     </article>
-     <article class="safety-card reveal" style="--delay:.06s">
-      <span class="card-icon"><svg class="icon"><use href="#i-shield"></use></svg></span>
-      <h3>Token stays out of repositories</h3>
-      <p>GitHub / GitLab tokens are stored in the DSH credential store; injected as a temporary HTTP header on push, never written into the project.</p>
-     </article>
-     <article class="safety-card reveal" style="--delay:.12s">
-      <span class="card-icon"><svg class="icon"><use href="#i-sync"></use></svg></span>
-      <h3>Push through "Sync"</h3>
-      <p>Prefer Sync in the GIT map or workspace menu. Running <code>git push</code> directly in a shell uses system credentials; it may open a login prompt or report <code>could not read Username</code>, That does not mean the token is invalid.</p>
-     </article>
-     <article class="safety-card reveal" style="--delay:.18s">
-      <span class="card-icon"><svg class="icon"><use href="#i-recover"></use></svg></span>
-      <h3>Back up before recovery</h3>
-      <p>Recovery runs <code>git init</code>, <code>fetch</code>, <code>checkout</code>, on a non-empty directory; conflicting files with the same name may be overwritten.</p>
-     </article>
-    </div>
+  <a class="mascot" href="#start">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="../assets/big-fish-still.png">
+      <img src="../assets/big-fish.gif" width="160" height="160" alt="Big Fish mascot: a round teal fish blinking, wagging its tail, and blowing bubbles. Select to jump to installation">
+    </picture>
+  </a>
 
-    <div class="notice-panel reveal">
-     <div class="notice-head"><svg class="icon"><use href="#i-spark"></use></svg><h3>Remember before use</h3></div>
-     <ul class="notice-list">
-      <li><strong>Do not upload company code to GitHub.</strong> Use local Git or GitLab only if needed; new GitHub repositories are private by default.</li>
-      <li><strong>Do not commit authkeys.</strong> Tokens stay in the DSH credential store; exported configuration excludes them.</li>
-      <li><strong>Files over 100 MB are rejected by GitHub.</strong> Use Git LFS or GitLab.</li>
-      <li><strong>Exported configuration may reveal local paths or proxy addresses.</strong> Review before sharing.</li>
-      <li><strong>Archiving a workspace archives sessions only.</strong> Deleting a registration does not delete the directory, sessions, or cloud repository.</li>
-      <li><strong>Register an empty directory on a new computer.</strong> The plugin clones known remotes; missing original paths are reported, not silently rewritten.</li>
-      <li><strong>The cloud calendar is a separate private repository.</strong> It defaults to <code>dsh-dafeiyu-calendar</code> and is not written into project repositories; with <code>localCalendar</code> on, TODOs stay on this machine.</li>
-      <li><strong>The same TODO edited on two devices is never overwritten silently.</strong> The conflict banner asks you to overwrite the cloud copy, save a copy, or discard local edits.</li>
-      <li><strong>Auto review only creates PR / MRs, never merges.</strong> It needs the matching GitHub or GitLab token; failed requests can be retried from the task row.</li>
-     </ul>
-    </div>
-   </div>
-  </section>
-
-  <section class="section faq" id="faq">
-   <div class="wrap">
-    <div class="section-head reveal">
-     <div class="eyebrow">08 / FAQ</div>
-     <h2>Common questions.</h2>
-     <p class="section-lead">Short answers about calendar TODOs, cloud sync, boundaries, tokens, GitLab, and recovery.</p>
-    </div>
-    <div class="faq-list reveal">
-     <details>
-      <summary>Will regular workspaces be modified?<span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>No. Only explicitly created, converted, or recovered cloud workspaces get Git initialization, markers, and calendar tracking. Regular workspaces' directories, Git state, and sessions are untouched.</p></div>
-     </details>
-     <details>
-      <summary>Can I use it without a GitHub token?<span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>Yes. Local Git, calendar TODOs, the local calendar, and the GIT map still work. Configure a token later to create or link cloud repositories. Local repositories are still initialized without a token.</p></div>
-     </details>
-     <details>
-      <summary>How do calendar TODOs sync and get backed up?<span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>TODOs live in plugin state; with a GitHub token configured, they sync to the plugin-managed private cloud calendar repository (default <code>dsh-dafeiyu-calendar</code>) and are not written into project repositories. You can also turn on local calendar mode (<code>localCalendar</code>) to keep TODOs on this machine only and export / import a JSON backup from configuration. The same TODO edited on two devices is never overwritten silently; the conflict banner offers overwrite cloud, save a copy, or discard local edits.</p></div>
-     </details>
-     <details>
-      <summary>Can a TODO become a workspace?<span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>Yes. In the TODO editor you can convert it into a regular or cloud workspace; pick a folder and confirm whether to initialize Git. The TODO becomes converted read-only history only after the workspace is actually created; cancelling or failing leaves the TODO unchanged.</p></div>
-     </details>
-     <details>
-      <summary>Will auto-created PR / MRs be merged for me?<span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>No. Auto review pushes the branch and creates or reuses a GitHub Pull Request / GitLab Merge Request when a task completes with code changes; the status is shown on the task and the plugin never merges. The switch is per cloud workspace, on by default for new cloud workspaces, and needs the matching remote and token.</p></div>
-     </details>
-     <details>
-      <summary>Does deleting a workspace delete its cloud repository?<span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>No. The repository stays in the cloud and appears as recoverable in the GIT map. Deleting the registration does not delete the directory, sessions, or cloud repository.</p></div>
-     </details>
-     <details>
-      <summary>Does it support GitLab?<span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>You can link GitLab remotes and detect GitLab repositories from the local remote; with a GitLab token configured, branch pushes and Merge Requests are supported too. The GIT map's cloud repository search currently covers GitHub only and does not enumerate GitLab repositories; link by URL manually.</p></div>
-     </details>
-     <details>
-      <summary>What is the local calendar mode?<span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>With <code>localCalendar</code> enabled in configuration, TODOs stay on this machine and stop syncing to the cloud calendar repository; you can still add, edit, and delete locally, and export / import JSON backups.</p></div>
-     </details>
-     <details>
-      <summary><span class="faq-label">Why does <code>git push</code> fail in a shell?</span><span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>The plugin token is in the DSH credential store; the shell uses system Git credentials. Prefer Sync in the GIT map or workspace menu, or configure Git credentials. <code>could not read Username</code> does not mean the plugin token is invalid.</p></div>
-     </details>
-     <details>
-      <summary>How do I continue on another computer?<span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>Register an empty directory as a cloud workspace; the plugin clones the repository when the remote is known. You can also search for leftover repositories in the GIT map and recover them as a workspace.</p></div>
-     </details>
-     <details>
-      <summary>Does it enumerate all GitHub repositories in my account?<span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>No. The GIT map searches cloud repositories on demand and caches results for 30 seconds, so large accounts do not slow initial loading.</p></div>
-     </details>
-     <details>
-      <summary>How do I revert to a regular workspace?<span class="faq-plus" aria-hidden="true"></span></summary>
-      <div class="faq-body"><p>Choose Revert in the workspace actions. The plugin stops calendar tracking, removes <code>.dsh-cloud.json</code> and <code>origin</code>; GitHub repositories created by the plugin are deleted, while local <code>.git</code> remains.</p></div>
-     </details>
-    </div>
-   </div>
-  </section>
-
-  <section class="section start" id="start">
-   <div class="wrap">
-    <div class="section-head reveal">
-     <div class="eyebrow">09 / Start</div>
-     <h2>Four steps to bring TODOs and workspaces into the cloud workflow.</h2>
-     <p class="section-lead">The plugin is published on npm: <code>npm install dsh-dafeiyu-workspace</code>. You can also use <code>workspace-calendar/</code> from this repository as a local bundle. DeepSeek Harness desktop and Git are required; VS Code and GitHub / GitLab tokens are optional.</p>
-    </div>
-    <div class="start-grid">
-     <article class="start-card reveal"><span class="start-num">01</span><h3>npm Install</h3><p>Run <code>npm install dsh-dafeiyu-workspace</code>, then enable it in the DSH plugin manager.</p></article>
-     <article class="start-card reveal" style="--delay:.06s"><span class="start-num">02</span><h3>Configure cloud and calendar</h3><p>Fill in GitHub / GitLab tokens as needed; enable <code>localCalendar</code> to keep TODOs on this machine only.</p></article>
-     <article class="start-card reveal" style="--delay:.12s"><span class="start-num">03</span><h3>Create or convert</h3><p>Create a new cloud workspace or convert an existing regular workspace; choose the directory and cloud repository.</p></article>
-     <article class="start-card reveal" style="--delay:.18s"><span class="start-num">04</span><h3>Start managing</h3><p>Double-click the calendar to write a TODO or convert one into a workspace; manage sync, recovery, and revert from the GIT map.</p></article>
-    </div>
-    <div class="start-actions reveal">
-     <a class="btn btn-primary" href="https://www.npmjs.com/package/dsh-dafeiyu-workspace">npm Install <svg class="icon"><use href="#i-external"></use></svg></a>
-     <a class="btn btn-ghost" href="https://github.com/sherry0429/dsh-dafeiyu-workspace">GitHub Repository <svg class="icon"><use href="#i-github"></use></svg></a>
-     <a class="btn btn-ghost" href="https://github.com/sherry0429/dsh-dafeiyu-workspace/blob/main/workspace-calendar/docs/DETAIL.md">Detailed documentation <svg class="icon"><use href="#i-external"></use></svg></a>
-    </div>
-   </div>
-  </section>
-
-  <section class="final-cta">
-   <div class="wrap">
-    <div class="final-card reveal">
-     <div class="final-grid" aria-hidden="true"></div>
-     <div class="final-content">
-      <div class="eyebrow light">NEXT WORKSPACE</div>
-      <h2>Turn your next TODO<br>into a deliverable workspace.</h2>
-      <p>From a TODO in the calendar to a workspace on another computer. Regular workspaces stay untouched.</p>
-      <div class="final-actions">
-       <a class="btn btn-primary" href="#start">View installation steps <svg class="icon"><use href="#i-arrow"></use></svg></a>
-       <a class="btn btn-ghost light" href="https://github.com/sherry0429/dsh-dafeiyu-workspace">GitHub <svg class="icon"><use href="#i-github"></use></svg></a>
-      </div>
-      <div class="final-meta"><span>v2.1.0</span><span>DeepSeek Harness Bundle</span><span>Local-first · Cloud optional</span></div>
-     </div>
-     <div class="final-art" aria-hidden="true">
-      <div class="art-ring ring-1"></div>
-      <div class="art-ring ring-2"></div>
-      <div class="art-ring ring-3"></div>
-      <div class="art-core"><img src="../assets/icon.svg" width="72" height="72" alt=""></div>
-      <div class="art-chip art-chip-1"><span class="status-dot ok"></span> Git Repository</div>
-      <div class="art-chip art-chip-2"><span class="status-dot ok"></span> Task branch</div>
-      <div class="art-chip art-chip-3"><span class="status-dot ok"></span> Calendar TODO sync</div>
-     </div>
-    </div>
-   </div>
-  </section>
- </main>
-
- <footer class="site-footer">
-  <div class="wrap footer-grid">
-   <div class="footer-brand">
-    <a class="brand" href="#top"><img src="../assets/icon.svg" width="30" height="30" alt=""><span class="brand-text">Cloud Big Fish Workspace</span></a>
-    <p>Connect DeepSeek Harness calendar TODOs, workspaces, and Git repositories. Regular workspaces stay untouched.</p>
-    <div class="footer-badges"><span class="mini-pill">v2.1.0</span><span class="mini-pill">Cloud Workspace Bundle</span></div>
-   </div>
-   <div class="footer-col">
-    <h3>Product</h3>
-    <a href="#features">Capabilities</a>
-    <a href="#preview">Interface</a>
-    <a href="#how">How it works</a>
-    <a href="#config">Configuration</a>
-   </div>
-   <div class="footer-col">
-    <h3>Docs</h3>
-    <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace/blob/main/workspace-calendar/docs/DETAIL.md">DETAIL.md</a>
-    <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace/blob/main/README.md">README</a>
-    <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace/blob/main/AGENTS.md">AGENTS.md</a>
-   </div>
-   <div class="footer-col">
-    <h3>Repository</h3>
-    <a href="https://www.npmjs.com/package/dsh-dafeiyu-workspace">npm</a>
-    <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace">GitHub</a>
-    <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace/issues">Issues</a>
-    <a href="https://github.com/sherry0429/dsh-dafeiyu-workspace/releases">Releases</a>
-   </div>
-  </div>
-  <div class="wrap footer-bottom">
-   <span>© <span id="year">2026</span> Cloud Big Fish Workspace · Built for DeepSeek Harness</span>
-   <span>Local-first · Cloud optional · Regular workspaces untouched</span>
-   <a href="#top">Back to top ↑</a>
-  </div>
- </footer>
-
- <script src="../app.js" defer></script>
+  <script src="../app.js" defer></script>
 </body>
 </html>
