@@ -26,7 +26,9 @@ Then open **Plugins → Installed plugins** in DeepSeek Harness and enable **云
 
 - Cloud workspace creation and conversion, with `.dsh-cloud.json` markers and generated `README.md` / `AGENTS.md`.
 - Git-backed tasks: each task gets a branch and a worktree when opened.
-- A calendar panel for workspace lifetimes, with a configurable default period.
+- A calendar panel with TODOs (double-click a date or use +; name, description, date) synced to a separate private cloud calendar repository, with explicit conflict resolution and a local-only mode that supports JSON export / import. Workspace lifetimes are also shown, with a configurable default period.
+- Conversion from a TODO into a regular or cloud workspace, keeping converted TODOs as read-only history.
+- Automatic review requests: completed tasks with code changes can push their branch and create or reuse a GitHub Pull Request or GitLab Merge Request. The per-workspace switch defaults to on for cloud workspaces, and the plugin never auto-merges.
 - A GIT map for GitHub, GitLab, other remotes, local-only repositories, background tasks, and recoverable repositories.
 - VS Code integration for opening a task worktree.
 - Archived-task cleanup and cloud-workspace deletion flows.

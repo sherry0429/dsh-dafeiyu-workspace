@@ -24,13 +24,14 @@
 
 ### 这是什么
 
-云·大肥鱼工作区，让项目在电脑间自由流动。它把 DeepSeek Harness 工作区接入 Git 与云端仓库，让项目不再绑定一台电脑：工作区对应仓库，任务对应分支与 worktree，并通过日历和 GIT地图管理生命周期与云端状态。
+云·大肥鱼工作区，让项目在电脑间自由流动。它把 DeepSeek Harness 工作区接入 Git 与云端仓库，让项目不再绑定一台电脑：日历里可以记录 TODO 并同步到私有云日历，工作区对应仓库，任务对应分支与 worktree，并通过日历和 GIT地图管理生命周期与云端状态。
 
 ### 核心能力
 
 1. **换设备，继续做。** 项目不绑定一台电脑。在另一台设备上打开 DeepSeek Harness，注册云工作区，即可从云端仓库继续之前的工作与创意。
-2. **用日历，看见做过什么。** 从创建到归档，以日历视角回看这段时间的工作区与任务；点击工作区展开任务，点击任务回到会话。
+2. **用日历记 TODO，也看见做过什么。** 双击日期或点 + 添加 TODO，保存后立即出现在当天，并同步到私有云日历；从创建到归档，也可以回看工作区与任务，点击工作区展开任务、点击任务回到会话。
 3. **并行开发，不破坏已有项目。** 工作区对应仓库，任务对应独立分支与 worktree。新想法走新分支，已有项目保持稳定，多个任务可以同时推进。
+4. **从 TODO 到交付。** TODO 可以转为普通或云工作区；任务完成后可自动创建 GitHub PR / GitLab MR 供审阅，插件不会自动合并。
 
 ### 安装
 
@@ -60,12 +61,14 @@ pnpm add dsh-dafeiyu-workspace
 
 ### 配置与安全
 
-在 **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure** 中按需配置 `workRoot`、`proxy`、`githubToken`、`gitlabToken`、`githubOwner`、`githubPrivate`、`defaultArchiveDays`、`autoPush` 和 `vscodeCommand`。
+在 **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure** 中按需配置 `workRoot`、`proxy`、`githubToken`、`gitlabToken`、`githubOwner`、`githubPrivate`、`defaultArchiveDays`、`autoPush`、`prepareGate`、`localCalendar` 和 `vscodeCommand`。
 
 - GitHub 与 GitLab Token 保存在 DSH 凭据库，不写入仓库，也不包含在导出的配置中。
 - `autoReviewEnabled` 是大肥鱼工作区菜单中的工作区级开关：新的大肥鱼工作区默认开启，普通工作区始终关闭、不显示开关；支持 GitHub PR / GitLab MR，需要对应 token。托管工作区会把它同步到默认分支的 `.dsh-cloud.json`。
 - 新建 GitHub 仓库默认私有；已有远程不会被重建或改指向。
 - 推送优先使用 GIT地图或工作区菜单的“同步”。
+- 日历 TODO 存在插件状态与独立的私有云日历仓库里，不写入项目仓库；开启 `localCalendar` 后只保存在本机，可导出 / 导入 JSON 备份。同一 TODO 在两台设备同时修改时不会静默覆盖。
+- 自动审查只创建 PR / MR，不会自动合并，需要对应的 GitHub 或 GitLab Token。
 - 删除工作区注册不会删除云端仓库；可在 GIT地图中找回。
 - 非空目录找回时可能覆盖同名文件，操作前请备份。
 
@@ -87,13 +90,14 @@ pnpm add dsh-dafeiyu-workspace
 
 ### What it is
 
-Cloud Big Fish Workspace lets projects flow freely between computers. It connects DeepSeek Harness workspaces to Git and cloud repositories: a workspace maps to a repository, a task maps to a branch and worktree, and the calendar and GIT map expose lifetime and cloud status.
+Cloud Big Fish Workspace lets projects flow freely between computers. It connects DeepSeek Harness workspaces to Git and cloud repositories: TODOs can be written in the calendar and synced to a private cloud calendar, a workspace maps to a repository, a task maps to a branch and worktree, and the calendar and GIT map expose lifetime and cloud status.
 
 ### Core capabilities
 
 1. **Continue on another device.** Projects are not tied to one computer. Open DeepSeek Harness on another device, register the cloud workspace, and continue from the cloud repository.
-2. **Review work through a calendar.** See the workspace and task timeline from creation to archive, open a workspace's tasks, and jump back to a task conversation.
+2. **Write TODOs in the calendar, and review what you've done.** Double-click a date or use + to add a TODO; it appears on that day immediately and syncs to a private cloud calendar. You can also review workspaces and tasks from creation to archive, open a workspace's tasks, and jump back to a task conversation.
 3. **Develop in parallel without breaking existing work.** A workspace maps to a repository, and each task gets an isolated branch and worktree. New ideas can proceed on new branches while the existing project stays stable.
+4. **From TODO to delivery.** A TODO can become a regular or cloud workspace, and completed tasks can auto-create GitHub PR / GitLab MRs for review; the plugin never merges.
 
 ### Install
 
@@ -139,7 +143,9 @@ This repository is a cloud workspace managed by the `dsh-dafeiyu-workspace` plug
 - Created: 2026-12-08T13:43:08.810Z
 - Remote: <https://github.com/sherry0429/dsh-dafeiyu-workspace.git>
 - Each task maps to a Git branch; a worktree is created when the task starts, when VS Code opens it, or when it is explicitly opened.
-- The calendar shows the workspace lifetime from creation to archive, using the configured default period when no archive time exists.
+- The calendar shows workspace lifetimes from creation to archive (using the configured default period when no archive time exists) and lets you create TODOs with names, descriptions and dates; TODOs sync to a private cloud calendar.
+- Calendar TODOs live in plugin state and a separate private cloud calendar repository, never inside project repositories. `localCalendar` keeps them on this machine only, with JSON export / import; a TODO edited on two devices is never overwritten silently.
+- Auto-review only creates PR / MRs and never merges; it requires the matching GitHub or GitLab token.
 - `.dsh-cloud.json` marks repositories created or adopted by the plugin.
 
 ### Develop from this repository
