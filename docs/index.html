@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>云·大肥鱼工作区 · 让项目在电脑间自由流动</title>
-  <meta name="description" content="云·大肥鱼工作区：让项目在电脑间自由流动。如果你经常在不同的电脑环境中切换工作，它会帮助你：换设备继续、日历回看、任务分支并行。">
+  <title>云·大肥鱼工作区 · 日程与工作区管理，多设备同步</title>
+  <meta name="description" content="云·大肥鱼工作区：把任务日程、项目工作区和云端仓库连成一条流水线。支持多设备同步、日历回看、任务独立分支与工作区管理。">
   <meta name="keywords" content="DeepSeek Harness,云工作区,Git 工作区,GIT地图,工作区日历,跨设备开发,并行开发,workspace-calendar,插件">
   <meta name="author" content="云·大肥鱼工作区">
   <meta name="theme-color" content="#05080f">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="云·大肥鱼工作区 · 让项目在电脑间自由流动">
-  <meta property="og:description" content="云·大肥鱼工作区，让项目在电脑间自由流动。如果你经常在不同的电脑环境中切换工作，那么它会帮助到你！">
+  <meta property="og:title" content="云·大肥鱼工作区 · 日程与工作区管理，多设备同步">
+  <meta property="og:description" content="把任务日程、项目工作区和云端仓库连成一条流水线。换一台电脑，接着做。">
   <meta property="og:url" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/">
   <meta property="og:image" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/assets/og.png">
   <meta property="og:image:alt" content="云·大肥鱼工作区：让项目在电脑间自由流动。">
@@ -18,8 +18,8 @@
   <meta property="og:image:height" content="630">
   <meta property="og:site_name" content="云·大肥鱼工作区">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="云·大肥鱼工作区 · 让项目在电脑间自由流动">
-  <meta name="twitter:description" content="让项目在电脑间自由流动。如果你经常在不同的电脑环境中切换工作，那么它会帮助到你。">
+  <meta name="twitter:title" content="云·大肥鱼工作区 · 日程与工作区管理，多设备同步">
+  <meta name="twitter:description" content="日程管理 · 工作区管理 · 多设备同步。换一台电脑，接着做。">
   <meta name="twitter:image" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/assets/og.png">
   <meta name="twitter:image:alt" content="云·大肥鱼工作区：让项目在电脑间自由流动。">
   <link rel="canonical" href="https://sherry0429.github.io/dsh-dafeiyu-workspace/">
@@ -95,7 +95,7 @@
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "macOS, Windows, Linux",
     "softwareVersion": "2.1.0",
-    "description": "云·大肥鱼工作区：让项目在电脑间自由流动。如果你经常在不同的电脑环境中切换工作，它会帮助你。",
+    "description": "云·大肥鱼工作区：日程管理、工作区管理与多设备同步，把任务、分支和云端仓库连成一条流水线。",
     "url": "https://sherry0429.github.io/dsh-dafeiyu-workspace/",
     "inLanguage": "zh-CN",
     "codeRepository": "https://github.com/sherry0429/dsh-dafeiyu-workspace",
@@ -105,6 +105,7 @@
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
+  <div class="scroll-progress" aria-hidden="true"><span data-scroll-progress></span></div>
 
   <svg class="icon-sprite" aria-hidden="true" focusable="false">
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></symbol>
@@ -131,6 +132,10 @@
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></symbol>
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 18l9 5 9-5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-9 9"/></symbol>
+    <symbol id="i-device" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
   </svg>
 
   <div class="announcement">
@@ -149,6 +154,7 @@
         <span class="brand-version">v2.1.0</span>
       </a>
       <div class="nav-links">
+        <a href="#film">宣传片</a>
         <a href="#flows">接入</a>
         <a href="#core">核心</a>
         <a href="#features">能力</a>
@@ -176,6 +182,7 @@
     <div class="mobile-menu" id="mobile-menu" hidden>
       <div class="wrap mobile-menu-inner">
         <a class="mobile-lang" href="en/" data-lang-switch="en" hreflang="en" lang="en">English</a>
+        <a href="#film">宣传片</a>
         <a href="#flows">接入方式</a>
         <a href="#core">核心能力</a>
         <a href="#features">能力</a>
@@ -198,12 +205,27 @@
       </div>
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <div class="eyebrow hero-eyebrow"><span class="pulse" aria-hidden="true"></span> DEEPSEEK HARNESS · CLOUD WORKSPACE BUNDLE</div>
-          <h1>云·大肥鱼工作区，<br><span class="grad">让项目在电脑间<br>自由流动。</span></h1>
-          <p class="hero-lead">如果你经常在不同的电脑环境中切换工作，那么它会帮助到你！</p>
+          <div class="eyebrow hero-eyebrow"><span class="pulse" aria-hidden="true"></span> 云·大肥鱼工作区 · DEEPSEEK HARNESS BUNDLE</div>
+          <h1>日程、工作区管理，<br><span class="grad">多设备同步。</span></h1>
+          <p class="hero-lead">把任务日程、项目工作区和云端仓库放进同一条流水线。换一台电脑，打开就能继续；日历回看做过什么，每个任务都有自己的分支。</p>
+          <div class="hero-pillars" aria-label="三大核心作用">
+            <div class="pillar">
+              <span class="pillar-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
+              <span class="pillar-text"><strong>日程管理</strong><small>创建 · 任务 · 归档</small></span>
+            </div>
+            <div class="pillar">
+              <span class="pillar-icon"><svg class="icon"><use href="#i-layers"></use></svg></span>
+              <span class="pillar-text"><strong>工作区管理</strong><small>分支 · worktree · GIT地图</small></span>
+            </div>
+            <div class="pillar">
+              <span class="pillar-icon"><svg class="icon"><use href="#i-sync"></use></svg></span>
+              <span class="pillar-text"><strong>多设备同步</strong><small>云端仓库 · 一键找回</small></span>
+            </div>
+          </div>
           <div class="hero-cta">
-            <a class="btn btn-primary" href="#start">创建云工作区 <svg class="icon"><use href="#i-arrow"></use></svg></a>
-            <a class="btn btn-ghost" href="#core">查看核心能力</a>
+            <a class="btn btn-primary" href="#film"><svg class="icon"><use href="#i-play"></use></svg> 观看 45 秒宣传片</a>
+            <a class="btn btn-ghost" href="#start">安装插件 <svg class="icon"><use href="#i-arrow"></use></svg></a>
+            <a class="btn btn-ghost" href="#core">核心能力</a>
           </div>
           <div class="hero-meta">
             <span><svg class="icon"><use href="#i-check"></use></svg> 普通工作区保持原样</span>
@@ -333,14 +355,95 @@
             <div class="float-status"><span class="status-dot ok"></span> GitHub · 已连接</div>
             <div class="float-chips"><span class="chip chip-cloud">插件创建</span><span class="chip chip-soft">私有仓库</span></div>
           </div>
+
+          <div class="float-card float-sync">
+            <div class="float-head"><span class="float-icon"><svg class="icon"><use href="#i-sync"></use></svg></span> 多设备同步</div>
+            <div class="sync-rail" aria-hidden="true">
+              <span class="sync-node">A</span>
+              <span class="sync-wire"><i></i><i></i><i></i></span>
+              <span class="sync-node sync-cloud"><svg class="icon"><use href="#i-cloud"></use></svg></span>
+              <span class="sync-wire"><i></i><i></i><i></i></span>
+              <span class="sync-node">B</span>
+            </div>
+            <div class="float-note"><span class="status-dot ok"></span> 2 台设备在线 · 刚刚同步</div>
+          </div>
         </div>
       </div>
 
       <div class="wrap stats-strip reveal">
-        <div class="stat"><span class="stat-value">1 个工作区</span><span class="stat-label">对应 1 个 Git 仓库</span></div>
+        <div class="stat"><span class="stat-value"><span data-count="1">1</span> 个工作区</span><span class="stat-label">对应 1 个 Git 仓库</span></div>
         <div class="stat"><span class="stat-value">每个任务</span><span class="stat-label">独立分支 + worktree</span></div>
-        <div class="stat"><span class="stat-value">90 天</span><span class="stat-label">默认日历生命周期</span></div>
-        <div class="stat"><span class="stat-value">30 秒</span><span class="stat-label">云端仓库搜索缓存</span></div>
+        <div class="stat"><span class="stat-value"><span data-count="90">90</span> 天</span><span class="stat-label">默认日历生命周期</span></div>
+        <div class="stat"><span class="stat-value"><span data-count="30">30</span> 秒</span><span class="stat-label">云端仓库搜索缓存</span></div>
+      </div>
+    </section>
+
+    <div class="capability-ticker" aria-hidden="true">
+      <div class="ticker-track">
+        <div class="ticker-group">
+          <span>日程管理</span><span>工作区管理</span><span>多设备同步</span><span>日历回看</span><span>任务分支</span><span>GIT地图</span><span>云端仓库</span><span>找回工作区</span>
+        </div>
+        <div class="ticker-group">
+          <span>日程管理</span><span>工作区管理</span><span>多设备同步</span><span>日历回看</span><span>任务分支</span><span>GIT地图</span><span>云端仓库</span><span>找回工作区</span>
+        </div>
+      </div>
+    </div>
+
+    <section class="section film" id="film">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="eyebrow">PROMO FILM · 45 秒</div>
+          <h2>45 秒，看懂它怎么<br class="br-desktop">把项目带到另一台电脑。</h2>
+          <p class="section-lead">从“换台电脑＝从零开始”，到工作区、任务分支和云端仓库重新接上。宣传片与全部宣传物料都在这里，可以下载、转发。</p>
+        </div>
+        <div class="film-grid">
+          <div class="film-player reveal" data-film>
+            <video class="film-video" poster="assets/promo-zh-poster.jpg" preload="none" playsinline data-film-video aria-label="云·大肥鱼工作区宣传片">
+              <source src="assets/promo-zh.mp4" type="video/mp4">
+              你的浏览器不支持视频播放，可以直接<a href="assets/promo-zh.mp4">下载宣传片</a>。
+            </video>
+            <button class="film-play" type="button" data-film-play aria-label="播放宣传片">
+              <span class="film-play-ring" aria-hidden="true"></span>
+              <svg class="icon"><use href="#i-play"></use></svg>
+              <span class="film-play-label">播放宣传片</span>
+            </button>
+            <div class="film-frame" aria-hidden="true"></div>
+            <div class="film-caption">中文宣传片 · 45 秒 · 1080p</div>
+          </div>
+          <aside class="film-aside reveal">
+            <div class="film-side-block">
+              <h3>片子里有什么</h3>
+              <ol class="film-chapters">
+                <li><span>00:00</span> 换台电脑，不该从零开始</li>
+                <li><span>00:12</span> 工作区、任务与云端仓库</li>
+                <li><span>00:20</span> 三个能力，一个工作区</li>
+                <li><span>00:36</span> 一条命令，现在就能用</li>
+              </ol>
+            </div>
+            <div class="film-side-block">
+              <h3>宣传物料</h3>
+              <div class="asset-links">
+                <a class="asset-link" href="assets/promo-zh.mp4" download><span class="asset-icon"><svg class="icon"><use href="#i-play"></use></svg></span><span><strong>宣传片 · 中文</strong><small>MP4 · 1080p</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
+                <a class="asset-link" href="assets/promo-en.mp4" download><span class="asset-icon"><svg class="icon"><use href="#i-play"></use></svg></span><span><strong>Promo film · English</strong><small>MP4 · 1080p</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
+                <a class="asset-link" href="assets/promo-zh-poster.jpg" download><span class="asset-icon"><svg class="icon"><use href="#i-image"></use></svg></span><span><strong>宣传海报</strong><small>JPG · 1920×1080</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
+                <a class="asset-link" href="assets/og.png" download><span class="asset-icon"><svg class="icon"><use href="#i-image"></use></svg></span><span><strong>分享封面</strong><small>PNG · 1200×630</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
+              </div>
+            </div>
+          </aside>
+        </div>
+        <div class="film-shots reveal">
+          <div class="film-shots-head">
+            <h3>接入流程截图</h3>
+            <span>点击任意一张查看大图并下载</span>
+          </div>
+          <div class="film-shot-grid">
+            <a href="assets/shots/flow-new.jpg" target="_blank" rel="noopener"><img src="assets/shots/flow-new.jpg" width="1140" height="570" alt="添加工作区弹窗，可选择云工作区" loading="lazy"><span>01 · 新建云工作区</span></a>
+            <a href="assets/shots/flow-local.jpg" target="_blank" rel="noopener"><img src="assets/shots/flow-local.jpg" width="1140" height="570" alt="本地项目转为云工作区" loading="lazy"><span>02 · 本地项目接入</span></a>
+            <a href="assets/shots/flow-cloud.jpg" target="_blank" rel="noopener"><img src="assets/shots/flow-cloud.jpg" width="1140" height="570" alt="云端仓库关联为工作区" loading="lazy"><span>03 · 关联云端仓库</span></a>
+            <a href="assets/shots/flow-recover.jpg" target="_blank" rel="noopener"><img src="assets/shots/flow-recover.jpg" width="1140" height="570" alt="在新电脑找回工作区" loading="lazy"><span>04 · 新电脑找回</span></a>
+            <a href="assets/shots/flow-switch.jpg" target="_blank" rel="noopener"><img src="assets/shots/flow-switch.jpg" width="1140" height="570" alt="云工作区还原为普通工作区" loading="lazy"><span>05 · 类型切换</span></a>
+          </div>
+        </div>
       </div>
     </section>
 

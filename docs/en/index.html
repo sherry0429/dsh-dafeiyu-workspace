@@ -3,14 +3,14 @@
 <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1">
- <title>Cloud Big Fish Workspace · Let projects flow freely between computers</title>
- <meta name="description" content="Cloud Big Fish Workspace lets projects flow freely between computers. If you often switch between computer environments, it helps you continue on another device, review work through a calendar, and run task branches in parallel.">
+ <title>Cloud Big Fish Workspace · Calendar and workspace management, synced across devices</title>
+ <meta name="description" content="Cloud Big Fish Workspace connects your task calendar, project workspaces and cloud repositories into one workflow: multi-device sync, calendar review, task branches and workspace management.">
  <meta name="keywords" content="DeepSeek Harness,cloud workspace,Git workspace,GIT map, workspace calendar,cross-device development,parallel development,workspace-calendar,plugin">
  <meta name="author" content="Cloud Big Fish Workspace">
  <meta name="theme-color" content="#05080f">
  <meta property="og:type" content="website">
- <meta property="og:title" content="Cloud Big Fish Workspace · Let projects flow freely between computers">
- <meta property="og:description" content="Cloud Big Fish Workspace, let projects flow freely between computers. If you often switch between different computer environments, it can help you!">
+ <meta property="og:title" content="Cloud Big Fish Workspace · Calendar and workspace management, synced across devices">
+ <meta property="og:description" content="Task calendar, workspace management and multi-device sync in one workflow. Pick up on another computer and keep going.">
  <meta property="og:url" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/en/">
  <meta property="og:image" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/assets/og-en.png">
  <meta property="og:image:alt" content="Cloud Big Fish Workspace: let projects flow freely between computers.">
@@ -18,8 +18,8 @@
  <meta property="og:image:height" content="630">
  <meta property="og:site_name" content="Cloud Big Fish Workspace">
  <meta name="twitter:card" content="summary_large_image">
- <meta name="twitter:title" content="Cloud Big Fish Workspace · Let projects flow freely between computers">
- <meta name="twitter:description" content="Let projects flow freely between computers. If you often switch between different computer environments, it can help you.">
+ <meta name="twitter:title" content="Cloud Big Fish Workspace · Calendar and workspace management, synced across devices">
+ <meta name="twitter:description" content="Calendar management, workspace management, multi-device sync. Pick up on another computer and keep going.">
  <meta name="twitter:image" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/assets/og-en.png">
  <meta name="twitter:image:alt" content="Cloud Big Fish Workspace: let projects flow freely between computers.">
  <link rel="canonical" href="https://sherry0429.github.io/dsh-dafeiyu-workspace/en/">
@@ -95,7 +95,7 @@
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS, Windows, Linux",
   "softwareVersion": "2.1.0",
-  "description": "Cloud Big Fish Workspace lets projects flow freely between computers. If you often switch between computer environments, it helps you.",
+  "description": "Cloud Big Fish Workspace brings calendar management, workspace management and multi-device sync together, connecting tasks, branches and cloud repositories in one workflow.",
   "url": "https://sherry0429.github.io/dsh-dafeiyu-workspace/en/",
   "inLanguage": "en",
   "codeRepository": "https://github.com/sherry0429/dsh-dafeiyu-workspace",
@@ -105,6 +105,7 @@
 </head>
 <body>
  <a class="skip-link" href="#main">Skip to main content</a>
+ <div class="scroll-progress" aria-hidden="true"><span data-scroll-progress></span></div>
 
  <svg class="icon-sprite" aria-hidden="true" focusable="false">
   <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/></symbol>
@@ -131,6 +132,10 @@
   <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 18l9 5 9-5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M5 21h14"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-9 9"/></symbol>
+  <symbol id="i-device" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
  </svg>
 
  <div class="announcement">
@@ -149,6 +154,7 @@
     <span class="brand-version">v2.1.0</span>
    </a>
    <div class="nav-links">
+    <a href="#film">Film</a>
     <a href="#flows">Flows</a>
     <a href="#core">Core</a>
     <a href="#features">Capabilities</a>
@@ -176,6 +182,7 @@
   <div class="mobile-menu" id="mobile-menu" hidden>
    <div class="wrap mobile-menu-inner">
     <a class="mobile-lang" href="../" data-lang-switch="zh" hreflang="zh-CN" lang="zh-CN">中文</a>
+    <a href="#film">Promo film</a>
     <a href="#flows">Onboarding</a>
       <a href="#core">Core capabilities</a>
     <a href="#features">Capabilities</a>
@@ -198,11 +205,26 @@
    </div>
    <div class="wrap hero-grid">
     <div class="hero-copy">
-     <div class="eyebrow hero-eyebrow"><span class="pulse" aria-hidden="true"></span> DEEPSEEK HARNESS · CLOUD WORKSPACE BUNDLE</div>
-     <h1>Cloud Big Fish Workspace,<br><span class="grad">let projects flow<br>freely between computers.</span></h1>
-     <p class="hero-lead">If you often switch between different computer environments, it can help you!</p>
+     <div class="eyebrow hero-eyebrow"><span class="pulse" aria-hidden="true"></span> CLOUD BIG FISH WORKSPACE · DEEPSEEK HARNESS BUNDLE</div>
+     <h1>Calendar + workspace management,<br><span class="grad">synced across devices.</span></h1>
+     <p class="hero-lead">Put your task calendar, project workspaces and cloud repositories into one workflow. Pick up on another computer, look back through the calendar, and keep every task on its own branch.</p>
+     <div class="hero-pillars" aria-label="Three core capabilities">
+      <div class="pillar">
+       <span class="pillar-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
+       <span class="pillar-text"><strong>Calendar</strong><small>create · tasks · archive</small></span>
+      </div>
+      <div class="pillar">
+       <span class="pillar-icon"><svg class="icon"><use href="#i-layers"></use></svg></span>
+       <span class="pillar-text"><strong>Workspaces</strong><small>branches · worktrees · GIT map</small></span>
+      </div>
+      <div class="pillar">
+       <span class="pillar-icon"><svg class="icon"><use href="#i-sync"></use></svg></span>
+       <span class="pillar-text"><strong>Device sync</strong><small>cloud repo · one-click recovery</small></span>
+      </div>
+     </div>
      <div class="hero-cta">
-      <a class="btn btn-primary" href="#start">Create cloud workspace <svg class="icon"><use href="#i-arrow"></use></svg></a>
+      <a class="btn btn-primary" href="#film"><svg class="icon"><use href="#i-play"></use></svg> Watch the 45s film</a>
+      <a class="btn btn-ghost" href="#start">Install plugin <svg class="icon"><use href="#i-arrow"></use></svg></a>
       <a class="btn btn-ghost" href="#core">View core capabilities</a>
      </div>
      <div class="hero-meta">
@@ -333,14 +355,95 @@
       <div class="float-status"><span class="status-dot ok"></span> GitHub · Connected</div>
       <div class="float-chips"><span class="chip chip-cloud">Plugin-created</span><span class="chip chip-soft">Private repository</span></div>
      </div>
+
+     <div class="float-card float-sync">
+      <div class="float-head"><span class="float-icon"><svg class="icon"><use href="#i-sync"></use></svg></span> Multi-device sync</div>
+      <div class="sync-rail" aria-hidden="true">
+       <span class="sync-node">A</span>
+       <span class="sync-wire"><i></i><i></i><i></i></span>
+       <span class="sync-node sync-cloud"><svg class="icon"><use href="#i-cloud"></use></svg></span>
+       <span class="sync-wire"><i></i><i></i><i></i></span>
+       <span class="sync-node">B</span>
+      </div>
+      <div class="float-note"><span class="status-dot ok"></span> 2 devices online · just synced</div>
+     </div>
     </div>
    </div>
 
    <div class="wrap stats-strip reveal">
-    <div class="stat"><span class="stat-value">1 workspace</span><span class="stat-label">maps to 1 Git repository</span></div>
+    <div class="stat"><span class="stat-value"><span data-count="1">1</span> workspace</span><span class="stat-label">maps to 1 Git repository</span></div>
     <div class="stat"><span class="stat-value">Each task</span><span class="stat-label">isolated branch + worktree</span></div>
-    <div class="stat"><span class="stat-value">90 days</span><span class="stat-label">default calendar lifetime</span></div>
-    <div class="stat"><span class="stat-value">30 sec</span><span class="stat-label">cloud repository search cache</span></div>
+    <div class="stat"><span class="stat-value"><span data-count="90">90</span> days</span><span class="stat-label">default calendar lifetime</span></div>
+    <div class="stat"><span class="stat-value"><span data-count="30">30</span> sec</span><span class="stat-label">cloud repository search cache</span></div>
+   </div>
+  </section>
+
+  <div class="capability-ticker" aria-hidden="true">
+   <div class="ticker-track">
+    <div class="ticker-group">
+     <span>Calendar management</span><span>Workspace management</span><span>Multi-device sync</span><span>Calendar review</span><span>Task branches</span><span>GIT map</span><span>Cloud repositories</span><span>Recover workspaces</span>
+    </div>
+    <div class="ticker-group">
+     <span>Calendar management</span><span>Workspace management</span><span>Multi-device sync</span><span>Calendar review</span><span>Task branches</span><span>GIT map</span><span>Cloud repositories</span><span>Recover workspaces</span>
+    </div>
+   </div>
+  </div>
+
+  <section class="section film" id="film">
+   <div class="wrap">
+    <div class="section-head reveal">
+     <div class="eyebrow">PROMO FILM · 45 SECONDS</div>
+     <h2>45 seconds to see how<br class="br-desktop">a project moves to another computer.</h2>
+     <p class="section-lead">From “a new computer means starting over” to reconnecting workspaces, task branches and cloud repositories. The film and every promotional asset are here to watch, download and share.</p>
+    </div>
+    <div class="film-grid">
+     <div class="film-player reveal" data-film>
+      <video class="film-video" poster="../assets/promo-en-poster.jpg" preload="none" playsinline data-film-video aria-label="Cloud Big Fish Workspace promo film">
+       <source src="../assets/promo-en.mp4" type="video/mp4">
+       Your browser cannot play video. You can <a href="../assets/promo-en.mp4">download the film</a>.
+      </video>
+      <button class="film-play" type="button" data-film-play aria-label="Play promo film">
+       <span class="film-play-ring" aria-hidden="true"></span>
+       <svg class="icon"><use href="#i-play"></use></svg>
+       <span class="film-play-label">Play the film</span>
+      </button>
+      <div class="film-frame" aria-hidden="true"></div>
+      <div class="film-caption">English film · 45 seconds · 1080p</div>
+     </div>
+     <aside class="film-aside reveal">
+      <div class="film-side-block">
+       <h3>What's in the film</h3>
+       <ol class="film-chapters">
+        <li><span>00:00</span> A new computer should not mean starting over</li>
+        <li><span>00:12</span> Workspaces, tasks and cloud repositories</li>
+        <li><span>00:20</span> Three capabilities, one workspace</li>
+        <li><span>00:36</span> One command, ready to use</li>
+       </ol>
+      </div>
+      <div class="film-side-block">
+       <h3>Promotional assets</h3>
+       <div class="asset-links">
+        <a class="asset-link" href="../assets/promo-en.mp4" download><span class="asset-icon"><svg class="icon"><use href="#i-play"></use></svg></span><span><strong>Promo film · English</strong><small>MP4 · 1080p</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
+        <a class="asset-link" href="../assets/promo-zh.mp4" download><span class="asset-icon"><svg class="icon"><use href="#i-play"></use></svg></span><span><strong>宣传片 · 中文</strong><small>MP4 · 1080p</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
+        <a class="asset-link" href="../assets/promo-en-poster.jpg" download><span class="asset-icon"><svg class="icon"><use href="#i-image"></use></svg></span><span><strong>Promo poster</strong><small>JPG · 1920×1080</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
+        <a class="asset-link" href="../assets/og-en.png" download><span class="asset-icon"><svg class="icon"><use href="#i-image"></use></svg></span><span><strong>Share cover</strong><small>PNG · 1200×630</small></span><svg class="icon asset-dl"><use href="#i-download"></use></svg></a>
+       </div>
+      </div>
+     </aside>
+    </div>
+    <div class="film-shots reveal">
+     <div class="film-shots-head">
+      <h3>Onboarding screenshots</h3>
+      <span>Click any image to open it full size and download</span>
+     </div>
+     <div class="film-shot-grid">
+      <a href="../assets/shots/flow-new.jpg" target="_blank" rel="noopener"><img src="../assets/shots/flow-new.jpg" width="1140" height="570" alt="Add workspace dialog with the cloud workspace option" loading="lazy"><span>01 · Create cloud workspace</span></a>
+      <a href="../assets/shots/flow-local.jpg" target="_blank" rel="noopener"><img src="../assets/shots/flow-local.jpg" width="1140" height="570" alt="Convert a local project into a cloud workspace" loading="lazy"><span>02 · Adopt local project</span></a>
+      <a href="../assets/shots/flow-cloud.jpg" target="_blank" rel="noopener"><img src="../assets/shots/flow-cloud.jpg" width="1140" height="570" alt="Link a cloud repository as a workspace" loading="lazy"><span>03 · Link cloud repository</span></a>
+      <a href="../assets/shots/flow-recover.jpg" target="_blank" rel="noopener"><img src="../assets/shots/flow-recover.jpg" width="1140" height="570" alt="Recover a workspace on a new computer" loading="lazy"><span>04 · Recover on a new device</span></a>
+      <a href="../assets/shots/flow-switch.jpg" target="_blank" rel="noopener"><img src="../assets/shots/flow-switch.jpg" width="1140" height="570" alt="Restore a cloud workspace to a regular workspace" loading="lazy"><span>05 · Switch workspace type</span></a>
+     </div>
+    </div>
    </div>
   </section>
 

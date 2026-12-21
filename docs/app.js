@@ -357,4 +357,137 @@
     }
   }
 
+  // Reading-progress bar at the top of the page.
+  const progressBar = document.querySelector("[data-scroll-progress]");
+  if (progressBar) {
+    let progressFrame = null;
+    const updateProgress = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const value = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      root.style.setProperty("--scroll", value.toFixed(4));
+      progressBar.dataset.value = value.toFixed(4);
+      progressFrame = null;
+    };
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (progressFrame === null) progressFrame = window.requestAnimationFrame(updateProgress);
+      },
+      { passive: true }
+    );
+    window.addEventListener("resize", updateProgress);
+    updateProgress();
+  }
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Count the key numbers up when they scroll into view.
+  const counters = Array.from(document.querySelectorAll("[data-count]"));
+  if (counters.length) {
+    const animateCounter = (element) => {
+      const target = Number(element.dataset.count);
+      if (!Number.isFinite(target)) return;
+      if (reducedMotion) {
+        element.textContent = String(target);
+        return;
+      }
+      const duration = 1100;
+      const start = performance.now();
+      const step = (now) => {
+        const progress = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        element.textContent = String(Math.round(target * eased));
+        if (progress < 1) window.requestAnimationFrame(step);
+        else element.textContent = String(target);
+      };
+      element.textContent = "0";
+      window.requestAnimationFrame(step);
+    };
+
+    if ("IntersectionObserver" in window && !reducedMotion) {
+      const counterObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            animateCounter(entry.target);
+            counterObserver.unobserve(entry.target);
+          });
+        },
+        { threshold: 0.6 }
+      );
+      counters.forEach((counter) => counterObserver.observe(counter));
+    } else {
+      counters.forEach(animateCounter);
+    }
+  }
+
+  // Pointer parallax on the hero mock-up.
+  const hero = document.querySelector(".hero");
+  if (hero && !reducedMotion && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    const layers = Array.from(hero.querySelectorAll(".mock-window, .float-card"));
+    const depthOf = (element) => {
+      if (element.classList.contains("mock-window")) return 0.35;
+      if (element.classList.contains("float-cal")) return 1;
+      if (element.classList.contains("float-git")) return -0.8;
+      return 1.15;
+    };
+    let parallaxFrame = null;
+    let pointerX = 0;
+    let pointerY = 0;
+
+    const applyParallax = () => {
+      parallaxFrame = null;
+      layers.forEach((layer) => {
+        const depth = depthOf(layer);
+        layer.style.translate = `${(pointerX * depth * 9).toFixed(2)}px ${(pointerY * depth * 7).toFixed(2)}px`;
+      });
+    };
+
+    hero.addEventListener("pointermove", (event) => {
+      const rect = hero.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      pointerX = (event.clientX - rect.left) / rect.width - 0.5;
+      pointerY = (event.clientY - rect.top) / rect.height - 0.5;
+      if (parallaxFrame === null) parallaxFrame = window.requestAnimationFrame(applyParallax);
+    });
+
+    hero.addEventListener("pointerleave", () => {
+      pointerX = 0;
+      pointerY = 0;
+      if (parallaxFrame === null) parallaxFrame = window.requestAnimationFrame(applyParallax);
+    });
+  }
+
+  // Promo film: click to play with sound, pause when scrolled out of view.
+  Array.from(document.querySelectorAll("[data-film]")).forEach((filmRoot) => {
+    const video = filmRoot.querySelector("[data-film-video]");
+    const playButton = filmRoot.querySelector("[data-film-play]");
+    if (!video || !playButton) return;
+
+    const syncPlaybackState = () => {
+      filmRoot.classList.toggle("is-playing", !video.paused && !video.ended);
+    };
+
+    playButton.addEventListener("click", () => {
+      video.controls = true;
+      const started = video.play();
+      if (started && typeof started.catch === "function") started.catch(() => {});
+    });
+
+    video.addEventListener("play", syncPlaybackState);
+    video.addEventListener("pause", syncPlaybackState);
+    video.addEventListener("ended", syncPlaybackState);
+
+    if ("IntersectionObserver" in window) {
+      const filmObserver = new IntersectionObserver(
+        (entries) => {
+          if (entries[0].isIntersecting || video.paused) return;
+          video.pause();
+        },
+        { threshold: 0.15 }
+      );
+      filmObserver.observe(filmRoot);
+    }
+  });
+
 })();
