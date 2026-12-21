@@ -94,7 +94,7 @@
     "alternateName": "workspace-calendar",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "1.4.3",
+    "softwareVersion": "1.4.6",
     "description": "云·大肥鱼工作区：让项目在电脑间自由流动。如果你经常在不同的电脑环境中切换工作，它会帮助你。",
     "url": "https://sherry0429.github.io/dsh-dafeiyu-workspace/",
     "inLanguage": "zh-CN",
@@ -136,8 +136,8 @@
   <div class="announcement">
     <div class="wrap announcement-inner">
       <span class="live-dot" aria-hidden="true"></span>
-      <span class="announcement-text"><strong>v1.4.3</strong> · 已发布到 npm 与 GitHub Release</span>
-      <a class="announcement-link" href="https://github.com/sherry0429/dsh-dafeiyu-workspace/releases/tag/v1.4.3">更新说明 <svg class="icon"><use href="#i-arrow"></use></svg></a>
+      <span class="announcement-text"><strong>v1.4.6</strong> · 已发布到 npm 与 GitHub Release</span>
+      <a class="announcement-link" href="https://github.com/sherry0429/dsh-dafeiyu-workspace/releases/tag/v1.4.6">更新说明 <svg class="icon"><use href="#i-arrow"></use></svg></a>
     </div>
   </div>
 
@@ -146,9 +146,10 @@
       <a class="brand" href="#top" aria-label="云·大肥鱼工作区首页">
         <img src="assets/icon.svg" width="32" height="32" alt="">
         <span class="brand-text">云·大肥鱼工作区</span>
-        <span class="brand-version">v1.4.3</span>
+        <span class="brand-version">v1.4.6</span>
       </a>
       <div class="nav-links">
+        <a href="#flows">接入</a>
         <a href="#core">核心</a>
         <a href="#features">能力</a>
         <a href="#preview">界面</a>
@@ -175,6 +176,7 @@
     <div class="mobile-menu" id="mobile-menu" hidden>
       <div class="wrap mobile-menu-inner">
         <a class="mobile-lang" href="en/" data-lang-switch="en" hreflang="en" lang="en">English</a>
+        <a href="#flows">接入方式</a>
         <a href="#core">核心能力</a>
         <a href="#features">能力</a>
         <a href="#preview">界面</a>
@@ -339,6 +341,116 @@
         <div class="stat"><span class="stat-value">每个任务</span><span class="stat-label">独立分支 + worktree</span></div>
         <div class="stat"><span class="stat-value">90 天</span><span class="stat-label">默认日历生命周期</span></div>
         <div class="stat"><span class="stat-value">30 秒</span><span class="stat-label">云端仓库搜索缓存</span></div>
+      </div>
+    </section>
+
+        <section class="section flows" id="flows">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="eyebrow">接入方式 · 5 个场景</div>
+          <h2>已有项目怎么接进来？<br class="br-desktop">五种情况，一条路径。</h2>
+          <p class="section-lead">代码已经在这台机器上、已经在 GitHub 上，或者还没开始写——入口都是同一个 GIT地图，和同一个工作区类型开关。截图均来自真实的 DeepSeek Harness，项目名称已打码。</p>
+        </div>
+
+        <div class="flow-carousel" data-flow-carousel data-flow-tab-label="场景" data-flow-interval="5000" role="region" aria-roledescription="carousel" aria-label="五种接入方式">
+          <div class="flow-stage">
+            <div class="flow-track" data-flow-track>
+
+              <article class="flow-slide" data-flow-slide data-tab="本地" role="tabpanel" aria-label="场景 1：已有的本地项目">
+                <div class="flow-visual">
+                  <figure class="flow-shot">
+                    <img src="assets/shots/flow-local.jpg" width="1140" height="570" alt="GIT地图中普通工作区的操作菜单，显示“转为云工作区”">
+                  </figure>
+                </div>
+                <div class="flow-copy">
+                  <div class="flow-index">01 · 本地项目</div>
+                  <h3>已有的本地项目</h3>
+                  <p>在 GIT地图找到这个普通工作区，点 ⋯ 选「转为云工作区」。插件会初始化 Git、写入云标记，并按需创建或关联云端仓库。</p>
+                  <ul class="flow-points">
+                    <li><svg class="icon"><use href="#i-check"></use></svg>已有分支与文件不会被改动</li>
+                    <li><svg class="icon"><use href="#i-check"></use></svg>仅在没有远程仓库时新建</li>
+                  </ul>
+                </div>
+              </article>
+
+              <article class="flow-slide" data-flow-slide data-tab="云端" role="tabpanel" aria-label="场景 2：已有的云端仓库">
+                <div class="flow-visual">
+                  <figure class="flow-shot">
+                    <img src="assets/shots/flow-cloud.jpg" width="1140" height="570" alt="GIT地图中搜索云端仓库后的操作菜单，显示“关联为工作区”">
+                  </figure>
+                </div>
+                <div class="flow-copy">
+                  <div class="flow-index">02 · 云端项目</div>
+                  <h3>已有的云端仓库</h3>
+                  <p>在「查找云端仓库」搜索仓库名，点 ⋯ 选「关联为工作区」，把它接到已有的本地目录，不会新建工作区。</p>
+                  <ul class="flow-points">
+                    <li><svg class="icon"><use href="#i-check"></use></svg>支持按 owner/name 搜索</li>
+                    <li><svg class="icon"><use href="#i-check"></use></svg>私有仓库同样可以关联</li>
+                  </ul>
+                </div>
+              </article>
+
+              <article class="flow-slide" data-flow-slide data-tab="新建" role="tabpanel" aria-label="场景 3：从零开始的新项目">
+                <div class="flow-visual">
+                  <figure class="flow-shot">
+                    <img src="assets/shots/flow-new.jpg" width="1140" height="570" alt="添加工作区弹窗，可选择普通工作区或云·大肥鱼工作区">
+                  </figure>
+                </div>
+                <div class="flow-copy">
+                  <div class="flow-index">03 · 新项目</div>
+                  <h3>从零开始的新项目</h3>
+                  <p>点侧栏「+」，类型选「云·大肥鱼工作区」。插件会初始化 Git、写入 AGENTS.md 与云标记，并启用日历追踪。</p>
+                  <ul class="flow-points">
+                    <li><svg class="icon"><use href="#i-check"></use></svg>普通工作区不被接管</li>
+                    <li><svg class="icon"><use href="#i-check"></use></svg>新建的仓库默认私有</li>
+                  </ul>
+                </div>
+              </article>
+
+              <article class="flow-slide" data-flow-slide data-tab="切换" role="tabpanel" aria-label="场景 4：普通工作区与云工作区切换">
+                <div class="flow-visual">
+                  <figure class="flow-shot">
+                    <img src="assets/shots/flow-switch.jpg" width="1140" height="570" alt="云工作区的操作菜单，显示“还原为普通工作区”">
+                  </figure>
+                </div>
+                <div class="flow-copy">
+                  <div class="flow-index">04 · 类型切换</div>
+                  <h3>普通 ↔ 云工作区</h3>
+                  <p>云工作区的 ⋯ 里有「还原为普通工作区」，普通工作区里是「转为云工作区」。还原只移除云标记与自动化，仓库和文件都保留。</p>
+                  <ul class="flow-points">
+                    <li><svg class="icon"><use href="#i-check"></use></svg>切换是可逆的</li>
+                    <li><svg class="icon"><use href="#i-check"></use></svg>还原后仍可从 GIT地图找回</li>
+                  </ul>
+                </div>
+              </article>
+
+              <article class="flow-slide" data-flow-slide data-tab="找回" role="tabpanel" aria-label="场景 5：在新电脑接入旧项目">
+                <div class="flow-visual">
+                  <figure class="flow-shot">
+                    <img src="assets/shots/flow-recover.jpg" width="1140" height="570" alt="GIT地图的待找回仓库列表">
+                  </figure>
+                </div>
+                <div class="flow-copy">
+                  <div class="flow-index">05 · 换电脑</div>
+                  <h3>在新电脑接入旧项目</h3>
+                  <p>新设备打开 GIT地图，「待找回仓库」列出云端仍存在的仓库。点 ⋯ 选「找回为工作区」，选一个目录即可拉取继续。</p>
+                  <ul class="flow-points">
+                    <li><svg class="icon"><use href="#i-check"></use></svg>找回前可看仓库与更新时间</li>
+                    <li><svg class="icon"><use href="#i-check"></use></svg>非空目录会提示覆盖风险</li>
+                  </ul>
+                </div>
+              </article>
+
+            </div>
+            <button class="flow-nav flow-nav-prev" data-flow-prev type="button" aria-label="上一个场景"><svg class="icon icon-flip"><use href="#i-arrow"></use></svg></button>
+            <button class="flow-nav flow-nav-next" data-flow-next type="button" aria-label="下一个场景"><svg class="icon"><use href="#i-arrow"></use></svg></button>
+            <div class="flow-progress" aria-hidden="true"><span class="flow-progress-bar" data-flow-progress></span></div>
+          </div>
+          <div class="flow-controls">
+            <div class="flow-tabs" data-flow-tabs role="tablist" aria-label="选择接入场景"></div>
+            <div class="flow-status" data-flow-status aria-live="polite">01 / 05</div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1060,7 +1172,7 @@
               <a class="btn btn-primary" href="#start">查看安装步骤 <svg class="icon"><use href="#i-arrow"></use></svg></a>
               <a class="btn btn-ghost light" href="https://github.com/sherry0429/dsh-dafeiyu-workspace">GitHub <svg class="icon"><use href="#i-github"></use></svg></a>
             </div>
-            <div class="final-meta"><span>v1.4.3</span><span>DeepSeek Harness Bundle</span><span>本地优先 · 云端可选</span></div>
+            <div class="final-meta"><span>v1.4.6</span><span>DeepSeek Harness Bundle</span><span>本地优先 · 云端可选</span></div>
           </div>
           <div class="final-art" aria-hidden="true">
             <div class="art-ring ring-1"></div>
@@ -1081,7 +1193,7 @@
       <div class="footer-brand">
         <a class="brand" href="#top"><img src="assets/icon.svg" width="30" height="30" alt=""><span class="brand-text">云·大肥鱼工作区</span></a>
         <p>把 DeepSeek Harness 工作区接入 Git 与云端仓库。普通工作区零打扰。</p>
-        <div class="footer-badges"><span class="mini-pill">v1.4.3</span><span class="mini-pill">Cloud Workspace Bundle</span></div>
+        <div class="footer-badges"><span class="mini-pill">v1.4.6</span><span class="mini-pill">Cloud Workspace Bundle</span></div>
       </div>
       <div class="footer-col">
         <h3>产品</h3>

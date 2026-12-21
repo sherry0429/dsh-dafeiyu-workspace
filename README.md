@@ -46,6 +46,8 @@ pnpm add dsh-dafeiyu-workspace
 
 然后在 **Plugins → Installed plugins** 中启用 **云·大肥鱼工作区**。如果之前安装过本地 `@local/workspace-calendar` bundle，请先移除，再启用 npm 包。
 
+> **如果它帮你省下了换设备的麻烦，点个 ★ 就是最好的支持。** → [Star on GitHub](https://github.com/sherry0429/dsh-dafeiyu-workspace)
+
 ### GitHub Pages
 
 宣传站点已上线：
@@ -53,6 +55,8 @@ pnpm add dsh-dafeiyu-workspace
 **<https://sherry0429.github.io/dsh-dafeiyu-workspace/>**
 
 站点支持中文/英文切换，并会根据访问者 IP 所在国家/地区自动选择语言；页面内也提供手动切换。旧仓库名对应的 Pages 地址不会自动跳转，请使用上面的新地址。
+
+宣传视频（45 秒）：[中文版](docs/assets/promo-zh.mp4) · [English](docs/assets/promo-en.mp4) · 封面：[中文](docs/assets/promo-zh-poster.jpg) / [English](docs/assets/promo-en-poster.jpg)
 
 ### 配置与安全
 
@@ -105,6 +109,8 @@ pnpm add dsh-dafeiyu-workspace
 
 Then enable **云·大肥鱼工作区** under **Plugins → Installed plugins**. Remove the old local `@local/workspace-calendar` bundle before enabling the npm package.
 
+> **If it saved you the hassle of switching machines, a ★ is the best way to say thanks.** → [Star on GitHub](https://github.com/sherry0429/dsh-dafeiyu-workspace)
+
 ### GitHub Pages
 
 The promotional site is live at:
@@ -112,6 +118,8 @@ The promotional site is live at:
 **<https://sherry0429.github.io/dsh-dafeiyu-workspace/>**
 
 The site supports Chinese/English switching and selects a language from the visitor's IP country/region, with a manual toggle. The source lives in [`docs/`](docs/index.html) and is deployed by [`.github/workflows/pages.yml`](.github/workflows/pages.yml). The Pages URL from the previous repository name does not redirect automatically; use the new URL above.
+
+Promo video (45 s): [Chinese](docs/assets/promo-zh.mp4) · [English](docs/assets/promo-en.mp4) · poster: [Chinese](docs/assets/promo-zh-poster.jpg) / [English](docs/assets/promo-en-poster.jpg)
 
 ### Configuration and security
 

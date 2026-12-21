@@ -21,6 +21,7 @@
       const PANEL_ID = 'workspace-calendar'
       const GITMAP_PANEL_ID = 'workspace-gitmap'
       const API = '/api/workspace-calendar'
+      const STAR_URL = 'https://github.com/sherry0429/dsh-dafeiyu-workspace'
       reportClientDiagnostic('factory-start')
 
       /* ------------------------------------------------------------------ */
@@ -912,6 +913,7 @@
         PANEL_ID,
         GITMAP_PANEL_ID,
         API,
+        STAR_URL,
         createStore,
         stateStore,
         temporaryRestoreStore,

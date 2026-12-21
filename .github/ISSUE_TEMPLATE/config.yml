@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea / 提问与讨论
+    url: https://github.com/sherry0429/dsh-dafeiyu-workspace/discussions
+    about: Ask how to set up a cloud workspace, or share what you built with it.
+  - name: Documentation / 文档
+    url: https://github.com/sherry0429/dsh-dafeiyu-workspace/blob/main/workspace-calendar/docs/DETAIL.md
+    about: Configuration, security notes, and the task lifecycle.

@@ -18,6 +18,7 @@
         formatDateTime, daysInMonth, sameDay, CalendarIcon, TodoListIcon, ChevronIcon, VscodeIcon, PlusIcon,
         CloseIcon, RefreshIcon, ArchiveIcon, TrashIcon, EditIcon, SyncIcon, CheckIcon, IconButton, TextButton,
         Spinner, Modal, Toast, VscodeMissing, ArchiveTaskDialog, TaskDeleteDialog, repoStatusLabel, newRequestId,
+        STAR_URL,
       } = runtime
 
       /* ------------------------------------------------------------------ */
@@ -636,6 +637,12 @@
             ),
             calendar.data?.config?.workRoot ? h('span', { className: 'wc-legend-note' }, `workRoot: ${calendar.data.config.workRoot}`) : null,
             calendar.data?.config?.githubConfigured ? h('span', { className: 'wc-legend-note' }, t('calendar.githubConfigured')) : h('span', { className: 'wc-legend-note' }, t('calendar.githubTokenMissing')),
+            h('button', {
+              type: 'button',
+              className: 'wc-star-btn',
+              title: t('calendar.star'),
+              onClick: () => { window.open(STAR_URL, '_blank', 'noopener,noreferrer') },
+            }, t('calendar.star')),
           ),
           calendar.status === 'loading' ? h('div', { className: 'wc-banner' }, t('calendar.loading')) : null,
           calendar.error ? h('div', { className: 'wc-banner wc-banner-error' },

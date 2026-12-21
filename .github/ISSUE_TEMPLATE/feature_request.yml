@@ -1,0 +1,33 @@
+name: Feature request / 功能建议
+description: Propose a capability for the cloud workspace, calendar, or GIT map.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Tell us the workflow you want to support, not only the button you want added.
+        请描述你想完成的工作流程，而不只是一个按钮。
+  - type: textarea
+    id: problem
+    attributes:
+      label: The workflow you are trying to support / 你想完成的工作流程
+      description: What are you doing today, and where does it break down?
+      placeholder: |
+        Example: I archive a workspace on my laptop, then want to pick the same tasks up on my desktop.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour / 期望的行为
+      description: What should the plugin do? Mockups and sketches are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered / 考虑过的替代方案
+      description: Existing workarounds, other tools, or manual steps.
+    validations:
+      required: false

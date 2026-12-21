@@ -1,0 +1,57 @@
+name: Bug report / Bug 报告
+description: Something broke — the calendar, the GIT map, sync, archive, or recovery.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please fill in the fields below so the issue can be reproduced.
+        感谢反馈，请尽量填写完整，方便复现。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened / 发生了什么
+      description: Describe the actual behaviour and what you expected instead.
+      placeholder: |
+        Example: Clicking 同步 on an archived workspace shows a spinner forever.
+        示例：在已归档的工作区点“同步”，进度条一直转圈。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      placeholder: |
+        1. Open the calendar panel
+        2. Click a workspace
+        3. Press 同步
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Plugin version / 插件版本
+      description: Shown in Plugins → Installed plugins, or `npm ls dsh-dafeiyu-workspace`.
+      placeholder: "1.4.6"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system / 操作系统
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots / 日志或截图
+      description: Paste any error text from the toast, the browser console, or a screenshot.
+      render: shell
+    validations:
+      required: false

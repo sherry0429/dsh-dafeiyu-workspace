@@ -94,7 +94,7 @@
   "alternateName": "workspace-calendar",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "macOS, Windows, Linux",
-  "softwareVersion": "1.4.3",
+  "softwareVersion": "1.4.6",
   "description": "Cloud Big Fish Workspace lets projects flow freely between computers. If you often switch between computer environments, it helps you.",
   "url": "https://sherry0429.github.io/dsh-dafeiyu-workspace/en/",
   "inLanguage": "en",
@@ -136,8 +136,8 @@
  <div class="announcement">
   <div class="wrap announcement-inner">
    <span class="live-dot" aria-hidden="true"></span>
-   <span class="announcement-text"><strong>v1.4.3</strong> · Published on npm and GitHub Release</span>
-   <a class="announcement-link" href="https://github.com/sherry0429/dsh-dafeiyu-workspace/releases/tag/v1.4.3">Release notes <svg class="icon"><use href="#i-arrow"></use></svg></a>
+   <span class="announcement-text"><strong>v1.4.6</strong> · Published on npm and GitHub Release</span>
+   <a class="announcement-link" href="https://github.com/sherry0429/dsh-dafeiyu-workspace/releases/tag/v1.4.6">Release notes <svg class="icon"><use href="#i-arrow"></use></svg></a>
   </div>
  </div>
 
@@ -146,9 +146,10 @@
    <a class="brand" href="#top" aria-label="Cloud Big Fish Workspace home">
     <img src="../assets/icon.svg" width="32" height="32" alt="">
     <span class="brand-text">Cloud Big Fish Workspace</span>
-    <span class="brand-version">v1.4.3</span>
+    <span class="brand-version">v1.4.6</span>
    </a>
    <div class="nav-links">
+    <a href="#flows">Flows</a>
     <a href="#core">Core</a>
     <a href="#features">Capabilities</a>
     <a href="#preview">Interface</a>
@@ -175,7 +176,8 @@
   <div class="mobile-menu" id="mobile-menu" hidden>
    <div class="wrap mobile-menu-inner">
     <a class="mobile-lang" href="../" data-lang-switch="zh" hreflang="zh-CN" lang="zh-CN">中文</a>
-    <a href="#core">Core capabilities</a>
+    <a href="#flows">Onboarding</a>
+      <a href="#core">Core capabilities</a>
     <a href="#features">Capabilities</a>
     <a href="#preview">Interface</a>
     <a href="#how">How it works</a>
@@ -340,6 +342,116 @@
     <div class="stat"><span class="stat-value">90 days</span><span class="stat-label">default calendar lifetime</span></div>
     <div class="stat"><span class="stat-value">30 sec</span><span class="stat-label">cloud repository search cache</span></div>
    </div>
+  </section>
+
+    <section class="section flows" id="flows">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <div class="eyebrow">ONBOARDING · 5 SCENARIOS</div>
+        <h2>Bringing an existing project in?<br class="br-desktop">Five cases, one path.</h2>
+        <p class="section-lead">Whether the code is already on this machine, already on GitHub, or not written yet — the entry point is the same GIT map and the same workspace-type switch. Screenshots come from the real DeepSeek Harness; project names are masked.</p>
+      </div>
+
+      <div class="flow-carousel" data-flow-carousel data-flow-tab-label="Scenario" data-flow-interval="5000" role="region" aria-roledescription="carousel" aria-label="Five onboarding paths">
+        <div class="flow-stage">
+          <div class="flow-track" data-flow-track>
+
+            <article class="flow-slide" data-flow-slide data-tab="Local" role="tabpanel" aria-label="Scenario 1: an existing local project">
+              <div class="flow-visual">
+                <figure class="flow-shot">
+                  <img src="../assets/shots/flow-local.jpg" width="1140" height="570" alt="GIT map action menu on a regular workspace, showing Convert to cloud workspace">
+                </figure>
+              </div>
+              <div class="flow-copy">
+                <div class="flow-index">01 · Local project</div>
+                <h3>An existing local project</h3>
+                <p>In the GIT map, find the regular workspace, open ⋯ and choose Convert to cloud workspace. The plugin initializes Git, writes the cloud marker, and creates or links a repository when needed.</p>
+                <ul class="flow-points">
+                  <li><svg class="icon"><use href="#i-check"></use></svg>Branches and files stay untouched</li>
+                  <li><svg class="icon"><use href="#i-check"></use></svg>A repository is created only when none exists</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="flow-slide" data-flow-slide data-tab="Cloud" role="tabpanel" aria-label="Scenario 2: an existing cloud repository">
+              <div class="flow-visual">
+                <figure class="flow-shot">
+                  <img src="../assets/shots/flow-cloud.jpg" width="1140" height="570" alt="GIT map repository search result with the Link as workspace action">
+                </figure>
+              </div>
+              <div class="flow-copy">
+                <div class="flow-index">02 · Cloud repository</div>
+                <h3>An existing cloud repository</h3>
+                <p>Search under Find cloud repositories, open ⋯ and choose Link as workspace to attach it to an existing local directory without creating a new workspace.</p>
+                <ul class="flow-points">
+                  <li><svg class="icon"><use href="#i-check"></use></svg>Search by name or owner/name</li>
+                  <li><svg class="icon"><use href="#i-check"></use></svg>Private repositories work too</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="flow-slide" data-flow-slide data-tab="New" role="tabpanel" aria-label="Scenario 3: a brand-new project">
+              <div class="flow-visual">
+                <figure class="flow-shot">
+                  <img src="../assets/shots/flow-new.jpg" width="1140" height="570" alt="Add workspace dialog offering a regular workspace or a cloud workspace">
+                </figure>
+              </div>
+              <div class="flow-copy">
+                <div class="flow-index">03 · New project</div>
+                <h3>A brand-new project</h3>
+                <p>Click + in the sidebar and pick Cloud Big Fish Workspace. The plugin initializes Git, writes AGENTS.md and the cloud marker, and enables calendar tracking.</p>
+                <ul class="flow-points">
+                  <li><svg class="icon"><use href="#i-check"></use></svg>Regular workspaces are never taken over</li>
+                  <li><svg class="icon"><use href="#i-check"></use></svg>New repositories are private by default</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="flow-slide" data-flow-slide data-tab="Switch" role="tabpanel" aria-label="Scenario 4: switching between workspace types">
+              <div class="flow-visual">
+                <figure class="flow-shot">
+                  <img src="../assets/shots/flow-switch.jpg" width="1140" height="570" alt="Cloud workspace action menu showing Revert to regular workspace">
+                </figure>
+              </div>
+              <div class="flow-copy">
+                <div class="flow-index">04 · Switch type</div>
+                <h3>Regular ↔ cloud workspace</h3>
+                <p>Cloud workspaces offer Revert to regular workspace in ⋯; regular ones offer Convert to cloud workspace. Reverting only removes the cloud marker and automation — repository and files stay.</p>
+                <ul class="flow-points">
+                  <li><svg class="icon"><use href="#i-check"></use></svg>Reversible at any time</li>
+                  <li><svg class="icon"><use href="#i-check"></use></svg>Recoverable from the GIT map</li>
+                </ul>
+              </div>
+            </article>
+
+            <article class="flow-slide" data-flow-slide data-tab="Recover" role="tabpanel" aria-label="Scenario 5: recovering an old project on a new computer">
+              <div class="flow-visual">
+                <figure class="flow-shot">
+                  <img src="../assets/shots/flow-recover.jpg" width="1140" height="570" alt="GIT map list of recoverable repositories">
+                </figure>
+              </div>
+              <div class="flow-copy">
+                <div class="flow-index">05 · New computer</div>
+                <h3>Recover an old project on a new computer</h3>
+                <p>On the new device, open the GIT map. Recoverable repos lists cloud repositories that still exist. Choose Recover as workspace, pick a directory, and continue.</p>
+                <ul class="flow-points">
+                  <li><svg class="icon"><use href="#i-check"></use></svg>Review the repository and update time first</li>
+                  <li><svg class="icon"><use href="#i-check"></use></svg>Non-empty directories warn about overwrites</li>
+                </ul>
+              </div>
+            </article>
+
+          </div>
+          <button class="flow-nav flow-nav-prev" data-flow-prev type="button" aria-label="Previous scenario"><svg class="icon icon-flip"><use href="#i-arrow"></use></svg></button>
+          <button class="flow-nav flow-nav-next" data-flow-next type="button" aria-label="Next scenario"><svg class="icon"><use href="#i-arrow"></use></svg></button>
+          <div class="flow-progress" aria-hidden="true"><span class="flow-progress-bar" data-flow-progress></span></div>
+        </div>
+        <div class="flow-controls">
+          <div class="flow-tabs" data-flow-tabs role="tablist" aria-label="Choose a scenario"></div>
+          <div class="flow-status" data-flow-status aria-live="polite">01 / 05</div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section class="section core" id="core">
@@ -1060,7 +1172,7 @@
        <a class="btn btn-primary" href="#start">View installation steps <svg class="icon"><use href="#i-arrow"></use></svg></a>
        <a class="btn btn-ghost light" href="https://github.com/sherry0429/dsh-dafeiyu-workspace">GitHub <svg class="icon"><use href="#i-github"></use></svg></a>
       </div>
-      <div class="final-meta"><span>v1.4.3</span><span>DeepSeek Harness Bundle</span><span>Local-first · Cloud optional</span></div>
+      <div class="final-meta"><span>v1.4.6</span><span>DeepSeek Harness Bundle</span><span>Local-first · Cloud optional</span></div>
      </div>
      <div class="final-art" aria-hidden="true">
       <div class="art-ring ring-1"></div>
@@ -1081,7 +1193,7 @@
    <div class="footer-brand">
     <a class="brand" href="#top"><img src="../assets/icon.svg" width="30" height="30" alt=""><span class="brand-text">Cloud Big Fish Workspace</span></a>
     <p>Connect DeepSeek Harness workspaces to Git and cloud repositories. Regular workspaces stay untouched.</p>
-    <div class="footer-badges"><span class="mini-pill">v1.4.3</span><span class="mini-pill">Cloud Workspace Bundle</span></div>
+    <div class="footer-badges"><span class="mini-pill">v1.4.6</span><span class="mini-pill">Cloud Workspace Bundle</span></div>
    </div>
    <div class="footer-col">
     <h3>Product</h3>

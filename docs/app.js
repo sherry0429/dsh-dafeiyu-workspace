@@ -235,4 +235,126 @@
 
   const year = document.getElementById("year");
   if (year) year.textContent = String(new Date().getFullYear());
+
+  // Onboarding flows carousel: 3D stage, side arrows, auto-advance every 5 s.
+  const flowRoot = document.querySelector("[data-flow-carousel]");
+  if (flowRoot) {
+    const track = flowRoot.querySelector("[data-flow-track]");
+    const slides = Array.from(flowRoot.querySelectorAll("[data-flow-slide]"));
+    const prev = flowRoot.querySelector("[data-flow-prev]");
+    const next = flowRoot.querySelector("[data-flow-next]");
+    const tabsWrap = flowRoot.querySelector("[data-flow-tabs]");
+    const status = flowRoot.querySelector("[data-flow-status]");
+    const bar = flowRoot.querySelector("[data-flow-progress]");
+    const interval = Number(flowRoot.dataset.flowInterval || 5000);
+    const tabLabel = flowRoot.dataset.flowTabLabel || "Scenario";
+
+    if (track && slides.length && prev && next && tabsWrap && status && bar) {
+      let index = 0;
+      const pauseReasons = new Set();
+
+      const syncPaused = () => {
+        bar.classList.toggle("is-paused", pauseReasons.size > 0);
+      };
+
+      const setReason = (key, active) => {
+        if (active) pauseReasons.add(key);
+        else pauseReasons.delete(key);
+        syncPaused();
+      };
+
+      const tabs = slides.map((slide, i) => {
+        if (!slide.id) slide.id = `flow-slide-${i + 1}`;
+        const tab = document.createElement("button");
+        tab.type = "button";
+        tab.className = "flow-tab";
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-controls", slide.id);
+        tab.setAttribute("aria-selected", "false");
+        tab.setAttribute("tabindex", "-1");
+        tab.textContent = `${String(i + 1).padStart(2, "0")} ${slide.dataset.tab || tabLabel}`;
+        tab.addEventListener("click", () => go(i));
+        tabsWrap.appendChild(tab);
+        return tab;
+      });
+
+      const arm = () => {
+        bar.style.animationDuration = `${interval}ms`;
+        bar.classList.remove("is-running", "is-paused");
+        void bar.offsetWidth;
+        bar.classList.add("is-running");
+        syncPaused();
+      };
+
+      const render = () => {
+        track.style.transform = `translateX(-${index * 100}%)`;
+        slides.forEach((slide, i) => {
+          const active = i === index;
+          slide.setAttribute("aria-hidden", active ? "false" : "true");
+          if (active) slide.removeAttribute("inert");
+          else slide.setAttribute("inert", "");
+        });
+        tabs.forEach((tab, i) => {
+          tab.setAttribute("aria-selected", i === index ? "true" : "false");
+          tab.setAttribute("tabindex", i === index ? "0" : "-1");
+        });
+        status.textContent = `${String(index + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
+        arm();
+      };
+
+      const go = (target) => {
+        index = ((target % slides.length) + slides.length) % slides.length;
+        render();
+      };
+
+      prev.addEventListener("click", () => go(index - 1));
+      next.addEventListener("click", () => go(index + 1));
+
+      bar.addEventListener("animationend", () => {
+        index = (index + 1) % slides.length;
+        render();
+      });
+
+      flowRoot.addEventListener("mouseenter", () => setReason("hover", true));
+      flowRoot.addEventListener("mouseleave", () => setReason("hover", false));
+      flowRoot.addEventListener("focusin", () => setReason("focus", true));
+      flowRoot.addEventListener("focusout", (event) => {
+        if (!flowRoot.contains(event.relatedTarget)) setReason("focus", false);
+      });
+
+      flowRoot.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          go(index - 1);
+        } else if (event.key === "ArrowRight") {
+          event.preventDefault();
+          go(index + 1);
+        }
+      });
+
+      let touchStartX = null;
+      flowRoot.addEventListener("pointerdown", (event) => {
+        if (event.pointerType === "touch") touchStartX = event.clientX;
+      });
+      flowRoot.addEventListener("pointerup", (event) => {
+        if (touchStartX === null) return;
+        const delta = event.clientX - touchStartX;
+        if (Math.abs(delta) > 40) go(index + (delta < 0 ? 1 : -1));
+        touchStartX = null;
+      });
+
+      document.addEventListener("visibilitychange", () => setReason("hidden", document.hidden));
+
+      if ("IntersectionObserver" in window) {
+        const observer = new IntersectionObserver(
+          (entries) => setReason("offscreen", !entries[0].isIntersecting),
+          { threshold: 0.25 }
+        );
+        observer.observe(flowRoot);
+      }
+
+      render();
+    }
+  }
+
 })();
