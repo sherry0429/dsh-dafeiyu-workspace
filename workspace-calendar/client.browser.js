@@ -799,13 +799,11 @@
           const preparing = prepare?.status === 'queued' || prepare?.status === 'running'
           const prepareLabel = preparing
             ? t('task.prepare')
-            : prepare?.status === 'idle'
-              ? t('task.idle')
-              : prepare?.status === 'failed'
-                ? t('task.prepareFailed')
-                : prepare?.status === 'cancelled'
-                  ? t('task.prepareCancelled')
-                  : null
+            : prepare?.status === 'failed'
+              ? t('task.prepareFailed')
+              : prepare?.status === 'cancelled'
+                ? t('task.prepareCancelled')
+                : null
           const status = sessionStatus?.get(sessionId)
           const running = status?.running === true || (status?.running === undefined && summary?.running === true)
           const completedUnread = status?.completionUnread === true

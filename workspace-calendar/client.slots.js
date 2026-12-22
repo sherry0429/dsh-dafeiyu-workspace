@@ -43,12 +43,65 @@
         }, h(VscodeIcon, { size: 15 }))
       }
 
-      /** Explicit initialization for a new task chat: no checkout happens until this is clicked. */
-      function InitializeTaskButton(props) {
-        const { t, sessionId } = props
+      /** Measure the central chat column relative to the shell overlay layer. */
+      function useChatPaneRect(active) {
+        const [rect, setRect] = React.useState(null)
+        React.useLayoutEffect(() => {
+          if (!active || typeof document === 'undefined') {
+            setRect(null)
+            return undefined
+          }
+          const layer = document.querySelector('[data-shell-overlay]')
+          const frame = layer?.parentElement
+          const center = frame?.children?.[1]
+          if (frame === undefined || frame === null || center === undefined) {
+            setRect(null)
+            return undefined
+          }
+          const update = () => {
+            const frameRect = frame.getBoundingClientRect()
+            const centerRect = center.getBoundingClientRect()
+            const next = {
+              left: centerRect.left - frameRect.left,
+              top: centerRect.top - frameRect.top,
+              width: centerRect.width,
+              height: centerRect.height,
+            }
+            setRect(current => {
+              if (current !== null
+                && current.left === next.left
+                && current.top === next.top
+                && current.width === next.width
+                && current.height === next.height) return current
+              return next
+            })
+          }
+          update()
+          const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(update) : null
+          observer?.observe(frame)
+          observer?.observe(center)
+          window.addEventListener('resize', update)
+          return () => {
+            observer?.disconnect()
+            window.removeEventListener('resize', update)
+          }
+        }, [active])
+        return rect
+      }
+
+      /**
+       * Cover the current task chat until the task has been initialized. Merely
+       * opening a new task chat never checks out a branch; the overlay is the
+       * single explicit place to start initialization.
+       */
+      function TaskInitOverlay(props) {
+        const { t, useSessions } = props
         const snapshot = useStore(stateStore)
+        const sessionId = useSessions(state => state.current)
         const [busy, setBusy] = React.useState(false)
-        React.useEffect(() => { void refreshState() }, [sessionId])
+        React.useEffect(() => {
+          if (sessionId !== undefined && sessionId !== null && sessionId !== '') void refreshState()
+        }, [sessionId])
         let task
         for (const workspace of snapshot.data?.workspaces ?? []) {
           for (const item of workspace.tasks ?? []) {
@@ -59,40 +112,53 @@
           }
           if (task !== undefined) break
         }
-        if (task === undefined) return null
-        const status = task.prepare?.status
-        if (status === 'idle' || status === 'failed' || status === 'cancelled') {
-          const label = status === 'idle' ? t('task.initialize') : t('task.initializeRetry')
-          return h(TextButton, {
-            tone: 'primary',
-            className: 'wc-init-btn',
-            disabled: busy,
-            title: task.prepare?.error ?? label,
-            onClick: () => {
-              if (busy) return
-              setBusy(true)
-              void api('prepare-retry', { sessionId }).then(() => {
-                notify(t('toast.initializeStarted'))
-                void refreshState()
-              }).catch(error => {
-                showError(error, `${t('toast.initializeFailed')}: `)
-              }).finally(() => {
-                setBusy(false)
-              })
-            },
-          }, busy ? h(Spinner, { size: 12 }) : null, busy ? t('task.initializing') : label)
+        const status = task?.prepare?.status
+        const initializing = status === 'queued' || status === 'running'
+        const visible = status === 'idle' || initializing || status === 'failed' || status === 'cancelled'
+        const rect = useChatPaneRect(visible)
+        if (!visible) return null
+        const retry = status === 'failed' || status === 'cancelled'
+        const label = retry ? t('task.initializeRetry') : t('task.initialize')
+        const style = rect === null
+          ? { position: 'absolute', inset: 0 }
+          : { position: 'absolute', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` }
+        const start = () => {
+          if (busy || initializing || sessionId === undefined || sessionId === null) return
+          setBusy(true)
+          void api('prepare-retry', { sessionId }).then(() => {
+            notify(t('toast.initializeStarted'))
+            void refreshState()
+          }).catch(error => {
+            showError(error, `${t('toast.initializeFailed')}: `)
+          }).finally(() => {
+            setBusy(false)
+          })
         }
-        if (status === 'queued' || status === 'running') {
-          return h('span', { className: 'wc-init-status' }, h(Spinner, { size: 12 }), t('task.preparing'))
-        }
-        return null
+        return h('div', {
+          className: 'wc-init-mask',
+          style,
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-label': t('task.initTitle'),
+        },
+          h('div', { className: 'wc-init-mask-card' },
+            h('div', { className: 'wc-init-mask-title' }, t('task.initTitle')),
+            h('div', { className: 'wc-init-mask-desc' }, t('task.initDesc')),
+            task.prepare?.error ? h('div', { className: 'wc-init-mask-error' }, task.prepare.error) : null,
+            initializing
+              ? h('div', { className: 'wc-init-mask-status' }, h(Spinner, { size: 16 }), h('span', null, t('task.initializing')))
+              : h(TextButton, { tone: 'primary', disabled: busy, onClick: start },
+                busy ? h(Spinner, { size: 12 }) : null,
+                busy ? t('task.initializing') : label),
+          ),
+        )
       }
 
       return {
         CalendarPanelIcon,
         GitMapPanelIcon,
         VscodeRowButton,
-        InitializeTaskButton,
+        TaskInitOverlay,
       }
     },
   })

@@ -58,8 +58,12 @@
         .wc-btn-primary { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-bg-base); }
         .wc-btn-primary:hover { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-bg-base); filter: brightness(1.05); }
         .wc-btn-danger { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
-        .wc-init-btn { height: 26px; padding: 0 9px; font-size: 11px; }
-        .wc-init-status { display: inline-flex; align-items: center; gap: 5px; color: var(--dsw-alias-label-secondary); font-size: 11px; white-space: nowrap; }
+        .wc-init-mask { pointer-events: auto; z-index: 5; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--dsw-alias-bg-base) 78%, transparent); backdrop-filter: blur(2px); box-sizing: border-box; padding: 24px; }
+        .wc-init-mask-card { display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(420px, 100%); padding: 24px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-overlay); box-shadow: 0 20px 60px rgba(0,0,0,.22); text-align: center; box-sizing: border-box; }
+        .wc-init-mask-title { font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+        .wc-init-mask-desc { font-size: 12px; line-height: 1.55; color: var(--dsw-alias-label-secondary); }
+        .wc-init-mask-error { max-width: 100%; font-size: 11px; line-height: 1.45; color: var(--dsw-alias-state-error-primary); word-break: break-word; }
+        .wc-init-mask-status { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
         .wc-spinner { display: inline-block; flex: 0 0 auto; border-style: solid; border-color: currentColor; border-top-color: transparent; border-radius: 50%; animation: wc-spin .7s linear infinite; box-sizing: border-box; vertical-align: middle; }
         @keyframes wc-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         .wc-hint { position: relative; display: inline-flex; align-items: center; }

@@ -51,7 +51,7 @@
         CalendarPanelIcon,
         GitMapPanelIcon,
         VscodeRowButton,
-        InitializeTaskButton,
+        TaskInitOverlay,
       } = require('./client.slots.js')
       const {
         CSS,
@@ -462,12 +462,12 @@
             }),
           }, ChatClearButton))
 
-          ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
-            name: 'conversation.session.header.utilities',
-            id: 'workspace-calendar.initialize-task',
-            order: 190,
+          ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+            name: 'shell.overlay',
+            id: 'workspace-calendar.task-init-overlay',
+            order: 50,
             locale: NS,
-          }, InitializeTaskButton))
+          }, TaskInitOverlay))
 
           ctx.slots.inject('conversation.chat.user-actions', () => ctx.slots.register({
             name: 'conversation.chat.user-actions',

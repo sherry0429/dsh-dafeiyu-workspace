@@ -192,13 +192,11 @@
         const preparing = prepare?.status === 'queued' || prepare?.status === 'running'
         const prepareBadge = preparing
           ? h('span', { className: 'wc-badge wc-badge-prep' }, t('task.prepare'))
-          : prepare?.status === 'idle'
-            ? h('span', { className: 'wc-badge wc-badge-archived' }, t('task.idle'))
-            : prepare?.status === 'failed'
-              ? h('span', { className: 'wc-badge wc-badge-error', title: prepare.error ?? undefined }, t('task.prepareFailed'))
-              : prepare?.status === 'cancelled'
-                ? h('span', { className: 'wc-badge wc-badge-archived' }, t('task.prepareCancelled'))
-                : null
+          : prepare?.status === 'failed'
+            ? h('span', { className: 'wc-badge wc-badge-error', title: prepare.error ?? undefined }, t('task.prepareFailed'))
+            : prepare?.status === 'cancelled'
+              ? h('span', { className: 'wc-badge wc-badge-archived' }, t('task.prepareCancelled'))
+              : null
         const archiveBadge = task.phase === 'archiving'
           ? h('span', {
             className: 'wc-badge wc-badge-error',

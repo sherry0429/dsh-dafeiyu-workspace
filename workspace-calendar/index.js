@@ -2912,6 +2912,25 @@ function createRuntime(ctx, config) {
       throw cleanupError('path_missing', `目录不存在：${resolved}`, 404)
     }
     if (!stat.isDirectory()) throw cleanupError('path_missing', `路径不是目录：${resolved}`, 400)
+    // The Desktop host exposes a verified opener that uses the real native
+    // file manager (Electron shell). Prefer it: spawning explorer.exe from the
+    // background host process can silently fail to bring a window forward on
+    // Windows, especially when the window is minimized or behind the app.
+    const desktopFiles = ctx.get('desktopFiles')
+    if (desktopFiles !== undefined && typeof desktopFiles.open === 'function') {
+      let available = true
+      if (typeof desktopFiles.canOpen === 'function') {
+        try { available = (await desktopFiles.canOpen()) === true } catch { available = true }
+      }
+      if (available) {
+        try {
+          const opened = await desktopFiles.open({ path: resolved }, AbortSignal.timeout(15_000))
+          if (opened === undefined || opened === null || opened.opened !== false) return resolved
+        } catch (error) {
+          ctx.logger.warn(`workspace-calendar: desktop opener failed for ${resolved}: ${String(error)}`)
+        }
+      }
+    }
     let command
     let args
     if (process.platform === 'darwin') {
