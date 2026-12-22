@@ -133,6 +133,7 @@
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></symbol>
+    <symbol id="i-device" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   </svg>
 
@@ -286,68 +287,45 @@
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">01 / 功能</p>
-          <h2>从记下 TODO 到提交审查请求。</h2>
-          <p class="section-lead">这些功能在 v2.1.0 中可用。普通工作区不被改动；只有明确创建、转化或找回的云工作区会启用自动化。</p>
+          <h2>主要功能</h2>
+          <p class="section-lead">普通工作区不被改动；只有云工作区启用自动化。</p>
         </div>
         <div class="feature-grid">
-          <article class="feature-card feature-wide">
-            <div class="feature-copy">
-              <span class="feature-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
-              <h3>日历 TODO 与云同步</h3>
-              <p>在 DSH 日历里记录待办，并在需要时同步到私有云日历仓库。冲突处理由你选择。</p>
-              <div class="tag-row"><span class="tag">双击添加</span><span class="tag">私有云日历</span><span class="tag">localCalendar</span></div>
+          <article class="feature-card">
+            <figure class="feature-media">
+              <img src="assets/features/zh-calendar.jpg" width="880" height="550" loading="lazy" alt="日历中新建 TODO 的界面，显示整理发布清单和保存按钮">
+            </figure>
+            <div class="feature-body">
+              <h3>日历 TODO</h3>
+              <p class="feature-keyword">双击添加 · 云同步</p>
             </div>
-            <ul class="fact-list">
-              <li>双击日期或点 + 新建 TODO，填写名称、描述和日期，没有结束时间。</li>
-              <li>配置 GitHub Token 后，TODO 同步到私有云日历仓库 <code>dsh-dafeiyu-calendar</code>。</li>
-              <li>同一 TODO 在两台设备上同时修改时，可以选择覆盖云端、另存副本或放弃本地修改。</li>
-              <li>开启 <code>localCalendar</code> 后，TODO 只保存在本机，并可在配置页导出和导入 JSON。</li>
-            </ul>
           </article>
-
           <article class="feature-card">
-            <span class="feature-icon"><svg class="icon"><use href="#i-layers"></use></svg></span>
-            <h3>TODO 转工作区</h3>
-            <p>在 TODO 编辑框里选择普通工作区或云·大肥鱼工作区，选择目录并确认是否初始化 Git。工作区创建成功后，TODO 保留为只读历史；取消或失败时 TODO 保持原样。</p>
-            <div class="tag-row"><span class="tag">普通工作区</span><span class="tag">云工作区</span><span class="tag">只读历史</span></div>
+            <figure class="feature-media">
+              <img src="assets/features/zh-sync.jpg" width="570" height="356" loading="lazy" alt="私有云日历仓库，显示 dsh-dafeiyu-calendar 和 todos/*.json">
+            </figure>
+            <div class="feature-body">
+              <h3>云日历同步</h3>
+              <p class="feature-keyword">设备同步 · 冲突需确认</p>
+            </div>
           </article>
-
-          <article class="feature-card">
-            <span class="feature-icon"><svg class="icon"><use href="#i-branch"></use></svg></span>
-            <h3>任务分支与 worktree</h3>
-            <p>每个任务使用独立分支和 worktree。分支名由第一次提示的 AI 摘要生成；打开任务时创建 worktree。</p>
-            <div class="tag-row"><span class="tag">task-release-notes</span><span class="tag">worktree</span></div>
-          </article>
-
-          <article class="feature-card">
-            <span class="feature-icon"><svg class="icon"><use href="#i-review"></use></svg></span>
-            <h3>自动审查请求</h3>
-            <p>自动审查按云工作区单独开启。任务完成且带代码改动时，插件推送分支并创建或复用 GitHub PR 或 GitLab MR，不会自动合并。自动审查需要对应的远程和 Token。</p>
-            <div class="tag-row"><span class="tag">GitHub PR</span><span class="tag">GitLab MR</span><span class="tag">不自动合并</span></div>
-          </article>
-
-          <article class="feature-card">
-            <span class="feature-icon"><svg class="icon"><use href="#i-terminal"></use></svg></span>
-            <h3>在 VS Code 中打开任务</h3>
-            <p>任务行可以直接在 VS Code 里打开对应的 worktree。插件依次尝试配置的命令、<code>code</code> 命令和 macOS 应用包；找不到时给出安装提示。</p>
-            <div class="tag-row"><span class="tag">可选</span><span class="tag">worktree</span></div>
-          </article>
-
           <article class="feature-card feature-wide">
-            <div class="feature-copy">
-              <span class="feature-icon"><svg class="icon"><use href="#i-map"></use></svg></span>
+            <figure class="feature-media">
+              <img src="assets/features/zh-workspace.jpg" width="1780" height="510" loading="lazy" alt="TODO 转为工作区的界面，显示 task-release-notes 分支、worktree 和 Pull Request #42">
+            </figure>
+            <div class="feature-body">
+              <h3>工作区与审查</h3>
+              <p class="feature-keyword">task-release-notes · 不自动合并</p>
+            </div>
+          </article>
+          <article class="feature-card feature-wide">
+            <figure class="feature-media">
+              <img src="assets/features/zh-gitmap.jpg" width="1780" height="550" loading="lazy" alt="GIT 地图界面，显示云端仓库搜索、找回工作区和分类统计">
+            </figure>
+            <div class="feature-body">
               <h3>GIT地图</h3>
-              <p>在同一个面板里查看工作区的云端状态，搜索、关联、找回或清理仓库。</p>
-              <div class="tag-row"><span class="tag">GitHub</span><span class="tag">GitLab</span><span class="tag">其他远程</span><span class="tag">本地 Git</span></div>
+              <p class="feature-keyword">分类 · 搜索 · 找回</p>
             </div>
-            <ul class="fact-list">
-              <li>按 GitHub、GitLab、其他远程和本地 Git 分类显示工作区。</li>
-              <li>按需搜索 GitHub 云端仓库，结果缓存 30 秒。</li>
-              <li>把搜索到的仓库关联到已有本地目录，或找回为新的工作区。</li>
-              <li>显示后台任务，可以停止或重试。</li>
-              <li>清理归档任务时，插件删除 worktree 与分支；未合并的分支需要先确认。</li>
-              <li>删除工作区注册不会删除云端仓库，仓库会以可找回状态出现在 GIT地图中。</li>
-            </ul>
           </article>
         </div>
       </div>
@@ -357,29 +335,29 @@
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">02 / 怎么用</p>
-          <h2>五步完成一次任务。</h2>
-          <p class="section-lead">每一步都在 DeepSeek Harness 的界面里完成，不需要手写 Git 命令。</p>
+          <h2>使用流程</h2>
+          <p class="section-lead">无需手写 Git 命令。</p>
         </div>
-        <ol class="steps">
-          <li class="step">
-            <span class="step-num">1</span>
-            <div><h3>记下 TODO</h3><p>双击日期或点 +，填写名称、描述和日期。配置 GitHub Token 后，TODO 同步到私有云日历仓库。</p></div>
+        <ol class="flow-steps" role="list" aria-label="使用流程：记 TODO、转工作区、拆任务、创建 PR、换电脑继续。">
+          <li class="flow-step">
+            <span class="flow-node" aria-hidden="true"><span class="flow-num">01</span><svg class="icon"><use href="#i-todo"></use></svg></span>
+            <span class="flow-label">记 TODO</span>
           </li>
-          <li class="step">
-            <span class="step-num">2</span>
-            <div><h3>转为工作区</h3><p>在 TODO 编辑框里选择普通工作区或云·大肥鱼工作区，选择目录并确认是否初始化 Git。工作区创建成功后，这条 TODO 保留为只读历史。</p></div>
+          <li class="flow-step">
+            <span class="flow-node" aria-hidden="true"><span class="flow-num">02</span><svg class="icon"><use href="#i-layers"></use></svg></span>
+            <span class="flow-label">转工作区</span>
           </li>
-          <li class="step">
-            <span class="step-num">3</span>
-            <div><h3>拆成任务</h3><p>每个任务使用独立分支和 worktree。分支名由第一次提示的 AI 摘要生成；打开任务时创建 worktree。</p></div>
+          <li class="flow-step">
+            <span class="flow-node" aria-hidden="true"><span class="flow-num">03</span><svg class="icon"><use href="#i-branch"></use></svg></span>
+            <span class="flow-label">拆任务</span>
           </li>
-          <li class="step">
-            <span class="step-num">4</span>
-            <div><h3>开启自动审查</h3><p>在云工作区打开自动审查。任务完成且带代码改动时，插件创建或复用 GitHub PR 或 GitLab MR，不会自动合并。</p></div>
+          <li class="flow-step">
+            <span class="flow-node" aria-hidden="true"><span class="flow-num">04</span><svg class="icon"><use href="#i-review"></use></svg></span>
+            <span class="flow-label">创建 PR</span>
           </li>
-          <li class="step">
-            <span class="step-num">5</span>
-            <div><h3>换电脑后继续</h3><p>打开 GIT地图，搜索遗留的云端仓库，选择“找回为工作区”并指定目录。删除工作区注册不会删除云端仓库。</p></div>
+          <li class="flow-step">
+            <span class="flow-node" aria-hidden="true"><span class="flow-num">05</span><svg class="icon"><use href="#i-device"></use></svg></span>
+            <span class="flow-label">换电脑继续</span>
           </li>
         </ol>
       </div>
@@ -530,10 +508,7 @@
   </footer>
 
   <a class="mascot" href="#start">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="assets/big-fish-still.png">
-      <img src="assets/big-fish.gif" width="160" height="160" alt="大肥鱼角色：一条蓝绿色的小鱼，正在眨眼、摆尾和吐泡泡。点击跳到安装区">
-    </picture>
+    <img src="assets/dafeiyu.png" width="560" height="387" alt="大肥鱼角色：蓝发、穿女仆装的小鱼端着一碗米饭。点击跳到安装区">
   </a>
 
   <script src="app.js" defer></script>
