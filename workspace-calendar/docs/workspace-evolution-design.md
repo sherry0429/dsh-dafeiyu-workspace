@@ -2,17 +2,17 @@
 
 > 配套 HTML 设计稿：[workspace-evolution-design.html](./workspace-evolution-design.html)
 >
-> 状态：实现对齐版 · v1.3 · 2026-12-18（对齐 `2.2.2` 实现）
+> 状态：实现对齐版 · v1.3 · 2026-12-18（对齐 `2.2.3` 实现）
 >
 > 范围：`dsh-dafeiyu-workspace` 插件，以及其在 DeepSeek Harness 中呈现的工作区列表、任务、聊天入口和日历
 >
-> 当前版本：`2.2.2`
+> 当前版本：`2.2.3`
 >
 > **BREAKING CHANGES：** 本设计不与 1.x 的插件状态数据模型兼容；旧状态、旧任务、旧 worktree 归属和旧归档记录一律视为不存在。旧 `state.json` 不读取、不转换、不导入，也不会被自动删除。旧 `.dsh-cloud.json` / `AGENTS.md` 标记仅用于识别已有仓库，不导入旧任务或旧日历。升级方法见 [第 10 节](#10-breaking-changes-与用户升级指南)。
 
 ## 目录
 
-0. [实现快照（2.2.2）](#0-实现快照)
+0. [实现快照（2.2.3）](#0-实现快照)
 1. [设计摘要](#1-设计摘要)
 2. [已确认的决策与目标](#2-已确认的决策与目标)
 3. [领域模型与持久化](#3-领域模型与持久化)
@@ -32,7 +32,7 @@
 
 ## 0. 实现快照
 
-本节记录 2026-12-18 校对时的实际实现，后文展开细节。`workspace-calendar/package.json` 当前为 `2.2.2`，Host 逻辑在 `workspace-calendar/index.js`，Client 已拆为 `client.*.js` chunks。
+本节记录 2026-12-18 校对时的实际实现，后文展开细节。`workspace-calendar/package.json` 当前为 `2.2.3`，Host 逻辑在 `workspace-calendar/index.js`，Client 已拆为 `client.*.js` chunks。
 
 | 主题 | 当前实现 |
 | --- | --- |
@@ -1031,7 +1031,7 @@ Host 现在有 `reviewProviders = { github, gitlab }`，每个 provider 都有�
 
 ## 10. Breaking Changes 与用户升级指南
 
-> **这是 breaking change。** 新模型不读取、不转换、不导入旧版本插件的 `state.json`、任务、归档/隐藏记录、worktree 归属或旧日历记录。旧数据对新版本视为不存在；不设计迁移器，也没有兼容读取分支。当前仍是 `2.x` 主版本线（本次对齐的包版本为 `2.2.2`），README、DETAIL 与升级文档已显著标注。
+> **这是 breaking change。** 新模型不读取、不转换、不导入旧版本插件的 `state.json`、任务、归档/隐藏记录、worktree 归属或旧日历记录。旧数据对新版本视为不存在；不设计迁移器，也没有兼容读取分支。当前仍是 `2.x` 主版本线（本次对齐的包版本为 `2.2.3`），README、DETAIL 与升级文档已显著标注。
 
 ### 10.1 不兼容范围
 
@@ -1065,7 +1065,7 @@ Host 现在有 `reviewProviders = { github, gitlab }`，每个 provider 都有�
 
 ### 10.3 发布与文案
 
-- 版本号必须反映 breaking：当前包为 `2.2.2`，仍是 2.x 主版本线；不能以 1.x patch/minor 伪装成兼容升级。
+- 版本号必须反映 breaking：当前包为 `2.2.3`，仍是 2.x 主版本线；不能以 1.x patch/minor 伪装成兼容升级。
 - `README.md`、`DETAIL.md` 顶部增加“升级前必读 / Breaking Changes”；链接到本节和 HTML 稿的升级区块。
 - 不在代码中检测旧 `state.json`，也不根据旧文件是否存在弹出迁移提示；升级说明由 README、DETAIL、发布说明和本设计稿承载，避免暗示存在自动迁移。
 - 更新生成的 `AGENTS.md` / `README` 模板：写成“工作区一份规范目录；运行中的任务有插件管理的隔离目录”；新模板不覆盖旧工作区里已经生成的文件，这在 Breaking 说明中注明即可。
@@ -1110,7 +1110,7 @@ Host 现在有 `reviewProviders = { github, gitlab }`，每个 provider 都有�
 
 ## 12. 验收标准与测试计划
 
-### 12.1 验收用例（按 2.2.2 行为）
+### 12.1 验收用例（按 2.2.3 行为）
 
 | ID | Given / When | Then |
 | --- | --- | --- |
@@ -1134,7 +1134,7 @@ Host 现在有 `reviewProviders = { github, gitlab }`，每个 provider 都有�
 | A18 | 两台设备编辑同一条 TODO / 一台删除 | revision/sha 对比后进入 conflicts 或墓碑；界面有 overwrite/copy/discard 选项，不静默覆盖 |
 | A19 | 新电脑配置同账号并点一次“同步 TODO” | 按默认仓库名发现仓库，TODO 按 id 与纯日期出现；无本地状态时可先手动触发首次同步 |
 | A20 | TODO 转化成功 / 失败 | 选目录、必要时确认初始化 Git；成功后写 converted 与 convertedTo；失败保持 open，重试复用 conversionId 不建两个工作区 |
-| A21 | 升级说明与版本号 | 发布说明标注 BREAKING 和手动步骤；版本线为 2.x（当前 2.2.2）；README、DETAIL、设计稿一致；无迁移入口 |
+| A21 | 升级说明与版本号 | 发布说明标注 BREAKING 和手动步骤；版本线为 2.x（当前 2.2.3）；README、DETAIL、设计稿一致；无迁移入口 |
 | A22 | 新版本启动时存在旧 `state.json` | 只读 `state.v3.json`；旧记录不显示成新任务，旧文件不改名/不删除；旧 marker 仅用于仓库识别 |
 | A23 | 新建 managed / regular 工作区，或 promotion / demotion | managed 的 `autoReviewEnabled` 默认 true，regular 默认 false；promote 从 regular 首次转 managed 时打开；demote 设回 false；已有 managed 的 false 不被 setup 改回 |
 | A24 | 工作区菜单切换 `set-auto-review` | 受支持的 GitHub/GitLab remote 且 token 存在时更新 state，托管工作区同时提交默认分支 `.dsh-cloud.json`；不支持或缺 token 时拒绝并回滚 state；push 失败保留本地 commit 并返回 warning |
@@ -1162,7 +1162,7 @@ Host 现在有 `reviewProviders = { github, gitlab }`，每个 provider 都有�
 
 ### 13.1 当前交付状态
 
-下表不是排期，而是 2.2.2 的实际状态：
+下表不是排期，而是 2.2.3 的实际状态：
 
 | 切片 | 已实现 | 尚未实现 / 已知边界 |
 | --- | --- | --- |
@@ -1193,7 +1193,7 @@ Client 已实际拆成包内 chunks，由 `window.__ModuleLoader__.load` entry �
 
 其他实际文件：
 
-- `workspace-calendar/package.json`：版本 `2.2.2`，`files` 包含 `index.js`、`client.js`、`client.*.js`、`cordis.patch.yml`、`locale/*.json`、`docs`、`icon.svg`、`README.md`、`LICENSE`。`dsh.client.inject` 声明依赖 workspace/sidebar/conversation/chat 四个 UI 包。
+- `workspace-calendar/package.json`：版本 `2.2.3`，`files` 包含 `index.js`、`client.js`、`client.*.js`、`cordis.patch.yml`、`locale/*.json`、`docs`、`icon.svg`、`README.md`、`LICENSE`。`dsh.client.inject` 声明依赖 workspace/sidebar/conversation/chat 四个 UI 包。
 - `workspace-calendar/locale/*.json`：只放插件标题/描述等元数据；UI 文案在 `client.locale.js`。
 - `workspace-calendar/docs/` 随包发布，包含 `workspace-evolution-design.md` 与本 HTML；`DETAIL.md` 是用户向说明。旧的两个设计与本文没有依赖关系。
 - 没有测试文件或 test script。生成文档/README 模板、推送提示和 marker 的拼接逻辑当前都在 `index.js` 中。
@@ -1215,4 +1215,4 @@ Client 已实际拆成包内 chunks，由 `window.__ModuleLoader__.load` entry �
 - 日历 TODO 是还没有进入开发的工作意图；
 - worktree、会话替换与同步缓存都是实现手段，不上升成用户需要管理的对象。
 
-确认的三个决策（后台临时 worktree、显式完成、对话回退不等于文件回退）仍然是所有流程的前提。当前实现（包版本仍为 2.2.2）的保护目标是：**不自动覆盖用户文件，默认不删未合并分支，不把未知状态显示成成功，不在编辑/清空后保留旧会话，不把 breaking change 伪装成兼容升级。** 本文与 HTML 稿同步记录现状：自动审查是工作区级并支持 GitHub/GitLab，最终归档有详细确认框，强制放弃只在用户明确勾选后发生。
+确认的三个决策（后台临时 worktree、显式完成、对话回退不等于文件回退）仍然是所有流程的前提。当前实现（包版本仍为 2.2.3）的保护目标是：**不自动覆盖用户文件，默认不删未合并分支，不把未知状态显示成成功，不在编辑/清空后保留旧会话，不把 breaking change 伪装成兼容升级。** 本文与 HTML 稿同步记录现状：自动审查是工作区级并支持 GitHub/GitLab，最终归档有详细确认框，强制放弃只在用户明确勾选后发生。

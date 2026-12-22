@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="云·大肥鱼工作区 2.2.2：工作区、任务、对话与日历 TODO 设计稿（实现对齐版）。">
+  <meta name="description" content="云·大肥鱼工作区 2.2.3：工作区、任务、对话与日历 TODO 设计稿（实现对齐版）。">
   <title>工作区、任务与日历 TODO · 实现对齐设计稿</title>
   <style>
     :root {
@@ -668,7 +668,7 @@
       <span class="brand-mark" aria-hidden="true"><svg><use href="#i-fish"></use></svg></span>
       <span class="brand-text">dsh-dafeiyu-workspace<small>DESIGN DOCUMENT</small></span>
     </a>
-    <span class="topbar-meta">v2.2.2 → 实现对齐版 v1.3 · 2026-12-18</span>
+    <span class="topbar-meta">v2.2.3 → 实现对齐版 v1.3 · 2026-12-18</span>
     <span class="topbar-spacer"></span>
     <div class="topbar-actions">
       <a class="top-link" href="./workspace-evolution-design.md"><svg aria-hidden="true"><use href="#i-spark"></use></svg>Markdown 规范</a>
@@ -716,7 +716,7 @@
         <div class="hero-meta">
           <span><b>范围</b> dsh-dafeiyu-workspace</span>
           <span><b>配套</b> Markdown 详细规范 · 自包含 HTML 设计稿</span>
-          <span><b>状态</b> 已按 2.2.2 实现校对</span>
+          <span><b>状态</b> 已按 2.2.3 实现校对</span>
         </div>
         <div class="callout danger" style="position:relative;z-index:1;max-width:860px;margin-top:22px">
           <span class="callout-icon" aria-hidden="true"><svg><use href="#i-warn"></use></svg></span>
@@ -724,7 +724,7 @@
         </div>
         <div class="callout sea" style="position:relative;z-index:1;max-width:860px;margin-top:14px">
           <span class="callout-icon" aria-hidden="true"><svg><use href="#i-spark"></use></svg></span>
-          <div><strong>实现快照 · 2.2.2。</strong> 状态只在 <code>state.v3.json</code>；自动审查是工作区级 <code>autoReviewEnabled</code>（新大肥鱼工作区默认开），支持 GitHub PR / GitLab MR；最终归档先出详细确认框，强制放弃必须勾选确认。云日历通过 GitHub Contents API 读写，不存在本地 clone 或 outbox。完整字段与现状见 <a href="./workspace-evolution-design.md">Markdown §0 实现快照</a>。</div>
+          <div><strong>实现快照 · 2.2.3。</strong> 状态只在 <code>state.v3.json</code>；自动审查是工作区级 <code>autoReviewEnabled</code>（新大肥鱼工作区默认开），支持 GitHub PR / GitLab MR；最终归档先出详细确认框，强制放弃必须勾选确认。云日历通过 GitHub Contents API 读写，不存在本地 clone 或 outbox。完整字段与现状见 <a href="./workspace-evolution-design.md">Markdown §0 实现快照</a>。</div>
         </div>
         <svg class="hero-watermark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fish"></use></svg>
       </section>
@@ -1454,7 +1454,7 @@
       <section id="rollout" aria-labelledby="rollout-title">
         <div class="section-rule"><span>09 / DELIVERY &amp; ACCEPTANCE</span></div>
         <h2 id="rollout-title">Breaking Changes 与实施</h2>
-        <p class="section-intro">这是 2.2.2 的实现对齐稿：旧数据按不存在处理，不做迁移。切片状态按代码实际交付列出；当前包没有测试脚本，下面的验收线是口径而不是已运行通过的测试报告。</p>
+        <p class="section-intro">这是 2.2.3 的实现对齐稿：旧数据按不存在处理，不做迁移。切片状态按代码实际交付列出；当前包没有测试脚本，下面的验收线是口径而不是已运行通过的测试报告。</p>
 
         <div class="timeline" aria-label="实现交付现状">
           <div class="timeline-row"><span class="phase">S0</span><strong>状态与基础设施 · 已实现</strong><p>state.v3.json、workspace/task/todo 数据、requestResults、sessionCleanupQueue、锁与 requestId；没有旧的 state.json 迁移读取，也没有测试脚手架。</p></div>
@@ -1491,7 +1491,7 @@
       <footer>
         <div>
           <strong>实现对齐版 v1.3</strong> · 2026-12-18<br>
-          云·大肥鱼工作区 · <span class="mono">dsh-dafeiyu-workspace</span> v2.2.2
+          云·大肥鱼工作区 · <span class="mono">dsh-dafeiyu-workspace</span> v2.2.3
         </div>
         <div class="foot-links">
           <a href="./workspace-evolution-design.md">Markdown 详细规范 ↗</a>
