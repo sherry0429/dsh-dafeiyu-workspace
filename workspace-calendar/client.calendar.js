@@ -402,7 +402,7 @@
         const dayNames = [t('calendar.weekday.sun'), t('calendar.weekday.mon'), t('calendar.weekday.tue'), t('calendar.weekday.wed'), t('calendar.weekday.thu'), t('calendar.weekday.fri'), t('calendar.weekday.sat')]
         const now = new Date()
         const selectedHost = selection.workspaceId === null ? undefined : hostById.get(selection.workspaceId)
-        const lastDrawerHostRef = React.useRef(null)
+        const lastDrawerHostRef = React.useRef(undefined)
         if (selectedHost !== undefined) lastDrawerHostRef.current = selectedHost
         const drawerHost = selectedHost ?? lastDrawerHostRef.current
         const syncTasks = (selectedHost?.background ?? []).filter(task => task.kind === 'sync' && (task.status === 'queued' || task.status === 'running'))
@@ -551,7 +551,7 @@
             return created < end && finish >= start
           })
         }
-        const drawer = drawerHost !== undefined ? h(Drawer, {
+        const drawer = drawerHost !== undefined && drawerHost !== null ? h(Drawer, {
           open: selectedHost !== undefined,
           onClose: () => selectionStore.set({ workspaceId: null }),
           label: t('calendar.drawer.title'),
