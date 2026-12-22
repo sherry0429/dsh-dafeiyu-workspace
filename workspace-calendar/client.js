@@ -152,22 +152,6 @@
             ctx.uiWorkspace.openSession(sessionId)
           }
 
-          const archiveTask = async sessionId => {
-            if (temporaryRestoredSessionId === sessionId) {
-              temporaryRestoredSessionId = null
-              temporaryRestoreStore.set(null)
-            }
-            await ctx.workspaces.archiveSession(sessionId, { stopActivity: true })
-          }
-
-          const restoreTask = async sessionId => {
-            if (temporaryRestoredSessionId === sessionId) {
-              temporaryRestoredSessionId = null
-              temporaryRestoreStore.set(null)
-            }
-            await ctx.workspaces.unarchiveSession(sessionId)
-          }
-
           ctx.effect(() => {
             const sessions = ctx.sessions?.list
             if (sessions === undefined) return undefined
@@ -322,8 +306,6 @@
             deleteWorkspace: workspaceId => ctx.workspaces.delete(workspaceId),
             archiveWorkspace,
             restoreWorkspace,
-            archiveTask,
-            restoreTask,
             deleteTask,
             cleanupWorkspace,
             deleteCloudWorkspace,
@@ -445,8 +427,6 @@
               refresh,
               selectCalendar,
               startSession: workspaceId => { ctx.uiWorkspace.startSession(workspaceId) },
-              archiveTask: async sessionId => { await ctx.workspaces.archiveSession(sessionId, { stopActivity: true }) },
-              restoreTask: async sessionId => { await ctx.workspaces.unarchiveSession(sessionId) },
               deleteTask,
               taskDeleteInfo,
               pickDirectory,

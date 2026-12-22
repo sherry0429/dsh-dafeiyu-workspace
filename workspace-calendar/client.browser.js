@@ -488,7 +488,6 @@
           openTask, startSession, createWorkspace, renameWorkspace, deleteWorkspace,
           archiveWorkspace, restoreWorkspace, syncWorkspace, syncStart, openVscode, selectCalendar, selectGitmap, refresh,
           promoteWorkspace, demoteWorkspace, linkWorkspace, cloudRepos,
-          archiveTask, restoreTask,
           deleteTask, cleanupWorkspace, deleteCloudWorkspace, taskDeleteInfo,
           pickDirectory, inspectPath, prepareIntent, retryPrepare,
           completeTask, archiveTaskFinal, archiveWorkspaceFinal, previewArchiveTask, previewArchiveWorkspace,
@@ -860,16 +859,6 @@
               typeof renderSlot === 'function'
                 ? renderSlot('sidebar.workspaces.session.row.action', { sessionId, displayTitle: title })
                 : h(React.Fragment, null,
-                  h(IconButton, {
-                    label: archived ? t('calendar.drawer.restoreTask') : t('task.hide'),
-                    onClick: () => {
-                      const operation = archived ? restoreTask(sessionId) : archiveTask(sessionId)
-                      void operation.then(() => {
-                        notify(t(archived ? 'toast.taskRestored' : 'toast.taskHidden'))
-                        void refresh()
-                      }).catch(error => showError(error))
-                    },
-                  }, h(ArchiveIcon, { size: 15 })),
                   h(IconButton, {
                     label: `${t('task.vscode')}: ${title}`,
                     disabled: preparing,

@@ -178,7 +178,7 @@
         )
       }
 
-      function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onArchive, onRestore, onDelete, onRetryPrepare, onRetryReview, onFinalize }) {
+      function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onDelete, onRetryPrepare, onRetryReview, onFinalize }) {
         const [draft, setDraft] = React.useState(task.branch ?? '')
         React.useEffect(() => { setDraft(task.branch ?? '') }, [task.branch])
         const title = session?.displayTitle || session?.title || t('task.untitled')
@@ -239,9 +239,6 @@
             task.phase === 'completed' && !task.archived
               ? h(TextButton, { tone: 'default', disabled: preparing, onClick: () => onFinalize?.(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('task.archiveFinal'))
               : null,
-            task.archived
-              ? h(TextButton, { tone: 'default', onClick: () => onRestore(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('calendar.drawer.restoreTask'))
-              : h(TextButton, { tone: 'default', title: t('task.hideHint'), onClick: () => onArchive(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('task.hide')),
             task.archived
               ? h(TextButton, { tone: 'danger', onClick: () => onDelete?.(task.sessionId) }, h(TrashIcon, { size: 14 }), t('calendar.drawer.deleteTask'))
               : null,
@@ -378,7 +375,7 @@
         const {
           useWorkspaces, useSessions, t,
         openTask, openVscode, archiveWorkspace, restoreWorkspace, syncWorkspace, syncStart, refresh, selectCalendar,
-        startSession, archiveTask, restoreTask, assignBranch, retryPrepare, deleteTask, taskDeleteInfo,
+        startSession, assignBranch, retryPrepare, deleteTask, taskDeleteInfo,
         pickDirectory, todoSave, todoDelete, todoSync, todoConvert, todoResolveConflict, retryReview,
         archiveTaskFinal, previewArchiveTask,
         } = props
@@ -633,8 +630,6 @@
                   onBranch: (sessionId, branch) => {
                     void assignBranch(sessionId, branch).then(() => { notify(t('toast.branchUpdated')); void refresh() }).catch(error => showError(error, `${t('toast.branchFailed')}: `))
                   },
-                  onArchive: sessionId => { void archiveTask(sessionId).then(() => { notify(t('toast.taskHidden')); void refresh() }).catch(error => showError(error)) },
-                  onRestore: sessionId => { void restoreTask(sessionId).then(() => { notify(t('toast.taskRestored')); void refresh() }).catch(error => showError(error)) },
                   onRetryPrepare: sessionId => {
                     void retryPrepare(sessionId).then(() => { notify(t('toast.prepareRetryStarted')); void refresh() }).catch(error => showError(error, `${t('toast.prepareRetryFailed')}: `))
                   },
