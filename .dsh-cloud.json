@@ -1,9 +1,13 @@
 {
   "plugin": "dsh-dafeiyu-workspace",
   "kind": "dsh-cloud-workspace",
-  "version": 1,
-  "workspaceId": "47d3c955-b370-4dd6-b77d-3eb1db9a55af",
-  "workspaceTitle": "dafeiyu-workspace",
-  "origin": "created",
-  "createdAt": "2026-12-08T13:43:08.810Z"
+  "version": 2,
+  "workspaceId": "2c2ea008-01ea-4fd1-ac59-055dd9595a3b",
+  "workspaceKey": "6bffa362-7f89-4c7f-8fd4-0530b68ac6b5",
+  "workspaceTitle": "dafeiyuworkspace",
+  "origin": "adopted",
+  "createdAt": "2026-12-22T07:36:21.914Z",
+  "settings": {
+    "autoReviewEnabled": true
+  }
 }
