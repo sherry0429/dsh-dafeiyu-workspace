@@ -75,7 +75,7 @@ export const Config = z.object({
   /** Wait for task worktree preparation before the first model turn of a session. */
   prepareGate: z.boolean().default(true),
   /** Keep the calendar TODOs local to this profile and never synchronize them with a cloud calendar repository. */
-  localCalendar: z.boolean().default(false),
+  localCalendar: z.boolean().default(true),
 })
 
 /** Required Host services. */
@@ -113,10 +113,14 @@ let activeProxy = ''
 
 /** Run Git in a directory, applying the configured proxy when present. */
 function git(cwd, args, options = {}) {
+  // Git for Windows still limits paths unless core.longpaths is enabled. Large
+  // repositories (and their worktrees) contain paths beyond MAX_PATH, so apply
+  // this per command instead of relying on the user's global Git config.
+  const longPaths = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : []
   const prefix = activeProxy === ''
     ? []
     : ['-c', `http.proxy=${activeProxy}`, '-c', `https.proxy=${activeProxy}`]
-  return run('git', [...prefix, ...args], { cwd, ...options })
+  return run('git', [...longPaths, ...prefix, ...args], { cwd, ...options })
 }
 
 /** Resolve the repository root containing a workspace directory. */
@@ -167,6 +171,18 @@ function generatedBranch(sessionId) {
     .slice(0, 12)
     .toLowerCase()
   return `task-${raw || randomUUID().slice(0, 8)}`
+}
+
+/** New tasks wait for an explicit initialization before a worktree is created. */
+function idlePreparation() {
+  return {
+    status: 'idle',
+    startedAt: null,
+    finishedAt: null,
+    error: null,
+    attempts: 0,
+    retryAt: null,
+  }
 }
 
 /** ASCII slug for an AI-generated branch summary, at most 20 characters. */
@@ -245,6 +261,37 @@ async function isDirectoryEmpty(directory) {
   } catch {
     return false
   }
+}
+
+/** Sum regular-file sizes below a directory without following symbolic links. */
+async function directoryUsage(directory) {
+  let bytes = 0
+  let files = 0
+  const stack = [directory]
+  while (stack.length > 0) {
+    const current = stack.pop()
+    let entries
+    try {
+      entries = await fs.readdir(current, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const entry of entries) {
+      const child = path.join(current, entry.name)
+      try {
+        if (entry.isDirectory()) {
+          stack.push(child)
+        } else if (entry.isFile()) {
+          const info = await fs.lstat(child)
+          bytes += Number(info.size) || 0
+          files += 1
+        }
+      } catch {
+        // A file can disappear or be unreadable while the usage is counted.
+      }
+    }
+  }
+  return { bytes, files }
 }
 
 /** Parse a Git remote URL into its host, provider kind, and repository name. */
@@ -396,6 +443,7 @@ function createRuntime(ctx, config) {
   const repoSummaryCache = { at: 0, pluginRepos: 0, orphanRepos: 0, linkedRepos: 0 }
   let repoSummaryInFlight = false
   const gitmapCache = { at: 0, data: null }
+  const workRootSizeCache = { at: 0, path: '', value: { bytes: 0, files: 0 } }
   const cleanupLocks = new Map()
   const cleanupRetryAt = new Map()
   const defaultBranchCache = new Map()
@@ -706,7 +754,7 @@ function createRuntime(ctx, config) {
         archivedAt: null,
         deletedAt: null,
         cleanup: null,
-        prepare: null,
+        prepare: idlePreparation(),
         branchNaming: 'summary',
         error: null,
         goal: '',
@@ -2183,6 +2231,8 @@ function createRuntime(ctx, config) {
           if (task?.prepare?.status === 'ready' && typeof task.worktreePath === 'string' && existsSync(task.worktreePath)) continue
           // A cancelled preparation stays cancelled until an explicit retry.
           if (task?.prepare?.status === 'cancelled') continue
+          // New tasks wait for the explicit "Initialize" action before checkout.
+          if (task?.prepare?.status === 'idle') continue
           void prepareSession(agent).catch(error => {
             ctx.logger.warn(`workspace-calendar: tick preparation failed for ${agent.id}: ${String(error)}`)
           })
@@ -2203,14 +2253,21 @@ function createRuntime(ctx, config) {
   }
 
   /** Locate the task record for a session across workspaces. */
+  function findTaskInRecord(record, sessionId) {
+    const id = String(sessionId)
+    const direct = record?.tasks?.[id]
+    if (direct !== undefined) return direct
+    for (const task of Object.values(record?.tasks ?? {})) {
+      if (String(task.sessionId ?? '') === id || String(task.currentSessionId ?? '') === id) return task
+    }
+    return undefined
+  }
+
   function findTask(sessionId) {
     const id = String(sessionId)
     for (const record of Object.values(state.workspaces)) {
-      const direct = record.tasks?.[id]
-      if (direct !== undefined) return { record, task: direct }
-      for (const task of Object.values(record.tasks ?? {})) {
-        if (String(task.currentSessionId ?? '') === id || String(task.sessionId ?? '') === id) return { record, task }
-      }
+      const task = findTaskInRecord(record, id)
+      if (task !== undefined) return { record, task }
     }
     return undefined
   }
@@ -2363,6 +2420,14 @@ function createRuntime(ctx, config) {
           throw cleanupError('branch_occupied', `任务分支 ${branch} 已被其他 worktree 占用：${existing.path}`, 409)
         }
       }
+      // A failed checkout (for example a path that was too long before Git's
+      // long-path support took effect) can leave a half-populated directory and
+      // a stale worktree registration. Clean it up so the next retry starts
+      // from a clean state instead of accumulating timestamped siblings.
+      if (existsSync(target)) {
+        try { await fs.rm(target, { recursive: true, force: true }) } catch { /* prune below still helps */ }
+      }
+      await git(directory, ['worktree', 'prune'])
       throw new Error(`git worktree add failed: ${added.err || added.out || 'git failed'}`)
     }
     task.worktreePath = await ensureTarget(target)
@@ -2423,7 +2488,7 @@ function createRuntime(ctx, config) {
    * created session: repository, task worktree, and working directory.
    * Never blocks the caller.
    */
-  function prepareSession(target) {
+  function prepareSession(target, options = {}) {
     const sessionId = target?.session?.id !== undefined
       ? String(target.session.id)
       : (target?.id === undefined ? undefined : String(target.id))
@@ -2431,7 +2496,13 @@ function createRuntime(ctx, config) {
     const header = target?.session?.header ?? target?.header
     if (header === undefined || header === null || header.origin === 'subagent') return Promise.resolve()
     const inFlight = preparationJobs.get(sessionId)
-    if (inFlight !== undefined) return inFlight
+    if (inFlight !== undefined) {
+      // An automatic idle-skipping run must not swallow an explicit initialize.
+      if (options.force === true && preparationMeta.get(sessionId)?.force !== true) {
+        return inFlight.then(() => prepareSession(target, options))
+      }
+      return inFlight
+    }
     if (state === undefined) return Promise.resolve()
     const workspace = workspaceForPath(header.cwd)
     if (workspace === undefined) return Promise.resolve()
@@ -2441,6 +2512,7 @@ function createRuntime(ctx, config) {
     if (!taskEnabled(record) && pending?.mode !== 'cloud') return Promise.resolve()
     const task = record?.tasks?.[sessionId]
     if (task?.prepare?.status === 'cancelled') return Promise.resolve()
+    if (task?.prepare?.status === 'idle' && options.force !== true) return Promise.resolve()
     if (task?.prepare?.status === 'ready' && typeof task.worktreePath === 'string' && existsSync(task.worktreePath)) {
       const live = ctx.get('agents')?.get(sessionId)
       return live === undefined ? Promise.resolve() : enterWorktree(live, task.worktreePath)
@@ -2452,9 +2524,10 @@ function createRuntime(ctx, config) {
       startedAt: new Date().toISOString(),
       status: 'running',
       cancelRequested: false,
+      force: options.force === true,
     }
     preparationMeta.set(sessionId, meta)
-    const run = runPreparation(sessionId, workspace, header, meta).finally(() => {
+    const run = runPreparation(sessionId, workspace, header, meta, options).finally(() => {
       preparationJobs.delete(sessionId)
       if (preparationMeta.get(sessionId) === meta) preparationMeta.delete(sessionId)
     })
@@ -2472,7 +2545,7 @@ function createRuntime(ctx, config) {
   }
 
   /** Prepare one task session in the background: repository, worktree, and cwd. */
-  async function runPreparation(sessionId, workspace, header, meta) {
+  async function runPreparation(sessionId, workspace, header, meta, options = {}) {
     const workspaceId = String(workspace.id)
     try {
       if (stopped) return
@@ -2496,10 +2569,15 @@ function createRuntime(ctx, config) {
       let record = state.workspaces?.[workspaceId]
       if (!taskEnabled(record)) return
       let task
+      let waitsForInitialization = false
       await withState(st => {
         const current = st.workspaces[workspaceId]
         if (!taskEnabled(current)) return
         task = ensureTaskRecord(st, liveWorkspace, sessionId, header)
+        if (task.prepare?.status === 'idle' && options.force !== true) {
+          waitsForInitialization = true
+          return
+        }
         task.prepare = {
           status: 'running',
           startedAt: meta?.startedAt ?? new Date().toISOString(),
@@ -2514,6 +2592,7 @@ function createRuntime(ctx, config) {
         }
       })
       if (task === undefined) return
+      if (waitsForInitialization) return
       if (task.deletedAt) {
         await markPreparationReady(workspaceId, sessionId, undefined, meta)
         return
@@ -2676,7 +2755,10 @@ function createRuntime(ctx, config) {
       await ensureGateWorkingDirectory(agent, task)
       return
     }
-    const settled = await waitForPromise(prepareSession(agent), PREPARE_GATE_TIMEOUT_MS)
+    // A new chat can stay uninitialized while the user is only looking at it.
+    // The first real turn is an explicit enough signal to create the worktree.
+    const initialize = task?.prepare?.status === 'idle'
+    const settled = await waitForPromise(prepareSession(agent, initialize ? { force: true } : {}), PREPARE_GATE_TIMEOUT_MS)
     const after = state.workspaces?.[String(workspace.id)]?.tasks?.[String(agent.id)] ?? task
     if (after?.prepare?.status !== 'ready' || typeof after.worktreePath !== 'string' || !existsSync(after.worktreePath)) {
       const reason = after?.prepare?.error ?? after?.error ?? (settled ? '工作树准备未完成' : `等待超过 ${Math.round(PREPARE_GATE_TIMEOUT_MS / 1000)} 秒`)
@@ -2820,40 +2902,146 @@ function createRuntime(ctx, config) {
     return target
   }
 
-  /** Open the canonical workspace directory with the platform file manager. */
-  async function openWorkspaceDirectory(workspaceId) {
-    const workspace = ctx.workspaceRegistry.get(workspaceId)
-    if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
-    const target = path.resolve(workspace.path)
+  /** Open a directory with the platform file manager. */
+  async function openPlatformDirectory(target) {
+    const resolved = path.resolve(target)
     let stat
     try {
-      stat = await fs.stat(target)
+      stat = await fs.stat(resolved)
     } catch {
-      throw cleanupError('path_missing', `工作区目录不存在：${target}`, 404)
+      throw cleanupError('path_missing', `目录不存在：${resolved}`, 404)
     }
-    if (!stat.isDirectory()) throw cleanupError('path_missing', `工作区路径不是目录：${target}`, 400)
+    if (!stat.isDirectory()) throw cleanupError('path_missing', `路径不是目录：${resolved}`, 400)
     let command
     let args
     if (process.platform === 'darwin') {
       command = 'open'
-      args = [target]
+      args = [resolved]
     } else if (process.platform === 'win32') {
       command = 'explorer.exe'
-      args = [target]
+      args = [resolved]
     } else {
       command = 'xdg-open'
-      args = [target]
+      args = [resolved]
     }
     try {
       const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true })
       child.on('error', error => {
-        ctx.logger.warn(`workspace-calendar: file manager failed for ${target}: ${String(error)}`)
+        ctx.logger.warn(`workspace-calendar: file manager failed for ${resolved}: ${String(error)}`)
       })
       child.unref()
     } catch (error) {
-      throw cleanupError('open_failed', `无法打开工作区目录：${String(error?.message ?? error)}`, 500)
+      throw cleanupError('open_failed', `无法打开目录：${String(error?.message ?? error)}`, 500)
     }
+    return resolved
+  }
+
+  /** Open the canonical workspace directory with the platform file manager. */
+  async function openWorkspaceDirectory(workspaceId) {
+    const workspace = ctx.workspaceRegistry.get(workspaceId)
+    if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
+    const target = await openPlatformDirectory(workspace.path)
     return { opened: true, workspaceId: String(workspace.id), path: target }
+  }
+
+  /** Describe the plugin work directory for the settings form. */
+  async function workRootInfo() {
+    const exists = existsSync(workRoot)
+    let usage = { bytes: 0, files: 0 }
+    if (exists) {
+      if (workRootSizeCache.at > 0 && workRootSizeCache.path === workRoot && Date.now() - workRootSizeCache.at < 30_000) {
+        usage = workRootSizeCache.value
+      } else {
+        usage = await directoryUsage(workRoot)
+        workRootSizeCache.at = Date.now()
+        workRootSizeCache.path = workRoot
+        workRootSizeCache.value = usage
+      }
+    }
+    return {
+      ok: true,
+      path: workRoot,
+      exists,
+      sizeBytes: usage.bytes,
+      fileCount: usage.files,
+    }
+  }
+
+  /** Open the plugin work directory, creating it when it does not exist yet. */
+  async function openWorkRoot() {
+    await fs.mkdir(workRoot, { recursive: true })
+    const target = await openPlatformDirectory(workRoot)
+    return { ok: true, opened: true, path: target }
+  }
+
+  /** Find directories that look like Git worktrees below the legacy worktrees root. */
+  async function legacyWorktreeRoots(directory, depth = 0) {
+    if (depth > 4) return []
+    let entries
+    try { entries = await fs.readdir(directory, { withFileTypes: true }) } catch { return [] }
+    if (entries.some(entry => entry.name === '.git')) return [directory]
+    const found = []
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+      found.push(...await legacyWorktreeRoots(path.join(directory, entry.name), depth + 1))
+    }
+    return found
+  }
+
+  /** Delete empty directories bottom-up and answer whether the directory is now gone. */
+  async function removeEmptyDirectories(directory) {
+    let entries
+    try { entries = await fs.readdir(directory, { withFileTypes: true }) } catch { return true }
+    let remaining = false
+    for (const entry of entries) {
+      if (!entry.isDirectory()) { remaining = true; continue }
+      if (!(await removeEmptyDirectories(path.join(directory, entry.name)))) remaining = true
+    }
+    if (remaining) return false
+    try { await fs.rmdir(directory); return true } catch { return false }
+  }
+
+  /**
+   * New tasks live under workRoot/runtime. Clean up the pre-2.0
+   * workRoot/worktrees directory: keep worktrees still referenced by a task
+   * record and dirty worktrees, remove the rest, then drop empty directories.
+   */
+  async function pruneLegacyWorktrees() {
+    const legacyRoot = path.join(workRoot, 'worktrees')
+    if (!existsSync(legacyRoot)) return
+    const referenced = new Set()
+    const remember = value => {
+      if (typeof value !== 'string' || value === '') return
+      try { referenced.add(pathKey(path.resolve(value))) } catch { /* ignore malformed paths */ }
+    }
+    for (const workspace of ctx.workspaceRegistry.list()) remember(workspace.path)
+    for (const record of Object.values(state.workspaces ?? {})) {
+      remember(record.path)
+      for (const task of Object.values(record.tasks ?? {})) remember(task.worktreePath)
+    }
+    for (const root of await legacyWorktreeRoots(legacyRoot)) {
+      if (referenced.has(pathKey(root))) continue
+      const status = await git(root, ['status', '--porcelain'])
+      if (status.ok && status.out !== '') continue
+      let mainRepository = ''
+      try {
+        const dotGit = path.join(root, '.git')
+        const info = await fs.stat(dotGit)
+        if (info.isFile()) {
+          const text = await fs.readFile(dotGit, 'utf8')
+          const match = /^gitdir:\s*(.+)$/im.exec(text.trim())
+          if (match !== null) mainRepository = path.dirname(path.dirname(path.dirname(path.resolve(root, match[1].trim()))))
+        }
+      } catch { /* prune is best-effort */ }
+      try {
+        await fs.rm(root, { recursive: true, force: true })
+      } catch (error) {
+        ctx.logger.warn(`workspace-calendar: could not remove legacy worktree ${root}: ${String(error)}`)
+        continue
+      }
+      if (mainRepository !== '') await git(mainRepository, ['worktree', 'prune'])
+    }
+    await removeEmptyDirectories(legacyRoot)
   }
 
   /** Explain recent Git state so branch switching never overwrites in-flight work. */
@@ -4067,7 +4255,7 @@ function createRuntime(ctx, config) {
     const record = state.workspaces[String(workspaceId)]
     for (const [sessionId, task] of Object.entries(record?.tasks ?? {})) {
       const prep = task.prepare
-      if (prep === undefined || prep === null || prep.status === 'ready' || task.deletedAt) continue
+      if (prep === undefined || prep === null || prep.status === 'ready' || prep.status === 'idle' || task.deletedAt) continue
       const meta = preparationMeta.get(sessionId)
       const running = meta !== undefined && meta.status === 'running'
       const status = running
@@ -4160,14 +4348,14 @@ function createRuntime(ctx, config) {
     let queued = false
     if (agent !== undefined) {
       queued = true
-      void prepareSession(agent).catch(error => {
+      void prepareSession(agent, { force: true }).catch(error => {
         ctx.logger.warn(`workspace-calendar: retry preparation failed for ${id}: ${String(error)}`)
       })
     } else {
       const header = await sessionHeader(id)
       if (header !== undefined && header !== null) {
         queued = true
-        void prepareSession({ id, header }).catch(error => {
+        void prepareSession({ id, header }, { force: true }).catch(error => {
           ctx.logger.warn(`workspace-calendar: retry preparation failed for ${id}: ${String(error)}`)
         })
       }
@@ -5611,12 +5799,23 @@ function createRuntime(ctx, config) {
   /** Delete one archived task: session, worktree, local branch, and remote branch. */
   async function deleteTask(sessionId, options = {}) {
     await ensureStateLoaded()
-    const found = findTask(sessionId)
+    const scopedWorkspaceId = options.workspaceId === undefined || options.workspaceId === null || String(options.workspaceId) === ''
+      ? undefined
+      : String(options.workspaceId)
+    const findScopedTask = () => {
+      if (scopedWorkspaceId === undefined) return findTask(sessionId)
+      const record = state.workspaces[scopedWorkspaceId]
+      if (record === undefined) return undefined
+      const task = findTaskInRecord(record, sessionId)
+      return task === undefined ? undefined : { record, task }
+    }
+    const found = findScopedTask()
     if (found === undefined) throw cleanupError('unknown-task', `unknown task: ${sessionId}`, 404)
     const workspace = ctx.workspaceRegistry.get(found.record.workspaceId)
     if (workspace === undefined) throw cleanupError('unknown-workspace', `unknown workspace: ${found.record.workspaceId}`, 404)
     if (!taskEnabled(found.record)) throw cleanupError('not_task_workspace', 'workspace does not have task branches', 400)
     if (found.task.deletedAt) return { ok: true, sessionId: String(sessionId), alreadyDeleted: true }
+    const taskKey = Object.keys(found.record.tasks ?? {}).find(key => found.record.tasks[key] === found.task) ?? String(sessionId)
     if (options.dryRun === true) {
       return inspectCleanup(workspace.id, sessionId, { skipRemoteCheck: options.skipRemoteCheck === true })
     }
@@ -5652,7 +5851,7 @@ function createRuntime(ctx, config) {
       const sessionResult = await deleteSessionRecord(sessionId)
       const now = new Date().toISOString()
       await withState(st => {
-        const target = st.workspaces[String(workspace.id)]?.tasks?.[String(sessionId)]
+        const target = st.workspaces[String(workspace.id)]?.tasks?.[String(taskKey)]
         if (target !== undefined) {
           target.deletedAt = now
           target.cleanup = {
@@ -5693,30 +5892,25 @@ function createRuntime(ctx, config) {
     if (workspace === undefined) throw cleanupError('unknown-workspace', `unknown workspace: ${workspaceId}`, 404)
     const record = state.workspaces[String(workspace.id)]
     if (!taskEnabled(record)) throw cleanupError('not_task_workspace', 'workspace does not have task branches', 400)
-    const candidates = []
-    const seen = new Set()
-    for (const sessionId of workspace.sessionIds) {
-      const task = record.tasks?.[String(sessionId)]
-      if (task === undefined || task.deletedAt) continue
-      if (task.archivedAt === undefined || task.archivedAt === null) continue
-      candidates.push(task)
-      seen.add(String(sessionId))
-    }
-    for (const task of Object.values(record.tasks ?? {})) {
-      if (task.deletedAt || !task.archivedAt || seen.has(String(task.sessionId))) continue
-      candidates.push(task)
-    }
+    // Use the task records themselves, keyed by their current session id. The
+    // registry's session id list can differ after an edit/clear, and two
+    // workspace records can legitimately share a session id, so every delete
+    // below is scoped to this workspace instead of the first global match.
+    const candidates = Object.entries(record.tasks ?? {})
+      .filter(([, task]) => task !== undefined && task !== null && !task.deletedAt && task.archivedAt !== undefined && task.archivedAt !== null)
+      .map(([sessionId, task]) => ({ sessionId, task }))
     const tasks = []
     let deletable = 0
     let blocked = 0
     if (options.dryRun === true) {
-      for (const task of candidates) {
+      for (const candidate of candidates) {
+        const task = candidate.task
         try {
-          const info = await inspectCleanup(workspace.id, task.sessionId, { skipRemoteCheck: true })
+          const info = await inspectCleanup(workspace.id, candidate.sessionId, { skipRemoteCheck: true })
           if (info.canDelete) deletable += 1
           else blocked += 1
           tasks.push({
-            sessionId: String(task.sessionId),
+            sessionId: String(candidate.sessionId),
             branch: task.branch ?? null,
             canDelete: info.canDelete,
             requiresForce: info.requiresForce,
@@ -5726,7 +5920,7 @@ function createRuntime(ctx, config) {
         } catch (error) {
           blocked += 1
           tasks.push({
-            sessionId: String(task.sessionId),
+            sessionId: String(candidate.sessionId),
             branch: task.branch ?? null,
             canDelete: false,
             error: String(error?.message ?? error),
@@ -5752,17 +5946,19 @@ function createRuntime(ctx, config) {
       }
     }
     const remoteBranches = await remoteBranchNamesAt(workspace.path)
-    for (const task of candidates) {
+    for (const candidate of candidates) {
+      const task = candidate.task
       try {
-        const result = await deleteTask(task.sessionId, {
+        const result = await deleteTask(candidate.sessionId, {
+          workspaceId: String(workspace.id),
           force: options.force === true,
           skipRemoteCheck: true,
           remoteBranches,
         })
-        tasks.push({ sessionId: String(task.sessionId), branch: task.branch ?? null, status: 'deleted', ...result })
+        tasks.push({ sessionId: String(candidate.sessionId), branch: task.branch ?? null, status: 'deleted', ...result })
       } catch (error) {
         tasks.push({
-          sessionId: String(task.sessionId),
+          sessionId: String(candidate.sessionId),
           branch: task.branch ?? null,
           status: 'failed',
           error: String(error?.message ?? error),
@@ -6656,6 +6852,10 @@ function createRuntime(ctx, config) {
           if (workspaceId === null || workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
           return json(await openWorkspaceDirectory(workspaceId))
         }
+        case 'work-root-info':
+          return json(await workRootInfo())
+        case 'open-work-root':
+          return json(await openWorkRoot())
         case 'enable-task-branches': {
           const workspaceId = String(payload.workspaceId ?? '')
           if (workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
@@ -6809,6 +7009,9 @@ function createRuntime(ctx, config) {
   /** Start timers, listeners, and routes. */
   async function start() {
     await ensureStateLoaded()
+    void pruneLegacyWorktrees().catch(error => {
+      ctx.logger.warn(`workspace-calendar: legacy worktree cleanup failed: ${String(error)}`)
+    })
     ctx.effect(() => {
       const timer = setInterval(() => { void tick() }, 4_000)
       void tick()
@@ -6869,7 +7072,7 @@ function createRuntime(ctx, config) {
         }
       })
     }), 'workspace-calendar: unarchive observer')
-    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'set-auto-review', 'complete-task', 'preview-archive-task', 'archive-task-final', 'preview-archive-workspace', 'archive-workspace-final', 'refresh-review', 'retry-review', 'edit-message', 'edit-message-preview', 'clear-chat', 'todo-save', 'todo-delete', 'todo-convert', 'todo-sync', 'todo-resolve-conflict', 'todo-export', 'todo-import']) {
+    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'work-root-info', 'open-work-root', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'set-auto-review', 'complete-task', 'preview-archive-task', 'archive-task-final', 'preview-archive-workspace', 'archive-workspace-final', 'refresh-review', 'retry-review', 'edit-message', 'edit-message-preview', 'clear-chat', 'todo-save', 'todo-delete', 'todo-convert', 'todo-sync', 'todo-resolve-conflict', 'todo-export', 'todo-import']) {
       ctx.effect(() => ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/${action}`,

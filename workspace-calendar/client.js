@@ -51,6 +51,7 @@
         CalendarPanelIcon,
         GitMapPanelIcon,
         VscodeRowButton,
+        InitializeTaskButton,
       } = require('./client.slots.js')
       const {
         CSS,
@@ -460,6 +461,13 @@
               refresh,
             }),
           }, ChatClearButton))
+
+          ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
+            name: 'conversation.session.header.utilities',
+            id: 'workspace-calendar.initialize-task',
+            order: 190,
+            locale: NS,
+          }, InitializeTaskButton))
 
           ctx.slots.inject('conversation.chat.user-actions', () => ctx.slots.register({
             name: 'conversation.chat.user-actions',

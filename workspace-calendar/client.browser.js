@@ -365,9 +365,9 @@
                 h(IconButton, { label: t('flow.cancel'), onClick: close, disabled: working }, h(CloseIcon, { size: 14 })),
               ),
               h('div', { className: 'wc-modal-body' },
+                working ? h('div', { className: 'wc-flow-working' }, h(Spinner, { size: 16 }), h('span', null, standalone ? t('flow.creating') : t('flow.preparing'))) : null,
                 body,
                 error ? h('div', { className: 'wc-flow-error' }, error) : null,
-                working ? h('div', { className: 'wc-flow-working' }, h(Spinner, { size: 16 }), h('span', null, standalone ? t('flow.creating') : t('flow.preparing'))) : null,
               ),
               h('div', { className: 'wc-modal-foot' }, footer),
             ),
@@ -799,11 +799,13 @@
           const preparing = prepare?.status === 'queued' || prepare?.status === 'running'
           const prepareLabel = preparing
             ? t('task.prepare')
-            : prepare?.status === 'failed'
-              ? t('task.prepareFailed')
-              : prepare?.status === 'cancelled'
-                ? t('task.prepareCancelled')
-                : null
+            : prepare?.status === 'idle'
+              ? t('task.idle')
+              : prepare?.status === 'failed'
+                ? t('task.prepareFailed')
+                : prepare?.status === 'cancelled'
+                  ? t('task.prepareCancelled')
+                  : null
           const status = sessionStatus?.get(sessionId)
           const running = status?.running === true || (status?.running === undefined && summary?.running === true)
           const completedUnread = status?.completionUnread === true

@@ -58,6 +58,8 @@
         .wc-btn-primary { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-bg-base); }
         .wc-btn-primary:hover { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-bg-base); filter: brightness(1.05); }
         .wc-btn-danger { color: var(--dsw-alias-state-error-primary); border-color: var(--dsw-alias-state-error-primary); }
+        .wc-init-btn { height: 26px; padding: 0 9px; font-size: 11px; }
+        .wc-init-status { display: inline-flex; align-items: center; gap: 5px; color: var(--dsw-alias-label-secondary); font-size: 11px; white-space: nowrap; }
         .wc-spinner { display: inline-block; flex: 0 0 auto; border-style: solid; border-color: currentColor; border-top-color: transparent; border-radius: 50%; animation: wc-spin .7s linear infinite; box-sizing: border-box; vertical-align: middle; }
         @keyframes wc-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         .wc-hint { position: relative; display: inline-flex; align-items: center; }
@@ -261,6 +263,9 @@
         .wc-config-note { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.45; }
         .wc-config-row { display: flex; flex-direction: column; gap: 4px; }
         .wc-config-label { color: var(--dsw-alias-label-secondary); font-size: 11px; }
+        .wc-config-input-row { display: flex; align-items: center; gap: 6px; }
+        .wc-config-input-row .wc-input { flex: 1; min-width: 0; }
+        .wc-config-input-row .wc-btn { flex: none; white-space: nowrap; }
         .wc-config-check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
         .wc-config-actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
         .wc-config-saved { color: var(--dsw-alias-state-success-primary); font-size: 11px; }

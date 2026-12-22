@@ -192,11 +192,13 @@
         const preparing = prepare?.status === 'queued' || prepare?.status === 'running'
         const prepareBadge = preparing
           ? h('span', { className: 'wc-badge wc-badge-prep' }, t('task.prepare'))
-          : prepare?.status === 'failed'
-            ? h('span', { className: 'wc-badge wc-badge-error', title: prepare.error ?? undefined }, t('task.prepareFailed'))
-            : prepare?.status === 'cancelled'
-              ? h('span', { className: 'wc-badge wc-badge-archived' }, t('task.prepareCancelled'))
-              : null
+          : prepare?.status === 'idle'
+            ? h('span', { className: 'wc-badge wc-badge-archived' }, t('task.idle'))
+            : prepare?.status === 'failed'
+              ? h('span', { className: 'wc-badge wc-badge-error', title: prepare.error ?? undefined }, t('task.prepareFailed'))
+              : prepare?.status === 'cancelled'
+                ? h('span', { className: 'wc-badge wc-badge-archived' }, t('task.prepareCancelled'))
+                : null
         const archiveBadge = task.phase === 'archiving'
           ? h('span', {
             className: 'wc-badge wc-badge-error',
@@ -230,8 +232,8 @@
           h('div', { className: 'wc-drawer-task-actions' },
             h(TextButton, { tone: 'primary', onClick: () => onOpen(task.sessionId, task.archived) }, t('calendar.drawer.openChat')),
             h(TextButton, { tone: 'default', disabled: preparing, onClick: () => onVscode({ sessionId: task.sessionId }) }, h(VscodeIcon, { size: 14 }), t('calendar.drawer.vscode')),
-            prepare?.status === 'failed' || prepare?.status === 'cancelled'
-              ? h(TextButton, { tone: 'default', onClick: () => onRetryPrepare?.(task.sessionId) }, t('task.prepareRetry'))
+            prepare?.status === 'idle' || prepare?.status === 'failed' || prepare?.status === 'cancelled'
+              ? h(TextButton, { tone: prepare?.status === 'idle' ? 'primary' : 'default', onClick: () => onRetryPrepare?.(task.sessionId) }, prepare?.status === 'idle' ? t('task.initialize') : t('task.prepareRetry'))
               : null,
             task.reviewError && task.phase === 'completed'
               ? h(TextButton, { tone: 'default', onClick: () => onRetryReview?.(task.sessionId) }, t('task.reviewRetryCreate'))

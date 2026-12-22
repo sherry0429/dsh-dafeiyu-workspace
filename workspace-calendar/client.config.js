@@ -17,6 +17,20 @@
         React, h, API, notify, showError, requestJson, TextButton,
       } = runtime
 
+      const formatBytes = bytes => {
+        const value = Number(bytes)
+        if (!Number.isFinite(value) || value < 0) return '0 B'
+        if (value < 1024) return `${Math.round(value)} B`
+        const units = ['KB', 'MB', 'GB', 'TB']
+        let amount = value / 1024
+        let unit = 0
+        while (amount >= 1024 && unit < units.length - 1) {
+          amount /= 1024
+          unit += 1
+        }
+        return `${amount >= 10 ? amount.toFixed(1) : amount.toFixed(2)} ${units[unit]}`
+      }
+
       /* ------------------------------------------------------------------ */
       /* Plugin configuration form                                          */
       /* ------------------------------------------------------------------ */
@@ -25,13 +39,23 @@
         const { t, loadConfig, saveConfig, view, refresh } = props
         const [state, setState] = React.useState({ status: 'loading', values: null, error: null, saving: false, saved: false })
         const [tokenDraft, setTokenDraft] = React.useState('')
-        const [clearToken, setClearToken] = React.useState(false)
         const [gitlabTokenDraft, setGitlabTokenDraft] = React.useState('')
-        const [clearGitlabToken, setClearGitlabToken] = React.useState(false)
+        const [clearingToken, setClearingToken] = React.useState(null)
+        const [workRoot, setWorkRoot] = React.useState({ status: 'loading', data: null, error: null })
+        const [openingWorkRoot, setOpeningWorkRoot] = React.useState(false)
         const fileRef = React.useRef(null)
         const calendarFileRef = React.useRef(null)
+        const loadWorkRoot = React.useCallback(() => {
+          setWorkRoot(current => ({ ...current, status: 'loading', error: null }))
+          return requestJson(`${API}/work-root-info`, { cache: 'no-store' }).then(data => {
+            setWorkRoot({ status: 'ready', data, error: null })
+          }).catch(error => {
+            setWorkRoot({ status: 'error', data: null, error: error instanceof Error ? error.message : String(error) })
+          })
+        }, [])
         React.useEffect(() => {
           let cancelled = false
+          void loadWorkRoot()
           void loadConfig()
             .then(config => {
               if (!cancelled) setState({ status: 'ready', values: config, error: null, saving: false, saved: false })
@@ -40,7 +64,7 @@
               if (!cancelled) setState({ status: 'error', values: null, error: error instanceof Error ? error.message : String(error), saving: false, saved: false })
             })
           return () => { cancelled = true }
-        }, [])
+        }, [loadWorkRoot])
         const values = state.values
         if (view === 'summary') {
           return h('span', { className: 'wc-config-summary' },
@@ -56,15 +80,12 @@
           void saveConfig({
             ...values,
             githubToken: tokenDraft,
-            clearGithubToken: clearToken,
             gitlabToken: gitlabTokenDraft,
-            clearGitlabToken,
           }).then(next => {
             setTokenDraft('')
-            setClearToken(false)
             setGitlabTokenDraft('')
-            setClearGitlabToken(false)
             setState({ status: 'ready', values: next, error: null, saving: false, saved: true })
+            void loadWorkRoot()
           }).catch(error => {
             setState(current => ({ ...current, saving: false, error: error instanceof Error ? error.message : String(error) }))
           })
@@ -97,6 +118,7 @@
                 body: JSON.stringify(parsed),
               }).then(data => {
                 setState({ status: 'ready', values: data.config, error: null, saving: false, saved: true })
+                void loadWorkRoot()
                 notify(t('toast.imported'))
               }).catch(error => showError(error, `${t('config.importFailed')}: `))
             } catch (error) {
@@ -104,6 +126,45 @@
             }
           }
           reader.readAsText(file)
+        }
+        const openWorkRoot = () => {
+          if (openingWorkRoot) return
+          setOpeningWorkRoot(true)
+          void requestJson(`${API}/open-work-root`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', accept: 'application/json' },
+            body: '{}',
+          }).then(() => {
+            notify(t('toast.workRootOpened'))
+          }).catch(error => {
+            showError(error, `${t('config.openWorkRootFailed')}: `)
+          }).finally(() => {
+            setOpeningWorkRoot(false)
+          })
+        }
+        const clearToken = which => {
+          if (clearingToken !== null) return
+          setClearingToken(which)
+          const payload = which === 'github' ? { clearGithubToken: true } : { clearGitlabToken: true }
+          void saveConfig(payload).then(next => {
+            if (which === 'github') setTokenDraft('')
+            else setGitlabTokenDraft('')
+            setState(current => ({
+              ...current,
+              values: {
+                ...current.values,
+                githubTokenSet: next.githubTokenSet,
+                gitlabTokenSet: next.gitlabTokenSet,
+              },
+              error: null,
+              saved: true,
+            }))
+            notify(t('toast.tokenCleared'))
+          }).catch(error => {
+            showError(error, `${t('config.clearToken')}: `)
+          }).finally(() => {
+            setClearingToken(null)
+          })
         }
         const exportCalendar = () => {
           void requestJson(`${API}/todo-export`, { cache: 'no-store' }).then(data => {
@@ -174,39 +235,51 @@
           }),
           h('span', null, label),
         )
+        const tokenField = (which, label, draft, setDraft, tokenSet, placeholder) => h('div', { className: 'wc-config-row' },
+          h('span', { className: 'wc-config-label' }, label),
+          h('div', { className: 'wc-config-input-row' },
+            h('input', {
+              className: 'wc-input',
+              type: 'password',
+              value: draft,
+              placeholder: tokenSet ? t('config.tokenSet') : placeholder,
+              onChange: event => setDraft(event.target.value),
+            }),
+            h(TextButton, {
+              tone: 'default',
+              disabled: tokenSet !== true || clearingToken !== null,
+              title: t('config.clearToken'),
+              onClick: () => clearToken(which),
+            }, t('config.clearToken')),
+          ),
+        )
+        const workRootUsage = workRoot.status === 'loading'
+          ? t('config.workRootSizeLoading')
+          : workRoot.status === 'error'
+            ? t('config.workRootSizeUnavailable')
+            : workRoot.data?.exists === true
+              ? t('config.workRootSize', { size: formatBytes(workRoot.data.sizeBytes), count: workRoot.data.fileCount ?? 0 })
+              : t('config.workRootSizeMissing')
         return h('div', { className: 'wc-config' },
           h('div', { className: 'wc-config-title' }, t('config.title')),
-          textField('workRoot', t('config.workRoot'), t('config.workRootPlaceholder')),
+          h('div', { className: 'wc-config-row' },
+            h('span', { className: 'wc-config-label' }, t('config.workRoot')),
+            h('div', { className: 'wc-config-input-row' },
+              h('input', {
+                className: 'wc-input',
+                type: 'text',
+                value: values.workRoot ?? '',
+                placeholder: t('config.workRootPlaceholder'),
+                onChange: event => update('workRoot', event.target.value),
+              }),
+              h(TextButton, { tone: 'default', disabled: openingWorkRoot, onClick: openWorkRoot }, t('config.openWorkRoot')),
+            ),
+            h('div', { className: 'wc-config-note' }, workRootUsage),
+          ),
           textField('proxy', t('config.proxy'), t('config.proxyPlaceholder')),
           textField('githubOwner', t('config.githubOwner'), t('config.githubOwnerPlaceholder')),
-          h('label', { className: 'wc-config-row' },
-            h('span', { className: 'wc-config-label' }, t('config.githubToken')),
-            h('input', {
-              className: 'wc-input',
-              type: 'password',
-              value: tokenDraft,
-              placeholder: values.githubTokenSet ? t('config.tokenSet') : t('config.githubTokenPlaceholder'),
-              onChange: event => setTokenDraft(event.target.value),
-            }),
-            h('label', { className: 'wc-config-check' },
-              h('input', { type: 'checkbox', checked: clearToken, onChange: event => setClearToken(event.target.checked) }),
-              h('span', null, t('config.clearToken')),
-            ),
-          ),
-          h('label', { className: 'wc-config-row' },
-            h('span', { className: 'wc-config-label' }, t('config.gitlabToken')),
-            h('input', {
-              className: 'wc-input',
-              type: 'password',
-              value: gitlabTokenDraft,
-              placeholder: values.gitlabTokenSet ? t('config.tokenSet') : t('config.gitlabToken'),
-              onChange: event => setGitlabTokenDraft(event.target.value),
-            }),
-            h('label', { className: 'wc-config-check' },
-              h('input', { type: 'checkbox', checked: clearGitlabToken, onChange: event => setClearGitlabToken(event.target.checked) }),
-              h('span', null, t('config.clearToken')),
-            ),
-          ),
+          tokenField('github', t('config.githubToken'), tokenDraft, setTokenDraft, values.githubTokenSet === true, t('config.githubTokenPlaceholder')),
+          tokenField('gitlab', t('config.gitlabToken'), gitlabTokenDraft, setGitlabTokenDraft, values.gitlabTokenSet === true, t('config.gitlabToken')),
           h('div', { className: 'wc-config-note' }, t('config.gitlabTokenHelp')),
           checkField('githubPrivate', t('config.githubPrivate')),
           numberField('defaultArchiveDays', t('config.defaultArchiveDays')),

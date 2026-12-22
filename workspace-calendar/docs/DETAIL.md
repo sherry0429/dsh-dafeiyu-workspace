@@ -68,7 +68,7 @@ Open **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure**
 
 | Field | Meaning |
 | --- | --- |
-| `workRoot` | Base directory for branch worktrees. Cloned repositories are placed in the workspace's registered directory. Empty uses `$DSH_HOME/workspace-calendar`. |
+| `workRoot` | Base directory for task runtime worktrees under `runtime/`. Cloned repositories are placed in the workspace's registered directory. The settings form can open this directory and shows its current disk usage. Empty uses `$DSH_HOME/workspace-calendar`. The legacy `worktrees/` directory is no longer created for new tasks; clean, unreferenced leftovers are pruned automatically. |
 | `proxy` | HTTP(S) proxy for git operations, e.g. `http://127.0.0.1:7897`. Empty uses direct access. GitHub API requests use direct access. |
 | `githubToken` | GitHub token used to create, delete, and push repositories. Empty falls back to `GITHUB_TOKEN` or `GH_TOKEN`. |
 | `gitlabToken` | GitLab token used for branch pushes and Merge Requests. Stored in the DSH credential store when entered in the form; empty falls back to `GITLAB_TOKEN` or `GLAB_TOKEN`. |
@@ -77,7 +77,7 @@ Open **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure**
 | `defaultArchiveDays` | Default workspace lifetime used by the calendar when no archive time exists. Defaults to `90`. |
 | `autoPush` | Push the repository after archive, promotion, or an explicit sync. Defaults to `true`. |
 | `prepareGate` | Wait up to 10 seconds for a task worktree before the first model turn. Defaults to `true`; when enabled, an unready or timed-out worktree blocks the turn with `worktree_not_ready` instead of running in the canonical workspace. |
-| `localCalendar` | Keep calendar TODOs local to this profile and stop syncing them with the cloud calendar repository. Defaults to `false`. Local calendar data can be exported and imported as JSON from the same settings form. |
+| `localCalendar` | Keep calendar TODOs local to this profile and stop syncing them with the cloud calendar repository. Defaults to `true`. Local calendar data can be exported and imported as JSON from the same settings form. |
 | `vscodeCommand` | Command used to launch VS Code. Defaults to `code`. |
 
 Automatic review is no longer a plugin configuration field. Each cloud workspace has `autoReviewEnabled`: new cloud workspaces default to `true`, regular workspaces remain `false` and do not show the switch, and the cloud-workspace menu changes it via `set-auto-review`. Managed repositories mirror it in `.dsh-cloud.json` on the default branch; the switch requires a GitHub or GitLab remote and the matching token.
@@ -91,7 +91,7 @@ The plugin stores its GitHub and GitLab tokens in the DSH credential store (`wor
 - Existing Git repositories with a remote are never re-created or re-pointed; only a repository without any remote receives a GitHub remote.
 - GitHub repository creation and deletion require a token with the matching permission. Without a token the local repository is still initialized, and the remote can be created later.
 - A new computer should register an empty directory for the workspace; the plugin then clones the matching remote into it when the remote is known. Missing original paths are reported rather than silently rewritten.
-- Branch worktrees are created when a task's agent starts, when its VS Code button is used, or when it is explicitly opened. Archived tasks keep their branch metadata until they are deleted. Preparation failures appear in the task card and the GIT map's background panel, where they can be cancelled or retried.
+- A new chat starts with its task **Pending initialization** and does not create a worktree merely by opening it. Click **Initialize** in the chat header (or send the first message) to create the runtime worktree; opening the task in VS Code also creates it. Archived tasks keep their branch metadata until they are deleted. Preparation failures appear in the task card and the GIT map's background panel, where they can be cancelled or retried.
 - Session deletion uses the JSONL persistence backend's `locate()` capability. On a backend without it, the task is hidden with a tombstone but the session log may remain.
 - Remote-branch and session-file cleanup retries run in the background; a workspace registration can be deleted while those retries are still pending.
 - GitHub repository search and marker detection use the GitHub REST API and are cached for 30 seconds. The GIT map only loads search results on demand, so a large account does not slow down its initial load.

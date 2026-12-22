@@ -25,7 +25,7 @@ Then open **Plugins → Installed plugins** in DeepSeek Harness and enable **云
 ## What it adds
 
 - Cloud workspace creation and conversion, with `.dsh-cloud.json` markers and generated `README.md` / `AGENTS.md`.
-- Git-backed tasks: each task gets a branch and a worktree when opened.
+- Git-backed tasks: each task gets a branch; a new chat shows an **Initialize** action and only creates its runtime worktree when you click it (sending the first message also initializes it). New worktrees live under `workRoot/runtime`; the legacy `workRoot/worktrees` directory is no longer used and clean leftovers are pruned automatically.
 - A calendar panel with TODOs (double-click a date or use +; name, description, date) synced to a separate private cloud calendar repository, with explicit conflict resolution and a local-only mode that supports JSON export / import. Workspace lifetimes are also shown, with a configurable default period.
 - Conversion from a TODO into a regular or cloud workspace, keeping converted TODOs as read-only history.
 - Automatic review requests: completed tasks with code changes can push their branch and create or reuse a GitHub Pull Request or GitLab Merge Request. The per-workspace switch defaults to on for cloud workspaces, and the plugin never auto-merges.
@@ -38,7 +38,7 @@ Then open **Plugins → Installed plugins** in DeepSeek Harness and enable **云
 
 Open **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure** and set the fields you need: `workRoot`, `proxy`, `githubToken`, `gitlabToken`, `githubOwner`, `githubPrivate`, `defaultArchiveDays`, `autoPush`, `prepareGate`, `localCalendar`, and `vscodeCommand`.
 
-`autoReviewEnabled` is a per-cloud-workspace switch in the workspace menu. New cloud workspaces default to on, while regular workspaces remain off and do not show the switch; it is stored in plugin state and mirrored to `.dsh-cloud.json` on managed repositories. It supports GitHub Pull Requests and GitLab Merge Requests and requires the matching GitHub or GitLab token. `localCalendar` keeps calendar TODOs on this machine only and disables cloud TODO sync; use the calendar export/import buttons in the same settings form for backups.
+`autoReviewEnabled` is a per-cloud-workspace switch in the workspace menu. New cloud workspaces default to on, while regular workspaces remain off and do not show the switch; it is stored in plugin state and mirrored to `.dsh-cloud.json` on managed repositories. It supports GitHub Pull Requests and GitLab Merge Requests and requires the matching GitHub or GitLab token. `localCalendar` defaults to on: it keeps calendar TODOs on this machine only and disables cloud TODO sync; use the calendar export/import buttons in the same settings form for backups.
 
 The GitHub token is stored in the DSH credential store and is not written into repositories or exported configuration. New GitHub repositories are private by default.
 
