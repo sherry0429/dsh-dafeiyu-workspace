@@ -269,58 +269,75 @@
             date: displayDate,
           })
         }
-        return h(Modal, {
-          open,
-          title: todo === undefined ? t('calendar.todo.new') : t('calendar.todo.edit'),
-          description: t('calendar.todo.dateHint'),
-          onClose: busy ? undefined : onClose,
-          footer: h(React.Fragment, null,
-            h(TextButton, { disabled: busy, onClick: onClose }, t('modal.cancel')),
-            todo !== undefined
-              ? h(TextButton, {
-                tone: 'danger', disabled: busy,
-                onClick: () => { if (window.confirm(t('calendar.todo.deleteConfirm'))) onDelete?.(todo) },
-              }, t('calendar.todo.delete'))
-              : null,
-            isConverted
-              ? null
-              : h(TextButton, { tone: 'primary', disabled: busy || title.trim() === '', onClick: submit },
-                h(CheckIcon, { size: 14 }), t('calendar.todo.save')),
-          ),
+        if (!open) return null
+        const editorTitle = todo === undefined ? t('calendar.todo.new') : t('calendar.todo.edit')
+        return h('div', {
+          className: 'wc-drawer-backdrop wc-todo-drawer-backdrop',
+          onClick: busy ? undefined : onClose,
         },
-          h('div', { className: 'wc-todo-field' },
-            h('label', { htmlFor: 'wc-todo-title' }, t('calendar.todo.name')),
-            h('input', {
-              id: 'wc-todo-title', className: 'wc-input', value: title, maxLength: 120,
-              placeholder: t('calendar.todo.namePlaceholder'), autoFocus: true, readOnly: isConverted,
-              onChange: event => setTitle(event.target.value),
-              onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); submit() } },
-            }),
-          ),
-          h('div', { className: 'wc-todo-field' },
-            h('label', { htmlFor: 'wc-todo-description' }, t('calendar.todo.desc')),
-            h('textarea', {
-              id: 'wc-todo-description', className: 'wc-chat-edit-area', value: description, maxLength: 4000,
-              placeholder: t('calendar.todo.descPlaceholder'), readOnly: isConverted,
-              onChange: event => setDescription(event.target.value),
-            }),
-          ),
-          h('div', { className: 'wc-todo-date' },
-            h(CalendarIcon, { size: 15 }), h('span', { className: 'wc-todo-date-label' }, displayDate),
-            h('span', null, t('calendar.todo.dateHint')),
-          ),
-          todo === undefined
-            ? null
-            : isConverted
-              ? h('div', { className: 'wc-todo-converted' }, h(CheckIcon, { size: 14 }), t('calendar.todo.converted'))
-              : h('div', { className: 'wc-todo-convert' },
-                h('div', { className: 'wc-todo-convert-title' }, t('calendar.todo.convertRegular') + ' / ' + t('calendar.todo.convertManaged')),
-                h('div', { className: 'wc-todo-convert-actions' },
-                  h(TextButton, { disabled: busy, onClick: () => onConvert?.('regular') }, t('calendar.todo.convertRegular')),
-                  h(TextButton, { disabled: busy, onClick: () => onConvert?.('managed') }, t('calendar.todo.convertManaged')),
-                ),
+          h('aside', {
+            className: 'wc-drawer wc-todo-drawer',
+            role: 'dialog',
+            'aria-modal': 'true',
+            'aria-label': editorTitle,
+            onClick: event => event.stopPropagation(),
+          },
+            h('div', { className: 'wc-drawer-head' },
+              h('div', null,
+                h('div', { className: 'wc-drawer-title' }, editorTitle),
+                h('div', { className: 'wc-drawer-sub' }, t('calendar.todo.dateHint')),
               ),
-          error ? h('div', { className: 'wc-chat-edit-error', role: 'alert' }, error) : null,
+              h(IconButton, { label: t('modal.close'), disabled: busy, onClick: onClose }, h(CloseIcon, { size: 16 })),
+            ),
+            h('div', { className: 'wc-drawer-section' },
+              h('div', { className: 'wc-todo-field' },
+                h('label', { htmlFor: 'wc-todo-title' }, t('calendar.todo.name')),
+                h('input', {
+                  id: 'wc-todo-title', className: 'wc-input', value: title, maxLength: 120,
+                  placeholder: t('calendar.todo.namePlaceholder'), autoFocus: true, readOnly: isConverted,
+                  onChange: event => setTitle(event.target.value),
+                  onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); submit() } },
+                }),
+              ),
+              h('div', { className: 'wc-todo-field' },
+                h('label', { htmlFor: 'wc-todo-description' }, t('calendar.todo.desc')),
+                h('textarea', {
+                  id: 'wc-todo-description', className: 'wc-chat-edit-area', value: description, maxLength: 4000,
+                  placeholder: t('calendar.todo.descPlaceholder'), readOnly: isConverted,
+                  onChange: event => setDescription(event.target.value),
+                }),
+              ),
+              h('div', { className: 'wc-todo-date' },
+                h(CalendarIcon, { size: 15 }), h('span', { className: 'wc-todo-date-label' }, displayDate),
+                h('span', null, t('calendar.todo.dateHint')),
+              ),
+              todo === undefined
+                ? null
+                : isConverted
+                  ? h('div', { className: 'wc-todo-converted' }, h(CheckIcon, { size: 14 }), t('calendar.todo.converted'))
+                  : h('div', { className: 'wc-todo-convert' },
+                    h('div', { className: 'wc-todo-convert-title' }, t('calendar.todo.convertRegular') + ' / ' + t('calendar.todo.convertManaged')),
+                    h('div', { className: 'wc-todo-convert-actions' },
+                      h(TextButton, { disabled: busy, onClick: () => onConvert?.('regular') }, t('calendar.todo.convertRegular')),
+                      h(TextButton, { disabled: busy, onClick: () => onConvert?.('managed') }, t('calendar.todo.convertManaged')),
+                    ),
+                  ),
+              error ? h('div', { className: 'wc-chat-edit-error', role: 'alert' }, error) : null,
+            ),
+            h('div', { className: 'wc-drawer-actions' },
+              h(TextButton, { disabled: busy, onClick: onClose }, t('modal.cancel')),
+              todo !== undefined
+                ? h(TextButton, {
+                  tone: 'danger', disabled: busy,
+                  onClick: () => { if (window.confirm(t('calendar.todo.deleteConfirm'))) onDelete?.(todo) },
+                }, t('calendar.todo.delete'))
+                : null,
+              isConverted
+                ? null
+                : h(TextButton, { tone: 'primary', disabled: busy || title.trim() === '', onClick: submit },
+                  h(CheckIcon, { size: 14 }), t('calendar.todo.save')),
+            ),
+          ),
         )
       }
 

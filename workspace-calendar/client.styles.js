@@ -188,10 +188,10 @@
         .wc-month-day:hover .wc-cal-add-todo, .wc-cal-add-todo:focus-visible { opacity: 1; }
         .wc-cal-add-todo:hover { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }
         .wc-month-day-items { display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
-        .wc-cal-chip { display: flex; align-items: center; gap: 5px; width: 100%; padding: 3px 5px; border: 0; border-radius: 5px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font-size: 10px; text-align: left; cursor: pointer; }
+        .wc-cal-chip { display: flex; align-items: center; gap: 5px; width: 100%; padding: 3px 5px; border: 0; border-radius: 5px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font-size: 12px; text-align: left; cursor: pointer; }
         .wc-cal-chip:hover { background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2)); }
-        .wc-todo-chip { display: flex; align-items: center; gap: 4px; box-sizing: border-box; width: 100%; padding: 3px 5px; border: 1px dashed var(--dsw-alias-state-warn-primary); border-radius: 5px; background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 9%, transparent); color: var(--dsw-alias-state-warn-primary); font-size: 10px; text-align: left; cursor: pointer; }
-        .wc-todo-chip:hover { background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent); }
+        .wc-todo-chip { display: flex; align-items: center; gap: 4px; box-sizing: border-box; width: 100%; padding: 3px 5px; border: 1px solid #9ca3af; border-radius: 5px; background: #ffffff; color: #111111; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
+        .wc-todo-chip:hover { background: #f3f4f6; }
         .wc-todo-chip-conflict { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
         .wc-todo-legend { gap: 4px; }
         .wc-todo-legend::before { display: none; }
@@ -204,7 +204,7 @@
         .wc-cal-dot-3 { background: #f59e0b; }
         .wc-cal-dot-4 { background: #ef4444; }
         .wc-cal-dot-5 { background: #8b5cf6; }
-        .wc-cal-chip-title { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .wc-cal-chip-title { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
         .wc-cal-chip-count { flex: 0 0 auto; opacity: .6; font-size: 9px; }
         .wc-cal-more { font-size: 9px; color: var(--dsw-alias-label-secondary); }
         .wc-calendar-filter { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; background: var(--dsw-alias-bg-layer-1); }
@@ -238,6 +238,7 @@
         .wc-timeline-outside { padding: 8px 10px; font-size: 11px; color: var(--dsw-alias-label-secondary); border-top: 1px solid var(--dsw-alias-border-l1); }
         .wc-drawer-backdrop { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,.22); display: flex; justify-content: flex-end; }
         .wc-drawer { width: min(380px, 92vw); height: 100%; overflow-y: auto; background: var(--dsw-alias-bg-overlay); border-left: 1px solid var(--dsw-alias-border-l2); box-shadow: -12px 0 40px rgba(0,0,0,.2); padding: 16px; box-sizing: border-box; }
+        .wc-todo-drawer { width: min(420px, 92vw); }
         .wc-drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
         .wc-drawer-title { font-size: 15px; font-weight: 650; }
         .wc-drawer-sub { margin-top: 3px; font-size: 10px; color: var(--dsw-alias-label-secondary); word-break: break-all; }
