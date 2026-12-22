@@ -95,9 +95,9 @@
        * single explicit place to start initialization.
        */
       function TaskInitOverlay(props) {
-        const { t, useSessions } = props
+        const { t, currentSessionStore } = props
         const snapshot = useStore(stateStore)
-        const sessionId = useSessions(state => state.current)
+        const sessionId = useStore(currentSessionStore)
         const [busy, setBusy] = React.useState(false)
         React.useEffect(() => {
           if (sessionId !== undefined && sessionId !== null && sessionId !== '') void refreshState()

@@ -241,7 +241,7 @@
               : null,
             task.archived
               ? h(TextButton, { tone: 'default', onClick: () => onRestore(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('calendar.drawer.restoreTask'))
-              : h(TextButton, { tone: 'default', onClick: () => onArchive(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('task.hide')),
+              : h(TextButton, { tone: 'default', title: t('task.hideHint'), onClick: () => onArchive(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('task.hide')),
             task.archived
               ? h(TextButton, { tone: 'danger', onClick: () => onDelete?.(task.sessionId) }, h(TrashIcon, { size: 14 }), t('calendar.drawer.deleteTask'))
               : null,
@@ -250,93 +250,126 @@
         )
       }
 
+      /** Right-side drawer with an enter/exit transition for every calendar drawer. */
+      function Drawer({ open, onClose, className = '', label, children }) {
+        const [mounted, setMounted] = React.useState(open)
+        const [closing, setClosing] = React.useState(false)
+        React.useEffect(() => {
+          if (open) {
+            setMounted(true)
+            setClosing(false)
+            return undefined
+          }
+          if (!mounted) return undefined
+          setClosing(true)
+          const timer = window.setTimeout(() => {
+            setMounted(false)
+            setClosing(false)
+          }, 230)
+          return () => window.clearTimeout(timer)
+        }, [open, mounted])
+        if (!mounted) return null
+        const closingClass = closing ? ' wc-drawer-closing' : ''
+        return h('div', {
+          className: `wc-drawer-backdrop${closing ? ' wc-drawer-backdrop-closing' : ''}`,
+          onClick: closing ? undefined : onClose,
+        },
+          h('aside', {
+            className: `wc-drawer ${className}${closingClass}`,
+            role: 'dialog',
+            'aria-modal': 'true',
+            'aria-label': label,
+            onClick: event => event.stopPropagation(),
+          }, children),
+        )
+      }
+
       function TodoDialog({ t, open, date, todo, error, busy, onClose, onSave, onDelete, onConvert }) {
         const [title, setTitle] = React.useState('')
         const [description, setDescription] = React.useState('')
+        const lastTarget = React.useRef({ todo, date })
+        React.useEffect(() => {
+          if (open) lastTarget.current = { todo, date }
+        }, [open, todo, date])
         React.useEffect(() => {
           if (!open) return
           setTitle(todo?.title ?? '')
           setDescription(todo?.description ?? '')
         }, [open, todo?.id, todo?.revision])
-        const isConverted = todo?.state === 'converted'
-        const displayDate = todo?.date ?? date ?? ''
+        const activeTodo = open ? todo : lastTarget.current.todo
+        const activeDate = open ? date : lastTarget.current.date
+        const isConverted = activeTodo?.state === 'converted'
+        const displayDate = activeTodo?.date ?? activeDate ?? ''
         const submit = () => {
           if (isConverted || title.trim() === '') return
           onSave?.({
-            ...(todo?.id === undefined ? {} : { id: todo.id, revision: todo.revision }),
+            ...(activeTodo?.id === undefined ? {} : { id: activeTodo.id, revision: activeTodo.revision }),
             title: title.trim(),
             description,
             date: displayDate,
           })
         }
-        if (!open) return null
-        const editorTitle = todo === undefined ? t('calendar.todo.new') : t('calendar.todo.edit')
-        return h('div', {
-          className: 'wc-drawer-backdrop wc-todo-drawer-backdrop',
-          onClick: busy ? undefined : onClose,
+        const editorTitle = activeTodo === undefined ? t('calendar.todo.new') : t('calendar.todo.edit')
+        return h(Drawer, {
+          open,
+          onClose: busy ? undefined : onClose,
+          className: 'wc-todo-drawer',
+          label: editorTitle,
         },
-          h('aside', {
-            className: 'wc-drawer wc-todo-drawer',
-            role: 'dialog',
-            'aria-modal': 'true',
-            'aria-label': editorTitle,
-            onClick: event => event.stopPropagation(),
-          },
-            h('div', { className: 'wc-drawer-head' },
-              h('div', null,
-                h('div', { className: 'wc-drawer-title' }, editorTitle),
-                h('div', { className: 'wc-drawer-sub' }, t('calendar.todo.dateHint')),
-              ),
-              h(IconButton, { label: t('modal.close'), disabled: busy, onClick: onClose }, h(CloseIcon, { size: 16 })),
+          h('div', { className: 'wc-drawer-head' },
+            h('div', null,
+              h('div', { className: 'wc-drawer-title' }, editorTitle),
+              h('div', { className: 'wc-drawer-sub' }, t('calendar.todo.dateHint')),
             ),
-            h('div', { className: 'wc-drawer-section' },
-              h('div', { className: 'wc-todo-field' },
-                h('label', { htmlFor: 'wc-todo-title' }, t('calendar.todo.name')),
-                h('input', {
-                  id: 'wc-todo-title', className: 'wc-input', value: title, maxLength: 120,
-                  placeholder: t('calendar.todo.namePlaceholder'), autoFocus: true, readOnly: isConverted,
-                  onChange: event => setTitle(event.target.value),
-                  onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); submit() } },
-                }),
-              ),
-              h('div', { className: 'wc-todo-field' },
-                h('label', { htmlFor: 'wc-todo-description' }, t('calendar.todo.desc')),
-                h('textarea', {
-                  id: 'wc-todo-description', className: 'wc-chat-edit-area', value: description, maxLength: 4000,
-                  placeholder: t('calendar.todo.descPlaceholder'), readOnly: isConverted,
-                  onChange: event => setDescription(event.target.value),
-                }),
-              ),
-              h('div', { className: 'wc-todo-date' },
-                h(CalendarIcon, { size: 15 }), h('span', { className: 'wc-todo-date-label' }, displayDate),
-                h('span', null, t('calendar.todo.dateHint')),
-              ),
-              todo === undefined
-                ? null
-                : isConverted
-                  ? h('div', { className: 'wc-todo-converted' }, h(CheckIcon, { size: 14 }), t('calendar.todo.converted'))
-                  : h('div', { className: 'wc-todo-convert' },
-                    h('div', { className: 'wc-todo-convert-title' }, t('calendar.todo.convertRegular') + ' / ' + t('calendar.todo.convertManaged')),
-                    h('div', { className: 'wc-todo-convert-actions' },
-                      h(TextButton, { disabled: busy, onClick: () => onConvert?.('regular') }, t('calendar.todo.convertRegular')),
-                      h(TextButton, { disabled: busy, onClick: () => onConvert?.('managed') }, t('calendar.todo.convertManaged')),
-                    ),
+            h(IconButton, { label: t('modal.close'), disabled: busy, onClick: onClose }, h(CloseIcon, { size: 16 })),
+          ),
+          h('div', { className: 'wc-drawer-section' },
+            h('div', { className: 'wc-todo-field' },
+              h('label', { htmlFor: 'wc-todo-title' }, t('calendar.todo.name')),
+              h('input', {
+                id: 'wc-todo-title', className: 'wc-input', value: title, maxLength: 120,
+                placeholder: t('calendar.todo.namePlaceholder'), autoFocus: true, readOnly: isConverted,
+                onChange: event => setTitle(event.target.value),
+                onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); submit() } },
+              }),
+            ),
+            h('div', { className: 'wc-todo-field' },
+              h('label', { htmlFor: 'wc-todo-description' }, t('calendar.todo.desc')),
+              h('textarea', {
+                id: 'wc-todo-description', className: 'wc-chat-edit-area', value: description, maxLength: 4000,
+                placeholder: t('calendar.todo.descPlaceholder'), readOnly: isConverted,
+                onChange: event => setDescription(event.target.value),
+              }),
+            ),
+            h('div', { className: 'wc-todo-date' },
+              h(CalendarIcon, { size: 15 }), h('span', { className: 'wc-todo-date-label' }, displayDate),
+              h('span', null, t('calendar.todo.dateHint')),
+            ),
+            activeTodo === undefined
+              ? null
+              : isConverted
+                ? h('div', { className: 'wc-todo-converted' }, h(CheckIcon, { size: 14 }), t('calendar.todo.converted'))
+                : h('div', { className: 'wc-todo-convert' },
+                  h('div', { className: 'wc-todo-convert-title' }, t('calendar.todo.convertRegular') + ' / ' + t('calendar.todo.convertManaged')),
+                  h('div', { className: 'wc-todo-convert-actions' },
+                    h(TextButton, { disabled: busy, onClick: () => onConvert?.('regular') }, t('calendar.todo.convertRegular')),
+                    h(TextButton, { disabled: busy, onClick: () => onConvert?.('managed') }, t('calendar.todo.convertManaged')),
                   ),
-              error ? h('div', { className: 'wc-chat-edit-error', role: 'alert' }, error) : null,
-            ),
-            h('div', { className: 'wc-drawer-actions' },
-              h(TextButton, { disabled: busy, onClick: onClose }, t('modal.cancel')),
-              todo !== undefined
-                ? h(TextButton, {
-                  tone: 'danger', disabled: busy,
-                  onClick: () => { if (window.confirm(t('calendar.todo.deleteConfirm'))) onDelete?.(todo) },
-                }, t('calendar.todo.delete'))
-                : null,
-              isConverted
-                ? null
-                : h(TextButton, { tone: 'primary', disabled: busy || title.trim() === '', onClick: submit },
-                  h(CheckIcon, { size: 14 }), t('calendar.todo.save')),
-            ),
+                ),
+            error ? h('div', { className: 'wc-chat-edit-error', role: 'alert' }, error) : null,
+          ),
+          h('div', { className: 'wc-drawer-actions' },
+            h(TextButton, { disabled: busy, onClick: onClose }, t('modal.cancel')),
+            activeTodo !== undefined
+              ? h(TextButton, {
+                tone: 'danger', disabled: busy,
+                onClick: () => { if (window.confirm(t('calendar.todo.deleteConfirm'))) onDelete?.(activeTodo) },
+              }, t('calendar.todo.delete'))
+              : null,
+            isConverted
+              ? null
+              : h(TextButton, { tone: 'primary', disabled: busy || title.trim() === '', onClick: submit },
+                h(CheckIcon, { size: 14 }), t('calendar.todo.save')),
           ),
         )
       }
@@ -372,6 +405,9 @@
         const dayNames = [t('calendar.weekday.sun'), t('calendar.weekday.mon'), t('calendar.weekday.tue'), t('calendar.weekday.wed'), t('calendar.weekday.thu'), t('calendar.weekday.fri'), t('calendar.weekday.sat')]
         const now = new Date()
         const selectedHost = selection.workspaceId === null ? undefined : hostById.get(selection.workspaceId)
+        const lastDrawerHostRef = React.useRef(null)
+        if (selectedHost !== undefined) lastDrawerHostRef.current = selectedHost
+        const drawerHost = selectedHost ?? lastDrawerHostRef.current
         const syncTasks = (selectedHost?.background ?? []).filter(task => task.kind === 'sync' && (task.status === 'queued' || task.status === 'running'))
         const syncing = syncPending || syncTasks.length > 0
         const syncTask = syncTasks[0]
@@ -518,47 +554,50 @@
             return created < end && finish >= start
           })
         }
-        const drawer = selectedHost !== undefined ? h('div', { className: 'wc-drawer-backdrop', onClick: () => selectionStore.set({ workspaceId: null }) },
-          h('aside', { className: 'wc-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('calendar.drawer.title'), onClick: event => event.stopPropagation() },
+        const drawer = drawerHost !== undefined ? h(Drawer, {
+          open: selectedHost !== undefined,
+          onClose: () => selectionStore.set({ workspaceId: null }),
+          label: t('calendar.drawer.title'),
+        },
             h('div', { className: 'wc-drawer-head' },
               h('div', null,
-                h('div', { className: 'wc-drawer-title' }, selectedHost.title),
-                h('div', { className: 'wc-drawer-sub' }, selectedHost.path),
+                h('div', { className: 'wc-drawer-title' }, drawerHost.title),
+                h('div', { className: 'wc-drawer-sub' }, drawerHost.path),
               ),
               h(IconButton, { label: t('calendar.drawer.close'), onClick: () => selectionStore.set({ workspaceId: null }) }, h(CloseIcon, { size: 16 })),
             ),
             h('div', { className: 'wc-drawer-section' },
-              h('div', { className: 'wc-drawer-kv' }, h('span', null, t('calendar.drawer.created')), h('span', null, formatDateTime(selectedHost.createdAt))),
-              h('div', { className: 'wc-drawer-kv' }, h('span', null, t('calendar.drawer.archived')), h('span', null, selectedHost.archivedAt ? formatDateTime(selectedHost.archivedAt) : t('common.none'))),
-              h('div', { className: 'wc-drawer-kv' }, h('span', null, t('calendar.drawer.defaultEnd')), h('span', null, formatDateTime(selectedHost.defaultArchiveAt))),
-              h('div', { className: 'wc-drawer-kv' }, h('span', null, t('calendar.drawer.repo')), h('span', { className: 'wc-drawer-repo' }, selectedHost.repo?.remoteUrl ?? t('calendar.drawer.repoNone'))),
-              h('div', { className: 'wc-drawer-kv' }, h('span', null, t('calendar.drawer.status')), h('span', { className: selectedHost.repo?.status === 'error' ? 'wc-error' : '' }, repoStatusLabel(t, selectedHost))),
-              selectedHost.pathMissing ? h('div', { className: 'wc-banner wc-banner-error' }, t('calendar.drawer.pathMissing')) : null,
-              selectedHost.repo?.error ? h('div', { className: 'wc-banner wc-banner-error' }, t('calendar.drawer.repoError', { message: selectedHost.repo.error })) : null,
+              h('div', { className: 'wc-drawer-kv' }, h('span', null, t('calendar.drawer.created')), h('span', null, formatDateTime(drawerHost.createdAt))),
+              h('div', { className: 'wc-drawer-kv' }, h('span', null, t('calendar.drawer.archived')), h('span', null, drawerHost.archivedAt ? formatDateTime(drawerHost.archivedAt) : t('common.none'))),
+              h('div', { className: 'wc-drawer-kv' }, h('span', null, t('calendar.drawer.defaultEnd')), h('span', null, formatDateTime(drawerHost.defaultArchiveAt))),
+              h('div', { className: 'wc-drawer-kv' }, h('span', null, t('calendar.drawer.repo')), h('span', { className: 'wc-drawer-repo' }, drawerHost.repo?.remoteUrl ?? t('calendar.drawer.repoNone'))),
+              h('div', { className: 'wc-drawer-kv' }, h('span', null, t('calendar.drawer.status')), h('span', { className: drawerHost.repo?.status === 'error' ? 'wc-error' : '' }, repoStatusLabel(t, drawerHost))),
+              drawerHost.pathMissing ? h('div', { className: 'wc-banner wc-banner-error' }, t('calendar.drawer.pathMissing')) : null,
+              drawerHost.repo?.error ? h('div', { className: 'wc-banner wc-banner-error' }, t('calendar.drawer.repoError', { message: drawerHost.repo.error })) : null,
             ),
             h('div', { className: 'wc-drawer-actions' },
-              h(TextButton, { tone: 'primary', onClick: () => { startSession(selectedHost.workspaceId); void refresh() } }, h(PlusIcon, { size: 14 }), t('calendar.drawer.newTask')),
-              h(TextButton, { tone: 'default', onClick: () => { void openVscode({ workspaceId: selectedHost.workspaceId }).then(() => notify(t('toast.vscodeOpened'))).catch(error => { if (error?.code === 'vscode-not-installed') vscodeMissingStore.set({ open: true, message: error.message }); else showError(error, `${t('toast.vscodeFailed')}: `) }) } }, h(VscodeIcon, { size: 14 }), t('calendar.drawer.openVscode')),
-              selectedHost.lifecycle === 'archived'
+              h(TextButton, { tone: 'primary', onClick: () => { startSession(drawerHost.workspaceId); void refresh() } }, h(PlusIcon, { size: 14 }), t('calendar.drawer.newTask')),
+              h(TextButton, { tone: 'default', onClick: () => { void openVscode({ workspaceId: drawerHost.workspaceId }).then(() => notify(t('toast.vscodeOpened'))).catch(error => { if (error?.code === 'vscode-not-installed') vscodeMissingStore.set({ open: true, message: error.message }); else showError(error, `${t('toast.vscodeFailed')}: `) }) } }, h(VscodeIcon, { size: 14 }), t('calendar.drawer.openVscode')),
+              drawerHost.lifecycle === 'archived'
                 ? null
                 : h(TextButton, {
                   tone: 'default', disabled: busy === 'archive',
                   onClick: () => {
-                    const archived = selectedHost.archivedAt !== undefined && selectedHost.archivedAt !== null
+                    const archived = drawerHost.archivedAt !== undefined && drawerHost.archivedAt !== null
                     setBusy('archive')
-                    void (archived ? restoreWorkspace(selectedHost.workspaceId) : archiveWorkspace(selectedHost.workspaceId)).then(result => {
+                    void (archived ? restoreWorkspace(drawerHost.workspaceId) : archiveWorkspace(drawerHost.workspaceId)).then(result => {
                       if (result.failures?.length > 0) notify(t(archived ? 'toast.restoreFailed' : 'toast.archiveFailed', { n: result.failures.length }), 'error')
                       else notify(t(archived ? 'toast.restored' : 'workspace.hiddenToast'))
                       void refresh()
                     }).catch(error => showError(error)).finally(() => setBusy(null))
                   },
-                }, h(ArchiveIcon, { size: 14 }), t(selectedHost.archivedAt ? 'calendar.drawer.restore' : 'workspace.hide')),
+                }, h(ArchiveIcon, { size: 14 }), t(drawerHost.archivedAt ? 'calendar.drawer.restore' : 'workspace.hide')),
               h(TextButton, {
                 tone: 'default', disabled: syncing,
                 onClick: () => {
                   setSyncPending(true)
                   window.setTimeout(() => setSyncPending(false), 6_000)
-                  void syncStart(selectedHost.workspaceId).then(result => {
+                  void syncStart(drawerHost.workspaceId).then(result => {
                     notify(result?.alreadyRunning ? t('toast.syncAlreadyRunning') : t('toast.syncStarted'))
                     void refresh()
                   }).catch(error => {
@@ -582,13 +621,13 @@
             ) : null,
             h('div', { className: 'wc-drawer-section' },
               h('div', { className: 'wc-drawer-section-title' }, t('calendar.drawer.tasks')),
-              (selectedHost.tasks ?? []).length === 0
+              (drawerHost.tasks ?? []).length === 0
                 ? h('div', { className: 'wc-tasks-empty' }, t('calendar.drawer.noTasks'))
-                : (selectedHost.tasks ?? []).map(task => h(TaskCard, {
+                : (drawerHost.tasks ?? []).map(task => h(TaskCard, {
                   key: task.sessionId,
                   t,
                   session: sessionList.byId[task.sessionId],
-                  task: { ...task, branches: selectedHost.branches ?? [] },
+                  task: { ...task, branches: drawerHost.branches ?? [] },
                   onOpen: openTask,
                   onVscode: params => { void openVscode(params).then(() => notify(t('toast.vscodeOpened'))).catch(error => { if (error?.code === 'vscode-not-installed') vscodeMissingStore.set({ open: true, message: error.message }); else showError(error, `${t('toast.vscodeFailed')}: `) }) },
                   onBranch: (sessionId, branch) => {
@@ -615,8 +654,7 @@
                     title: sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
                   }),
                 })),
-            ),
-          ),
+            )
         ) : null
         return h('div', { className: 'wc-calendar' },
           h('div', { className: 'wc-calendar-head' },

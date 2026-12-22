@@ -92,6 +92,25 @@
             return Object.values(snapshot.byId ?? {}).find(row => (row.retainedBy?.mainView ?? 0) > 0)?.id
           }
 
+          // Read the Session currently shown in the conversation area. `current`
+          // is available for blank new chats as well as retained viewer rows.
+          const currentSessionStore = {
+            getSnapshot: () => {
+              try {
+                const snapshot = ctx.sessions?.list?.getSnapshot?.()
+                if (snapshot === undefined || snapshot === null) return null
+                const main = Object.values(snapshot.byId ?? {}).find(row => (row.retainedBy?.mainView ?? 0) > 0)
+                return main?.id ?? snapshot.current ?? null
+              } catch { return null }
+            },
+            subscribe: listener => {
+              try {
+                if (typeof ctx.sessions?.list?.subscribe === 'function') return ctx.sessions.list.subscribe(listener)
+              } catch { /* fall back to silent unsubscribe */ }
+              return () => {}
+            },
+          }
+
           const releaseTemporaryRestore = async () => {
             if (temporaryRestoredSessionId === null || releasingTemporaryRestore) return
             releasingTemporaryRestore = true
@@ -467,6 +486,7 @@
             id: 'workspace-calendar.task-init-overlay',
             order: 50,
             locale: NS,
+            inject: () => ({ currentSessionStore }),
           }, TaskInitOverlay))
 
           ctx.slots.inject('conversation.chat.user-actions', () => ctx.slots.register({

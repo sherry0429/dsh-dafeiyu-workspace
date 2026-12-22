@@ -236,8 +236,15 @@
         .wc-bar-count { margin-left: auto; opacity: .8; font-size: 9px; }
         .wc-timeline-empty { padding: 28px; text-align: center; color: var(--dsw-alias-label-secondary); }
         .wc-timeline-outside { padding: 8px 10px; font-size: 11px; color: var(--dsw-alias-label-secondary); border-top: 1px solid var(--dsw-alias-border-l1); }
-        .wc-drawer-backdrop { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,.22); display: flex; justify-content: flex-end; }
-        .wc-drawer { width: min(380px, 92vw); height: 100%; overflow-y: auto; background: var(--dsw-alias-bg-overlay); border-left: 1px solid var(--dsw-alias-border-l2); box-shadow: -12px 0 40px rgba(0,0,0,.2); padding: 16px; box-sizing: border-box; }
+        .wc-drawer-backdrop { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,.22); display: flex; justify-content: flex-end; animation: wc-drawer-backdrop-in .18s ease-out; }
+        .wc-drawer-backdrop-closing { animation: wc-drawer-backdrop-out .2s ease-in forwards; pointer-events: none; }
+        .wc-drawer { width: min(380px, 92vw); height: 100%; overflow-y: auto; background: var(--dsw-alias-bg-overlay); border-left: 1px solid var(--dsw-alias-border-l2); box-shadow: -12px 0 40px rgba(0,0,0,.2); padding: 16px; box-sizing: border-box; animation: wc-drawer-slide-in .22s cubic-bezier(.2,.8,.2,1); }
+        .wc-drawer-closing { animation: wc-drawer-slide-out .22s ease-in forwards; }
+        @keyframes wc-drawer-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes wc-drawer-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+        @keyframes wc-drawer-slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+        @keyframes wc-drawer-slide-out { from { transform: translateX(0); } to { transform: translateX(100%); } }
+        @media (prefers-reduced-motion: reduce) { .wc-drawer, .wc-drawer-backdrop, .wc-drawer-backdrop-closing, .wc-drawer-closing { animation-duration: .01ms; } }
         .wc-todo-drawer { width: min(420px, 92vw); }
         .wc-drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
         .wc-drawer-title { font-size: 15px; font-weight: 650; }
