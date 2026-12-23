@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="云·大肥鱼工作区 2.2.5：工作区、任务、对话与日历 TODO 设计稿（实现对齐版）。">
-  <title>工作区、任务与日历 TODO · 实现对齐设计稿</title>
+  <meta name="description" content="云·大肥鱼工作区 2.2.5：工作区、任务、对话与大肥鱼日历 TODO 设计稿（实现对齐版）。">
+  <title>工作区、任务与大肥鱼日历 TODO · 实现对齐设计稿</title>
   <style>
     :root {
       color-scheme: light;
@@ -686,7 +686,7 @@
         <a href="#model"><span class="toc-num">03</span>对象模型</a>
         <a href="#workspaces"><span class="toc-num">04</span>工作区与分支</a>
         <a href="#conversation"><span class="toc-num">05</span>对话编辑与清空</a>
-        <a href="#calendar"><span class="toc-num">06</span>日历 TODO</a>
+        <a href="#calendar"><span class="toc-num">06</span>大肥鱼日历 TODO</a>
         <a href="#review"><span class="toc-num">07</span>审查与归档</a>
         <a href="#engineering"><span class="toc-num">08</span>数据与接口</a>
         <a href="#rollout"><span class="toc-num">09</span>Breaking Changes 与交付现状</a>
@@ -700,7 +700,7 @@
     <main id="main">
       <section class="hero" id="overview" aria-labelledby="hero-title">
         <span class="eyebrow">IMPLEMENTATION-ALIGNED · v1.3 · 2026-12-18</span>
-        <h1 id="hero-title">工作区、任务与<br><span class="accented">日历 TODO</span><br>重构设计</h1>
+        <h1 id="hero-title">工作区、任务与<br><span class="accented">大肥鱼日历 TODO</span><br>重构设计</h1>
         <p class="hero-lede">把工作区还给一份稳定的代码目录，把任务变成一条可审阅的分支，把 TODO 放回真正属于它的日期。</p>
         <div class="hero-actions">
           <a class="btn primary" href="#prototype">查看界面原型 <span aria-hidden="true">↓</span></a>
@@ -724,7 +724,7 @@
         </div>
         <div class="callout sea" style="position:relative;z-index:1;max-width:860px;margin-top:14px">
           <span class="callout-icon" aria-hidden="true"><svg><use href="#i-spark"></use></svg></span>
-          <div><strong>实现快照 · 2.2.5。</strong> 状态只在 <code>state.v3.json</code>；自动审查是工作区级 <code>autoReviewEnabled</code>（新大肥鱼工作区默认开），支持 GitHub PR / GitLab MR；最终归档先出详细确认框，强制放弃必须勾选确认。云日历通过 GitHub Contents API 读写，不存在本地 clone 或 outbox。完整字段与现状见 <a href="./workspace-evolution-design.md">Markdown §0 实现快照</a>。</div>
+          <div><strong>实现快照 · 2.2.5。</strong> 状态只在 <code>state.v3.json</code>；自动审查是工作区级 <code>autoReviewEnabled</code>（新大肥鱼工作区默认开），支持 GitHub PR / GitLab MR；最终归档先出详细确认框，强制放弃必须勾选确认。大肥鱼日历云端通过 GitHub Contents API 读写，不存在本地 clone 或 outbox。完整字段与现状见 <a href="./workspace-evolution-design.md">Markdown §0 实现快照</a>。</div>
         </div>
         <svg class="hero-watermark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-fish"></use></svg>
       </section>
@@ -759,7 +759,7 @@
         <div class="defaults" aria-label="本设计采用的其他默认方案">
           <span class="tag">默认 · 归档是合并后的清理</span>
           <span class="tag">默认 · 隐藏与归档分开</span>
-          <span class="tag">默认 · 云日历用独立私有仓库</span>
+          <span class="tag">默认 ·大肥鱼日历云端用独立私有仓库</span>
           <span class="tag">默认 · 大肥鱼工作区级 autoReview 只创建 PR/MR，不自动合并</span>
           <span class="tag">默认 · 普通工作区可显式启用任务分支</span>
           <span class="tag coral">Breaking · 旧数据不迁移、不兼容</span>
@@ -769,13 +769,13 @@
       <section id="prototype" aria-labelledby="prototype-title">
         <div class="section-rule"><span>02 / INTERACTION PROTOTYPE</span></div>
         <h2 id="prototype-title">界面设计总览</h2>
-        <p class="section-intro">四个可切换的设计场景。主题切换、审查开关和日历 TODO 的本地添加是浏览器内演示；其余是静态交互示意：不会访问真实工作区、会话、Git 或云端数据。</p>
+        <p class="section-intro">四个可切换的设计场景。主题切换、审查开关和大肥鱼日历 TODO 的本地添加是浏览器内演示；其余是静态交互示意：不会访问真实工作区、会话、Git 或云端数据。</p>
 
         <div class="prototype-wrap">
           <div class="prototype-toolbar">
             <div class="tab-list" role="tablist" aria-label="设计场景切换">
               <button class="tab-button" id="tab-workspace" type="button" role="tab" aria-selected="true" aria-controls="panel-workspace" data-tab="workspace">工作区列表</button>
-              <button class="tab-button" id="tab-calendar" type="button" role="tab" aria-selected="false" aria-controls="panel-calendar" data-tab="calendar" tabindex="-1">日历 TODO</button>
+              <button class="tab-button" id="tab-calendar" type="button" role="tab" aria-selected="false" aria-controls="panel-calendar" data-tab="calendar" tabindex="-1">大肥鱼日历 TODO</button>
               <button class="tab-button" id="tab-chat" type="button" role="tab" aria-selected="false" aria-controls="panel-chat" data-tab="chat" tabindex="-1">对话编辑与清空</button>
               <button class="tab-button" id="tab-review" type="button" role="tab" aria-selected="false" aria-controls="panel-review" data-tab="review" tabindex="-1">审查与归档</button>
             </div>
@@ -1066,7 +1066,7 @@
             <ul class="facts">
               <li><span class="mark dot">·</span><span><strong>运行 worktree：</strong>按 workspaceKey + taskId 派生的临时目录；完成后释放，从不注册为 DSH 工作区。</span></li>
               <li><span class="mark dot">·</span><span><strong>会话替换：</strong>编辑/清空时用新会话替换当前会话；旧会话物理删除。短期的 id 清理队列不是历史。</span></li>
-              <li><span class="mark dot">·</span><span><strong>TODO 的 dirty / syncedRevision：</strong>云日历同步的实现细节；状态存在 state.v3.json，没有独立 outbox。</span></li>
+              <li><span class="mark dot">·</span><span><strong>TODO 的 dirty / syncedRevision：</strong>大肥鱼日历云端同步的实现细节；状态存在 state.v3.json，没有独立 outbox。</span></li>
             </ul>
           </div>
           <div class="card">
@@ -1115,7 +1115,7 @@
             <div class="path-card runtime">
               <div class="path-role"><svg aria-hidden="true"><use href="#i-branch"></use></svg>运行 worktree · runtime checkout</div>
               <code>&lt;workRoot&gt;/runtime/&lt;workspaceKey&gt;/&lt;taskId&gt;/</code>
-              <p>插件管理的临时目录。只在任务执行期间存在；不注册成 DSH workspace，不出现在列表，不写入云日历。完成后释放，可重新创建。</p>
+              <p>插件管理的临时目录。只在任务执行期间存在；不注册成 DSH workspace，不出现在列表，不写入大肥鱼日历云端。完成后释放，可重新创建。</p>
             </div>
           </div>
         </div>
@@ -1211,7 +1211,7 @@
 
       <section id="calendar" aria-labelledby="calendar-title">
         <div class="section-rule"><span>06 / CALENDAR TODO</span></div>
-        <h2 id="calendar-title">日历 TODO</h2>
+        <h2 id="calendar-title">大肥鱼日历 TODO</h2>
         <p class="section-intro">TODO 属于日期，不属于项目。它可以先独立存在，之后才转化成工作区。双击只是最快的入口；触屏和键盘也有同等能力的路径。</p>
 
         <div class="grid grid-3">
@@ -1252,7 +1252,7 @@
             <ul class="facts">
               <li><span class="mark dot">·</span><span>还没决定用哪个项目时也能记；没有工作区也能用。</span></li>
               <li><span class="mark dot">·</span><span>TODO 可以跨多个工作区，不自然归属于某一个仓库。</span></li>
-              <li><span class="mark dot">·</span><span>一个工作区归档或删除时，不应该顺带弄丢日历里的待办。</span></li>
+              <li><span class="mark dot">·</span><span>一个工作区归档或删除时，不应该顺带弄丢大肥鱼日历里的待办。</span></li>
               <li><span class="mark dot">·</span><span>不同项目不用各自 fetch/push 同一份日历。</span></li>
             </ul>
             <div class="note-line"><strong>同步协议：</strong>本地写改 <code>state.v3.json</code> 的带 <code>dirty / syncedRevision</code> 的 TODO；同步经 Contents API 列出并读取 <code>todos/*.json</code>，用 revision 和文件 sha 判断，冲突时列出 id 并让用户选 overwrite / copy / discard。没有本地 clone 或 outbox；删除用 <code>deletedAt</code> 墓碑传播。</div>
@@ -1440,10 +1440,10 @@
               <h4>用户怎样手动升级</h4>
               <ol class="rule-list">
                 <li>升级前留下工作区路径、未合并分支、重要聊天和需要的文件清单。</li>
-                <li>安装 2.x 后从空状态开始；用“添加工作区”重新添加普通工作区，用 GIT 地图找回/关联已有仓库做大肥鱼工作区。</li>
+                <li>安装 2.x 后从空状态开始；用“添加工作区”重新添加普通工作区，用大肥鱼仓库找回/关联已有仓库做大肥鱼工作区。</li>
                 <li>旧任务不会被导入。先把要保留的提交合并/导出到默认分支，再新建任务。</li>
                 <li>确认旧 worktree 干净且无需要的内容后，手动用 <code>git worktree remove</code> 清理；不自动删分支。</li>
-                <li>新云日历从零开始；自动审查改为大肥鱼工作区级 <code>autoReviewEnabled</code>（新建默认开，普通工作区始终关闭），旧 marker 中合法的值会重新读入。不支持无缝降级。</li>
+                <li>新大肥鱼日历云端从零开始；自动审查改为大肥鱼工作区级 <code>autoReviewEnabled</code>（新建默认开，普通工作区始终关闭），旧 marker 中合法的值会重新读入。不支持无缝降级。</li>
               </ol>
             </div>
           </div>
@@ -1462,7 +1462,7 @@
           <div class="timeline-row"><span class="phase">S2</span><strong>分支与生命周期 · 已实现，有细节边界</strong><p>runtime worktree、首轮 fail-closed gate、AI 分支改名、complete/archive-final/workspace-final 与重试；预览确认框提供 discardUnmerged / discardBranches 复选框，Host 仍在锁内重查。手动共享分支仍未提前禁止。</p></div>
           <div class="timeline-row"><span class="phase">S3</span><strong>对话操作 · 已实现</strong><p>messageId 定位、fork、编辑后重发、清空、旧会话物理删除与 sessionCleanupQueue；已合并/归档的编辑/清空按钮禁用，Host 仍拒绝 not_editable。</p></div>
           <div class="timeline-row"><span class="phase">S4</span><strong>自动审查 · 已实现</strong><p>GitHub PR / GitLab MR 两个 reviewProviders，工作区级 autoReviewEnabled、token/remote 预检、默认分支 marker 同步、reviewError + retry-review；不创建 GitLab 仓库，跨设备依赖 setup 读取 marker。</p></div>
-          <div class="timeline-row"><span class="phase">S5</span><strong>云日历 TODO · 已实现，协议不同</strong><p>state.todos 的 dirty/syncedRevision，经 GitHub Contents API 读写；无本地 clone/outbox；有 localCalendar、JSON 导入导出和冲突三选择。</p></div>
+          <div class="timeline-row"><span class="phase">S5</span><strong>云大肥鱼日历 TODO · 已实现，协议不同</strong><p>state.todos 的 dirty/syncedRevision，经 GitHub Contents API 读写；无本地 clone/outbox；有 localCalendar、JSON 导入导出和冲突三选择。</p></div>
         </div>
 
         <div class="card" style="margin-top:18px">

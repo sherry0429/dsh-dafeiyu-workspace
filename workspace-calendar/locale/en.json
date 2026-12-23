@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Cloud · Big Fish Workspace",
-    "description": "Splits workspaces into regular and cloud workspaces: only cloud workspaces enable Git automation, cloud repositories, calendar tracking, the GIT map, and repository recovery."
+    "description": "Splits workspaces into regular and cloud workspaces: only cloud workspaces enable Git automation, cloud repositories, Big Fish Calendar tracking, the Big Fish Repository, and repository recovery."
   }
 }

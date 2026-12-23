@@ -281,9 +281,28 @@
         )
       }
 
-      function TodoDialog({ t, open, date, todo, error, busy, onClose, onSave, onDelete, onConvert }) {
+      function todoWorkspaceOptionKey(workspace) {
+        if (workspace === null || workspace === undefined) return ''
+        if (typeof workspace.workspaceKey === 'string' && workspace.workspaceKey !== '') return `key:${workspace.workspaceKey}`
+        if (typeof workspace.workspaceId === 'string' && workspace.workspaceId !== '') return `id:${workspace.workspaceId}`
+        return ''
+      }
+
+      function todoWorkspaceLinkKey(link, resolvedWorkspaceId, workspaces) {
+        if (typeof resolvedWorkspaceId === 'string' && resolvedWorkspaceId !== '') {
+          const resolved = (workspaces ?? []).find(workspace => workspace.workspaceId === resolvedWorkspaceId)
+          if (resolved !== undefined) return todoWorkspaceOptionKey(resolved)
+        }
+        if (link === null || link === undefined || typeof link !== 'object') return ''
+        if (typeof link.workspaceKey === 'string' && link.workspaceKey !== '') return `key:${link.workspaceKey}`
+        if (typeof link.workspaceId === 'string' && link.workspaceId !== '') return `id:${link.workspaceId}`
+        return ''
+      }
+
+      function TodoDialog({ t, open, date, todo, error, busy, workspaces, onClose, onSave, onDelete, onConvert, onArchive, onRestore, onOpenWorkspace }) {
         const [title, setTitle] = React.useState('')
         const [description, setDescription] = React.useState('')
+        const [workspaceKey, setWorkspaceKey] = React.useState('')
         const lastTarget = React.useRef({ todo, date })
         React.useEffect(() => {
           if (open) lastTarget.current = { todo, date }
@@ -292,18 +311,49 @@
           if (!open) return
           setTitle(todo?.title ?? '')
           setDescription(todo?.description ?? '')
-        }, [open, todo?.id, todo?.revision])
+          setWorkspaceKey(todoWorkspaceLinkKey(todo?.workspaceLink, todo?.resolvedWorkspaceId, workspaces))
+        }, [open, todo?.id, todo?.revision, todo?.resolvedWorkspaceId, todo?.workspaceLink?.workspaceKey, todo?.workspaceLink?.workspaceId, workspaces])
         const activeTodo = open ? todo : lastTarget.current.todo
         const activeDate = open ? date : lastTarget.current.date
         const isConverted = activeTodo?.state === 'converted'
+        const isArchived = activeTodo?.state === 'archived'
+        const readOnly = isConverted || isArchived
         const displayDate = activeTodo?.date ?? activeDate ?? ''
+        const activeLink = activeTodo?.workspaceLink ?? null
+        const activeLinkKey = todoWorkspaceLinkKey(activeLink, activeTodo?.resolvedWorkspaceId, workspaces)
+        const workspaceOptions = (workspaces ?? []).map(workspace => ({
+          key: todoWorkspaceOptionKey(workspace),
+          title: workspace.title,
+          workspaceId: workspace.workspaceId,
+          workspaceKey: workspace.workspaceKey ?? null,
+          archived: workspace.archivedAt !== undefined && workspace.archivedAt !== null,
+        })).filter(option => option.key !== '')
+        const missingLinkOption = activeLinkKey !== '' && !workspaceOptions.some(option => option.key === activeLinkKey)
+          ? {
+            key: activeLinkKey,
+            title: activeLink?.title || activeLink?.workspaceKey || activeLink?.workspaceId || '',
+            unavailable: true,
+          }
+          : null
+        const selectOptions = missingLinkOption === null ? workspaceOptions : [...workspaceOptions, missingLinkOption]
+        const selectedWorkspace = workspaceOptions.find(option => option.key === workspaceKey)
         const submit = () => {
-          if (isConverted || title.trim() === '') return
+          if (readOnly || title.trim() === '') return
+          const selectedLink = workspaceKey === ''
+            ? null
+            : selectedWorkspace === undefined
+              ? (activeLinkKey === workspaceKey ? activeLink : null)
+              : {
+                workspaceId: selectedWorkspace.workspaceId,
+                workspaceKey: selectedWorkspace.workspaceKey,
+                title: selectedWorkspace.title,
+              }
           onSave?.({
             ...(activeTodo?.id === undefined ? {} : { id: activeTodo.id, revision: activeTodo.revision }),
             title: title.trim(),
             description,
             date: displayDate,
+            workspaceLink: selectedLink,
           })
         }
         const editorTitle = activeTodo === undefined ? t('calendar.todo.new') : t('calendar.todo.edit')
@@ -325,7 +375,7 @@
               h('label', { htmlFor: 'wc-todo-title' }, t('calendar.todo.name')),
               h('input', {
                 id: 'wc-todo-title', className: 'wc-input', value: title, maxLength: 120,
-                placeholder: t('calendar.todo.namePlaceholder'), autoFocus: true, readOnly: isConverted,
+                placeholder: t('calendar.todo.namePlaceholder'), autoFocus: true, readOnly,
                 onChange: event => setTitle(event.target.value),
                 onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); submit() } },
               }),
@@ -334,9 +384,34 @@
               h('label', { htmlFor: 'wc-todo-description' }, t('calendar.todo.desc')),
               h('textarea', {
                 id: 'wc-todo-description', className: 'wc-chat-edit-area', value: description, maxLength: 4000,
-                placeholder: t('calendar.todo.descPlaceholder'), readOnly: isConverted,
+                placeholder: t('calendar.todo.descPlaceholder'), readOnly,
                 onChange: event => setDescription(event.target.value),
               }),
+            ),
+            h('div', { className: 'wc-todo-field wc-todo-workspace' },
+              h('label', { htmlFor: 'wc-todo-workspace' }, t('calendar.todo.workspace')),
+              h('div', { className: 'wc-todo-workspace-row' },
+                h('select', {
+                  id: 'wc-todo-workspace',
+                  className: 'wc-input',
+                  value: workspaceKey,
+                  disabled: readOnly || busy,
+                  onChange: event => setWorkspaceKey(event.target.value),
+                },
+                  h('option', { value: '' }, t('calendar.todo.workspaceNone')),
+                  selectOptions.map(option => h('option', { key: option.key, value: option.key },
+                    option.unavailable
+                      ? `${option.title} ${t('calendar.todo.workspaceMissing')}`
+                      : option.archived ? `${option.title} · ${t('workspace.archived')}` : option.title)),
+                ),
+                selectedWorkspace === undefined
+                  ? null
+                  : h(TextButton, {
+                    tone: 'default', disabled: busy,
+                    onClick: () => { onOpenWorkspace?.(selectedWorkspace.workspaceId) },
+                  }, t('calendar.todo.workspaceOpen')),
+              ),
+              h('div', { className: 'wc-todo-workspace-hint' }, t('calendar.todo.workspaceHint')),
             ),
             h('div', { className: 'wc-todo-date' },
               h(CalendarIcon, { size: 15 }), h('span', { className: 'wc-todo-date-label' }, displayDate),
@@ -346,6 +421,12 @@
               ? null
               : isConverted
                 ? h('div', { className: 'wc-todo-converted' }, h(CheckIcon, { size: 14 }), t('calendar.todo.converted'))
+                : isArchived
+                  ? h('div', { className: 'wc-todo-archived' },
+                    h(ArchiveIcon, { size: 14 }),
+                    h('span', null, t('calendar.todo.archived')),
+                    activeTodo.archivedAt ? h('span', null, ` · ${t('calendar.todo.archivedAt', { time: formatDateTime(activeTodo.archivedAt) })}`) : null,
+                  )
                 : h('div', { className: 'wc-todo-convert' },
                   h('div', { className: 'wc-todo-convert-title' }, t('calendar.todo.convertRegular') + ' / ' + t('calendar.todo.convertManaged')),
                   h('div', { className: 'wc-todo-convert-actions' },
@@ -363,7 +444,13 @@
                 onClick: () => { if (window.confirm(t('calendar.todo.deleteConfirm'))) onDelete?.(activeTodo) },
               }, t('calendar.todo.delete'))
               : null,
-            isConverted
+            activeTodo !== undefined && activeTodo.state === 'open'
+              ? h(TextButton, { disabled: busy, onClick: () => onArchive?.(activeTodo) }, h(ArchiveIcon, { size: 14 }), t('calendar.todo.archive'))
+              : null,
+            isArchived
+              ? h(TextButton, { disabled: busy, onClick: () => onRestore?.(activeTodo) }, t('calendar.todo.restore'))
+              : null,
+            readOnly
               ? null
               : h(TextButton, { tone: 'primary', disabled: busy || title.trim() === '', onClick: submit },
                 h(CheckIcon, { size: 14 }), t('calendar.todo.save')),
@@ -376,7 +463,7 @@
           useWorkspaces, useSessions, t,
         openTask, openVscode, archiveWorkspace, restoreWorkspace, syncWorkspace, syncStart, refresh, selectCalendar,
         startSession, assignBranch, retryPrepare, deleteTask, taskDeleteInfo,
-        pickDirectory, todoSave, todoDelete, todoSync, todoConvert, todoResolveConflict, retryReview,
+        pickDirectory, todoSave, todoDelete, todoArchive, todoRestore, todoSync, todoConvert, todoResolveConflict, retryReview,
         archiveTaskFinal, previewArchiveTask,
         } = props
         const calendar = useStore(stateStore)
@@ -394,6 +481,7 @@
         const [todoError, setTodoError] = React.useState(null)
         const [todoSyncBusy, setTodoSyncBusy] = React.useState(false)
         const [showConverted, setShowConverted] = React.useState(false)
+        const [showArchived, setShowArchived] = React.useState(false)
         const hostById = React.useMemo(() => {
           const map = new Map()
           for (const item of calendar.data?.workspaces ?? []) map.set(item.workspaceId, item)
@@ -417,7 +505,12 @@
         const monthLabel = `${month.getFullYear()}-${pad2(month.getMonth() + 1)}`
         const dateKeyOf = day => `${day.getFullYear()}-${pad2(day.getMonth() + 1)}-${pad2(day.getDate())}`
         const allTodos = calendar.data?.todos ?? []
-        const visibleTodos = allTodos.filter(todo => !todo.deletedAt && (showConverted || todo.state !== 'converted'))
+        const visibleTodos = allTodos.filter(todo => {
+          if (todo.deletedAt) return false
+          if (todo.state === 'converted') return showConverted
+          if (todo.state === 'archived') return showArchived
+          return true
+        })
         const todosOnDay = day => visibleTodos.filter(todo => todo.date === dateKeyOf(day))
         const todoSyncState = calendar.data?.todoSync ?? { repo: null, lastSyncAt: null, error: null, conflicts: [] }
         const localCalendar = calendar.data?.config?.localCalendar === true
@@ -456,6 +549,38 @@
           } catch (error) {
             setTodoError(error instanceof Error ? error.message : String(error))
           } finally { setTodoBusy(false) }
+        }
+        const archiveTodoEditor = async todo => {
+          if (todo === undefined || todo === null) return
+          setTodoBusy(true)
+          setTodoError(null)
+          try {
+            await todoArchive({ id: todo.id, revision: todo.revision, requestId: newRequestId() })
+            setTodoEditor(null)
+            notify(t('calendar.todo.archivedToast'))
+            await refresh()
+          } catch (error) {
+            setTodoError(t('calendar.todo.archiveFailed', { message: error instanceof Error ? error.message : String(error) }))
+          } finally { setTodoBusy(false) }
+        }
+        const restoreTodoEditor = async todo => {
+          if (todo === undefined || todo === null) return
+          setTodoBusy(true)
+          setTodoError(null)
+          try {
+            await todoRestore({ id: todo.id, revision: todo.revision, requestId: newRequestId() })
+            setTodoEditor(null)
+            notify(t('calendar.todo.restoredToast'))
+            await refresh()
+          } catch (error) {
+            setTodoError(t('calendar.todo.restoreFailed', { message: error instanceof Error ? error.message : String(error) }))
+          } finally { setTodoBusy(false) }
+        }
+        const openTodoWorkspace = workspaceId => {
+          if (workspaceId === undefined || workspaceId === null || workspaceId === '') return
+          if (!hostById.has(workspaceId)) return
+          setTodoEditor(null)
+          selectionStore.set({ workspaceId })
         }
         const convertTodoEditor = async (todo, kind) => {
           if (todo === undefined || todo === null) return
@@ -685,6 +810,10 @@
               h('input', { type: 'checkbox', checked: showConverted, onChange: event => setShowConverted(event.target.checked) }),
               t('calendar.todo.showConverted'),
             ),
+            h('label', { className: 'wc-todo-show-converted' },
+              h('input', { type: 'checkbox', checked: showArchived, onChange: event => setShowArchived(event.target.checked) }),
+              t('calendar.todo.showArchived'),
+            ),
             calendar.data?.config?.workRoot ? h('span', { className: 'wc-legend-note' }, `workRoot: ${calendar.data.config.workRoot}`) : null,
             calendar.data?.config?.githubConfigured ? h('span', { className: 'wc-legend-note' }, t('calendar.githubConfigured')) : h('span', { className: 'wc-legend-note' }, t('calendar.githubTokenMissing')),
             h('button', {
@@ -768,8 +897,8 @@
                       dayTodos.slice(0, 4).map(todo => h('button', {
                         key: `todo-${todo.id}`,
                         type: 'button',
-                        className: `wc-todo-chip ${todoSyncState.conflicts?.includes(todo.id) ? 'wc-todo-chip-conflict' : ''}`,
-                        title: todo.title,
+                        className: `wc-todo-chip ${todo.state === 'archived' ? 'wc-todo-chip-archived' : ''} ${todoSyncState.conflicts?.includes(todo.id) ? 'wc-todo-chip-conflict' : ''}`,
+                        title: todo.workspaceLink?.title ? `${todo.title} · ${todo.workspaceLink.title}` : todo.title,
                         onClick: event => { event.stopPropagation(); openExistingTodo(todo) },
                       },
                         h(TodoListIcon, { size: 11 }),
@@ -793,10 +922,14 @@
             todo: todoEditor?.todo,
             error: todoError,
             busy: todoBusy,
+            workspaces: calendar.data?.workspaces ?? [],
             onClose: () => { if (!todoBusy) setTodoEditor(null) },
             onSave: draft => { void saveTodoEditor(draft) },
             onDelete: todo => { void removeTodoEditor(todo) },
             onConvert: kind => { void convertTodoEditor(todoEditor?.todo, kind) },
+            onArchive: todo => { void archiveTodoEditor(todo) },
+            onRestore: todo => { void restoreTodoEditor(todo) },
+            onOpenWorkspace: workspaceId => { openTodoWorkspace(workspaceId) },
           }),
           h(TaskDeleteDialog, {
             t,

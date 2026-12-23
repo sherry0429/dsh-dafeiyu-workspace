@@ -1,7 +1,7 @@
 {
   "name": "dsh-dafeiyu-workspace",
   "version": "2.2.5",
-  "description": "Cloud workspace management for DeepSeek Harness: Git-backed tasks, a calendar, a GIT map, and cloud-repository recovery.",
+  "description": "Cloud workspace management for DeepSeek Harness: Git-backed tasks, Big Fish Calendar, Big Fish Repository, and cloud-repository recovery.",
   "license": "MIT",
   "author": "sherry0429",
   "repository": {

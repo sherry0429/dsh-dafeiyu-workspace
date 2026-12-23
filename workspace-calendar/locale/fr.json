@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Espace de travail Cloud · Big Fish",
-    "description": "Sépare les espaces de travail en espaces de travail standard et cloud : seuls les espaces de travail cloud activent l'automatisation Git, les dépôts cloud, le suivi du calendrier, la carte GIT et la récupération de dépôts."
+    "description": "Sépare les espaces de travail en espaces de travail standard et cloud : seuls les espaces de travail cloud activent l'automatisation Git, les dépôts cloud, le suivi de Big Fish Calendar, Big Fish Repository et la récupération de dépôts."
   }
 }

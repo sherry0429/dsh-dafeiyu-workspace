@@ -10,13 +10,13 @@ This workspace is one Git repository. Tasks are Git branches, not separate repos
 
 ## Cloud workspace
 
-This workspace is a 云·大肥鱼工作区 managed by the workspace-calendar plugin. The GIT map panel lists its cloud-repository status.
+This workspace is a 云·大肥鱼工作区 managed by the workspace-calendar plugin. The Big Fish Repository panel lists its cloud-repository status.
 
 
 ## Git push and credentials
 
 - The plugin's GitHub token lives in the DSH credential store, not in the system Git credential manager.
-- Prefer the plugin sync action (GIT map or workspace menu → 同步) or let the plugin push; it applies the token as a transient HTTP header.
+- Prefer the plugin sync action (Big Fish Repository or workspace menu → 同步) or let the plugin push; it applies the token as a transient HTTP header.
 - A raw `git push`, `git fetch`, or `git ls-remote` in a shell uses the system Git credential helper and may pop a GitHub login dialog or fail with "could not read Username". That does not mean the plugin token is missing.
 - If a manual push is required, configure Git credentials or use the plugin sync action instead.
 

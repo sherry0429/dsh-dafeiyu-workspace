@@ -201,6 +201,8 @@
           })
           const todoSave = input => postApi('todo-save', input)
           const todoDelete = input => postApi('todo-delete', input)
+          const todoArchive = input => postApi('todo-archive', input)
+          const todoRestore = input => postApi('todo-restore', input)
           const todoSync = requestId => postApi('todo-sync', typeof requestId === 'string' && requestId !== '' ? { requestId } : {})
           const todoConvert = input => postApi('todo-convert', input)
           const todoResolveConflict = input => postApi('todo-resolve-conflict', {
@@ -432,6 +434,8 @@
               pickDirectory,
               todoSave,
               todoDelete,
+              todoArchive,
+              todoRestore,
               todoSync,
               todoConvert,
               todoResolveConflict,

@@ -478,7 +478,7 @@ return { deleted: false, pending: { branch, error } }
 - 重试间隔采用退避：首次 1 分钟，之后 5 分钟、15 分钟、1 小时，最大 6 小时。
 - 成功或确认远端分支不存在后清除 `remotePending`，写入 `remoteBranchDeletedAt`。
 - 失败时更新 `attempts` 和 `lastError`，不阻塞其他任务。
-- 工作区路径缺失时保留 pending，并在 GIT 地图摘要中显示“待清理分支”。
+- 工作区路径缺失时保留 pending，并在 大肥鱼仓库摘要中显示“待清理分支”。
 - 如果分支被其他未删除任务重新使用，清除 pending，避免误删。
 - 工作区注册被删除后，重试使用 `state.workspaces[id].path` 和任务记录，不依赖 `ctx.workspaceRegistry.get()`。
 
@@ -567,7 +567,7 @@ return { deleted: false, pending: { branch, error } }
 - 调用 `demoteWorkspace(workspaceId, { deleteRepo: false })`。
 - 停止日历追踪，移除云端标记和生成文档中的云端段落，移除 `origin`。
 - 保留本地 Git 仓库、任务分支和工作树。
-- **云端仓库保留**，可稍后从 GIT 地图找回。
+- **云端仓库保留**，可稍后从 大肥鱼仓库找回。
 - 然后调用原生 `ctx.workspaces.delete(workspaceId)` 删除工作区注册。
 - 如果 demote 失败，不删除工作区，提示错误。
 
@@ -582,7 +582,7 @@ return { deleted: false, pending: { branch, error } }
 - 只有 cleanup 没有 hard failure（`failed === 0`）才调用原生 `ctx.workspaces.delete(workspaceId)`。
 - 远端分支删除或会话文件删除的 pending 不阻塞删除；工作区删除后后台继续重试。
 - 如果 archive 或 cleanup 有 hard failure，不删除工作区，提示失败原因并允许重试。
-- **云端仓库保留**；工作区注册删除后，云端记录仍可从 GIT 地图找回。
+- **云端仓库保留**；工作区注册删除后，云端记录仍可从 大肥鱼仓库找回。
 - 该路径默认 `force=true`，确认框明确提示“会丢弃工作树中的未提交修改，并删除未合并分支”。
 
 **取消**：不做任何修改。
@@ -824,7 +824,7 @@ gitmap.summary.pendingCleanup
 
 - 已删除任务从任务列表、归档列表、日历抽屉中消失。
 - 会话删除成功后，DSH 客户端会话列表也会移除该会话。
-- 远端删除或会话文件删除待重试时，可在 GIT 地图摘要显示“待清理 N”，tooltip 说明原因。
+- 远端删除或会话文件删除待重试时，可在 大肥鱼仓库摘要显示“待清理 N”，tooltip 说明原因。
 - 可选：在工作区菜单中显示“有 N 个任务待清理”，点击触发重试或查看详情。
 
 ## 12. 边界情况
@@ -905,7 +905,7 @@ gitmap.summary.pendingCleanup
 ### P1：按工作区批量清理与重试
 
 - `cleanup` 路由与工作区批量清理 UI。
-- 远端删除重试队列、会话文件删除重试队列、退避、GIT 地图待清理提示。
+- 远端删除重试队列、会话文件删除重试队列、退避、大肥鱼仓库待清理提示。
 - 批量结果汇总与失败项展示。
 - 归档提示文案。
 
@@ -930,7 +930,7 @@ gitmap.summary.pendingCleanup
 10. 删除一个任务不影响同工作区其他任务的分支、工作树和会话。
 11. 批量清理单个失败不回滚已成功任务，结果可读。
 12. 大肥鱼工作区删除弹窗提供两种路径；选项 A 保留云端仓库；选项 B 只有在全部任务本地清理成功（hard failure 为 0）后才删除工作区；远端/会话文件 pending 不阻塞删除。
-13. 删除大肥鱼工作区不会删除云端仓库；云端记录可从 GIT 地图找回。
+13. 删除大肥鱼工作区不会删除云端仓库；云端记录可从 大肥鱼仓库找回。
 14. 删除操作日志包含任务、分支、会话、本地/远端结果，不包含 token。
 15. 中英文界面文案完整。
 

@@ -354,7 +354,7 @@ const AGENTS_PUSH_NOTE = [
   '## Git push and credentials',
   '',
   "- The plugin's GitHub token lives in the DSH credential store, not in the system Git credential manager.",
-  '- Prefer the plugin sync action (GIT map or workspace menu → 同步) or let the plugin push; it applies the token as a transient HTTP header.',
+  '- Prefer the plugin sync action (Big Fish Repository or workspace menu → 同步) or let the plugin push; it applies the token as a transient HTTP header.',
   '- A raw `git push`, `git fetch`, or `git ls-remote` in a shell uses the system Git credential helper and may pop a GitHub login dialog or fail with "could not read Username". That does not mean the plugin token is missing.',
   '- If a manual push is required, configure Git credentials or use the plugin sync action instead.',
   '',
@@ -567,6 +567,33 @@ function createRuntime(ctx, config) {
             task.prepare.status = 'queued'
             recordsChanged = true
           }
+        }
+      }
+      for (const todo of Object.values(state.todos)) {
+        if (todo === null || typeof todo !== 'object') continue
+        if (!['open', 'converted', 'archived'].includes(todo.state)) {
+          todo.state = 'open'
+          recordsChanged = true
+        }
+        if (todo.state === 'archived') {
+          if (typeof todo.archivedAt !== 'string' || todo.archivedAt === '') {
+            todo.archivedAt = typeof todo.updatedAt === 'string' && todo.updatedAt !== '' ? todo.updatedAt : new Date().toISOString()
+            recordsChanged = true
+          }
+        } else if (todo.archivedAt !== null && todo.archivedAt !== undefined) {
+          todo.archivedAt = null
+          recordsChanged = true
+        }
+        if (todo.archivedAt === undefined) {
+          todo.archivedAt = null
+          recordsChanged = true
+        }
+        if (todo.workspaceLink === undefined) {
+          todo.workspaceLink = null
+          recordsChanged = true
+        } else if (todo.workspaceLink !== null && (typeof todo.workspaceLink !== 'object' || Array.isArray(todo.workspaceLink))) {
+          todo.workspaceLink = null
+          recordsChanged = true
         }
       }
       if (recordsChanged) await saveState()
@@ -1140,7 +1167,7 @@ function createRuntime(ctx, config) {
     const about = [
       '## About this project',
       '',
-      `${title} is a 云·大肥鱼工作区 (cloud workspace) managed as a Git repository by the workspace-calendar plugin. Each task is a branch; the plugin provides a calendar for browsing workspace lifetimes and a GIT map for cloud-repository status.`,
+      `${title} is a 云·大肥鱼工作区 (cloud workspace) managed as a Git repository by the workspace-calendar plugin. Each task is a branch; the plugin provides Big Fish Calendar for browsing workspace lifetimes and Big Fish Repository for cloud-repository status.`,
       '',
     ].join('\n')
     const goalSection = [
@@ -1152,7 +1179,7 @@ function createRuntime(ctx, config) {
     const cloudSection = [
       '## Cloud workspace',
       '',
-      'This workspace is a 云·大肥鱼工作区 managed by the workspace-calendar plugin. The plugin tracks it in the calendar and keeps its repository synchronized with the configured cloud remote. The `.dsh-cloud.json` marker identifies repositories created or adopted by the plugin.',
+      'This workspace is a 云·大肥鱼工作区 managed by the workspace-calendar plugin. The plugin tracks it in Big Fish Calendar and keeps its repository synchronized with the configured cloud remote. The `.dsh-cloud.json` marker identifies repositories created or adopted by the plugin.',
       '',
     ].join('\n')
     const agentsCloudNote = `<!-- ${MARKER_TOKEN}: managed by ${PLUGIN_NAME} -->`
@@ -1195,9 +1222,9 @@ function createRuntime(ctx, config) {
         '',
         'This workspace is one Git repository. Each task is a separate Git branch. While a task runs, the plugin uses a hidden temporary worktree for isolation; opening a finished task in VS Code safely switches this canonical workspace to that branch, and archiving removes the branch.',
         '',
-        '## Calendar',
+        '## Big Fish Calendar',
         '',
-        'The workspace calendar panel shows this workspace from its creation time to its archive time, or to the configured default lifetime when no archive time exists. Open the panel from the left navigation to browse workspaces and tasks.',
+        'The Big Fish Calendar panel shows this workspace from its creation time to its archive time, or to the configured default lifetime when no archive time exists. Open the panel from the left navigation to browse workspaces and tasks.',
         '',
         cloudSection,
         '## Notes',
@@ -1217,11 +1244,11 @@ function createRuntime(ctx, config) {
         '- Tasks are Git branches. While a task runs, the plugin gives it a hidden temporary worktree as the working directory; the user-facing workspace remains one canonical directory. Keep changes scoped to the workspace.',
         '- Do not rewrite README.md or AGENTS.md unless the task requires it; the plugin generates them once.',
         '- Keep the repository history readable: commit coherent changes with descriptive messages.',
-        "- The workspace calendar panel lists tasks and their branches; use it to open a task's conversation or VS Code worktree.",
+        "- The Big Fish Calendar panel lists tasks and their branches; use it to open a task's conversation or VS Code worktree.",
         '',
         '## Cloud workspace',
         '',
-        'This workspace is a 云·大肥鱼工作区 managed by the workspace-calendar plugin. The GIT map panel lists its cloud-repository status.',
+        'This workspace is a 云·大肥鱼工作区 managed by the workspace-calendar plugin. The Big Fish Repository panel lists its cloud-repository status.',
         '',
         agentsCloudNote,
         '',
@@ -5233,6 +5260,46 @@ function createRuntime(ctx, config) {
     return { title, description, date }
   }
 
+  /**
+   * Resolve an optional TODO → workspace association. Cloud copies keep only
+   * the stable workspaceKey and title; the local workspaceId is re-resolved on
+   * the reading device.
+   */
+  function normalizeTodoWorkspaceLink(input, currentLink = null) {
+    if (input === undefined) return currentLink ?? null
+    if (input === null || input === '') return null
+    const raw = typeof input === 'string' ? { workspaceId: input, workspaceKey: input } : input
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const rawId = typeof raw.workspaceId === 'string' ? raw.workspaceId.trim() : ''
+    const rawKey = typeof raw.workspaceKey === 'string' ? raw.workspaceKey.trim() : ''
+    const rawTitle = typeof raw.title === 'string' ? raw.title.trim() : ''
+    let record = rawId === '' ? undefined : state.workspaces[rawId]
+    if (record === undefined && rawKey !== '') {
+      record = Object.values(state.workspaces).find(item => item?.workspaceKey === rawKey)
+    }
+    if (record !== undefined) {
+      const workspace = ctx.workspaceRegistry.get(record.workspaceId)
+      return {
+        workspaceId: String(record.workspaceId),
+        workspaceKey: typeof record.workspaceKey === 'string' && record.workspaceKey !== '' ? record.workspaceKey : null,
+        title: workspace?.title ?? record.title ?? rawTitle,
+      }
+    }
+    const workspace = rawId === '' ? undefined : ctx.workspaceRegistry.get(rawId)
+    if (workspace !== undefined) {
+      const workspaceRecord = ensureWorkspaceRecord(state, workspace, false)
+      return {
+        workspaceId: String(workspace.id),
+        workspaceKey: typeof workspaceRecord.workspaceKey === 'string' && workspaceRecord.workspaceKey !== ''
+          ? workspaceRecord.workspaceKey
+          : (rawKey === '' ? null : rawKey),
+        title: workspace.title,
+      }
+    }
+    if (rawKey === '') return null
+    return { workspaceId: null, workspaceKey: rawKey, title: rawTitle }
+  }
+
   /** Save a new TODO or update an existing one with a revision check. */
   async function saveTodo(input) {
     await ensureStateLoaded()
@@ -5241,6 +5308,7 @@ function createRuntime(ctx, config) {
     const result = await withState(st => {
       const id = typeof input.id === 'string' && input.id !== '' ? input.id : randomUUID()
       let current = st.todos[id]
+      const workspaceLink = normalizeTodoWorkspaceLink(input.workspaceLink, current?.workspaceLink ?? null)
       if (current !== undefined) {
         if (current.deletedAt) throw cleanupError('todo_deleted', 'TODO 已删除', 410)
         if (current.state === 'converted') throw cleanupError('todo_converted', '已转化的 TODO 只读', 409)
@@ -5250,6 +5318,7 @@ function createRuntime(ctx, config) {
         current = {
           ...current,
           ...fields,
+          workspaceLink,
           revision: Number(current.revision ?? 1) + 1,
           updatedAt: now,
           dirty: true,
@@ -5259,10 +5328,12 @@ function createRuntime(ctx, config) {
           id,
           schemaVersion: 1,
           ...fields,
+          workspaceLink,
           createdAt: now,
           updatedAt: now,
           revision: 1,
           state: 'open',
+          archivedAt: null,
           convertedTo: null,
           deletedAt: null,
           dirty: true,
@@ -5270,6 +5341,58 @@ function createRuntime(ctx, config) {
         }
       }
       st.todos[id] = current
+      return current
+    })
+    scheduleTodoAutoSyncAfterWrite()
+    return { ok: true, todo: result }
+  }
+
+  /** Hide a TODO from the active calendar without requiring a workspace. */
+  async function archiveTodo(input) {
+    await ensureStateLoaded()
+    const id = String(input.id ?? '')
+    if (id === '') throw cleanupError('invalid_request', 'id is required', 400)
+    const result = await withState(st => {
+      const current = st.todos[id]
+      if (current === undefined) throw cleanupError('todo_not_found', 'TODO 不存在', 404)
+      if (current.deletedAt) throw cleanupError('todo_deleted', 'TODO 已删除', 410)
+      if (current.state === 'converted') throw cleanupError('todo_converted', '已转化的 TODO 不能再次归档', 409)
+      if (current.state === 'archived') return current
+      if (input.revision !== undefined && Number(input.revision) !== Number(current.revision)) {
+        throw cleanupError('sync_conflict', 'TODO 已被其他设备更新，请刷新后再归档', 409)
+      }
+      const now = new Date().toISOString()
+      current.state = 'archived'
+      current.archivedAt = now
+      current.updatedAt = now
+      current.revision = Number(current.revision ?? 1) + 1
+      current.dirty = true
+      return current
+    })
+    scheduleTodoAutoSyncAfterWrite()
+    return { ok: true, todo: result }
+  }
+
+  /** Restore an archived TODO so it appears in the active calendar again. */
+  async function restoreTodo(input) {
+    await ensureStateLoaded()
+    const id = String(input.id ?? '')
+    if (id === '') throw cleanupError('invalid_request', 'id is required', 400)
+    const result = await withState(st => {
+      const current = st.todos[id]
+      if (current === undefined) throw cleanupError('todo_not_found', 'TODO 不存在', 404)
+      if (current.deletedAt) throw cleanupError('todo_deleted', 'TODO 已删除', 410)
+      if (current.state === 'converted') throw cleanupError('todo_converted', '已转化的 TODO 不能恢复', 409)
+      if (current.state === 'open') return current
+      if (input.revision !== undefined && Number(input.revision) !== Number(current.revision)) {
+        throw cleanupError('sync_conflict', 'TODO 已被其他设备更新，请刷新后再恢复', 409)
+      }
+      const now = new Date().toISOString()
+      current.state = 'open'
+      current.archivedAt = null
+      current.updatedAt = now
+      current.revision = Number(current.revision ?? 1) + 1
+      current.dirty = true
       return current
     })
     scheduleTodoAutoSyncAfterWrite()
@@ -5323,6 +5446,7 @@ function createRuntime(ctx, config) {
       }
       throw cleanupError('todo_not_open', 'TODO 已经转化过了', 409)
     }
+    if (todo.state === 'archived') throw cleanupError('todo_not_open', '已归档的 TODO 需先恢复后再转化', 409)
     if (todo.state !== 'open') throw cleanupError('todo_not_open', 'TODO 已经转化过了', 409)
     if (input.revision !== undefined && Number(input.revision) !== Number(todo.revision)) {
       throw cleanupError('sync_conflict', 'TODO 已被其他设备更新，请刷新后再转化', 409)
@@ -5375,6 +5499,11 @@ function createRuntime(ctx, config) {
       const current = st.todos[id]
       if (current === undefined) return null
       current.state = 'converted'
+      current.workspaceLink = {
+        workspaceId,
+        workspaceKey: record?.workspaceKey ?? null,
+        title: record?.title ?? current.title,
+      }
       current.convertedTo = {
         kind,
         workspaceId,
@@ -5394,7 +5523,11 @@ function createRuntime(ctx, config) {
 
   /** GitHub Contents API helpers for the dedicated cloud calendar repository. */
   function todoCloudPayload(todo) {
-    const { dirty: _dirty, syncedRevision: _syncedRevision, ...payload } = todo
+    const { dirty: _dirty, syncedRevision: _syncedRevision, resolvedWorkspaceId: _resolvedWorkspaceId, ...payload } = todo
+    if (payload.workspaceLink !== null && typeof payload.workspaceLink === 'object' && !Array.isArray(payload.workspaceLink)) {
+      const { workspaceId: _workspaceId, ...link } = payload.workspaceLink
+      payload.workspaceLink = link
+    }
     return payload
   }
 
@@ -5404,10 +5537,34 @@ function createRuntime(ctx, config) {
       description: value?.description,
       date: value?.date,
       state: value?.state,
+      archivedAt: value?.archivedAt ?? null,
+      workspaceLink: value?.workspaceLink === null || typeof value?.workspaceLink !== 'object'
+        ? null
+        : {
+          workspaceKey: value.workspaceLink.workspaceKey ?? null,
+          title: value.workspaceLink.title ?? '',
+        },
       deletedAt: value?.deletedAt ?? null,
       convertedTo: value?.convertedTo ?? null,
     })
     return project(left) === project(right)
+  }
+
+  /** Attach the local workspaceId for an associated workspace on this device. */
+  function todoForClient(todo) {
+    const link = todo?.workspaceLink
+    if (link === null || link === undefined || typeof link !== 'object') return todo
+    let resolvedWorkspaceId = null
+    if (typeof link.workspaceKey === 'string' && link.workspaceKey !== '') {
+      const record = Object.values(state.workspaces).find(item => item?.workspaceKey === link.workspaceKey)
+      if (record !== undefined && ctx.workspaceRegistry.get(record.workspaceId) !== undefined) {
+        resolvedWorkspaceId = String(record.workspaceId)
+      }
+    }
+    if (resolvedWorkspaceId === null && typeof link.workspaceId === 'string' && link.workspaceId !== '' && ctx.workspaceRegistry.get(link.workspaceId) !== undefined) {
+      resolvedWorkspaceId = link.workspaceId
+    }
+    return { ...todo, resolvedWorkspaceId }
   }
 
   async function ensureTodoCloudRepository() {
@@ -5777,14 +5934,21 @@ function createRuntime(ctx, config) {
         try { fields = normalizeTodoFields(raw) } catch { skipped += 1; continue }
         const id = typeof raw.id === 'string' && raw.id.trim() !== '' ? raw.id : randomUUID()
         const current = st.todos[id]
+        const workspaceLink = normalizeTodoWorkspaceLink(raw.workspaceLink, current?.workspaceLink ?? null)
+        const rawState = raw.state === 'converted' ? 'converted' : raw.state === 'archived' ? 'archived' : 'open'
         if (current !== undefined && !current.deletedAt) {
           const currentAt = Date.parse(current.updatedAt ?? '') || 0
           const incomingAt = Date.parse(raw.updatedAt ?? '') || 0
           if (incomingAt > 0 && incomingAt < currentAt) { skipped += 1; continue }
+          const state = rawState === 'converted' ? 'converted' : rawState === 'archived' ? 'archived' : (current.state === 'converted' ? 'converted' : 'open')
           st.todos[id] = {
             ...current,
             ...fields,
-            state: raw.state === 'converted' ? 'converted' : (current.state ?? 'open'),
+            state,
+            archivedAt: state === 'archived'
+              ? (typeof raw.archivedAt === 'string' && raw.archivedAt !== '' ? raw.archivedAt : (current.archivedAt ?? now))
+              : null,
+            workspaceLink,
             convertedTo: raw.convertedTo !== null && typeof raw.convertedTo === 'object'
               ? raw.convertedTo
               : (current.convertedTo ?? null),
@@ -5799,10 +5963,14 @@ function createRuntime(ctx, config) {
           id,
           schemaVersion: 1,
           ...fields,
+          workspaceLink,
           createdAt: typeof raw.createdAt === 'string' && raw.createdAt !== '' ? raw.createdAt : now,
           updatedAt: now,
           revision: 1,
-          state: raw.state === 'converted' ? 'converted' : 'open',
+          state: rawState,
+          archivedAt: rawState === 'archived'
+            ? (typeof raw.archivedAt === 'string' && raw.archivedAt !== '' ? raw.archivedAt : now)
+            : null,
           convertedTo: raw.convertedTo !== null && typeof raw.convertedTo === 'object' ? raw.convertedTo : null,
           deletedAt: null,
           dirty: true,
@@ -6327,7 +6495,9 @@ function createRuntime(ctx, config) {
       },
       vscodeInstalled,
       workspaces: items,
-      todos: Object.values(state.todos ?? {}).sort((left, right) => String(left.date).localeCompare(String(right.date))),
+      todos: Object.values(state.todos ?? {})
+        .sort((left, right) => String(left.date).localeCompare(String(right.date)))
+        .map(todoForClient),
       todoSync: {
         repo: state.todoSync?.repo ?? null,
         lastSyncAt: state.todoSync?.lastSyncAt ?? null,
@@ -6960,6 +7130,10 @@ function createRuntime(ctx, config) {
           return json(await withRequestId('todo-save', payload, () => saveTodo(payload)))
         case 'todo-delete':
           return json(await withRequestId('todo-delete', payload, () => deleteTodo(payload)))
+        case 'todo-archive':
+          return json(await withRequestId('todo-archive', payload, () => archiveTodo(payload)))
+        case 'todo-restore':
+          return json(await withRequestId('todo-restore', payload, () => restoreTodo(payload)))
         case 'todo-convert':
           return json(await withRequestId('todo-convert', payload, () => convertTodo(payload), { required: true }))
         case 'todo-sync':
@@ -7091,7 +7265,7 @@ function createRuntime(ctx, config) {
         }
       })
     }), 'workspace-calendar: unarchive observer')
-    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'work-root-info', 'open-work-root', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'set-auto-review', 'complete-task', 'preview-archive-task', 'archive-task-final', 'preview-archive-workspace', 'archive-workspace-final', 'refresh-review', 'retry-review', 'edit-message', 'edit-message-preview', 'clear-chat', 'todo-save', 'todo-delete', 'todo-convert', 'todo-sync', 'todo-resolve-conflict', 'todo-export', 'todo-import']) {
+    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'work-root-info', 'open-work-root', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'set-auto-review', 'complete-task', 'preview-archive-task', 'archive-task-final', 'preview-archive-workspace', 'archive-workspace-final', 'refresh-review', 'retry-review', 'edit-message', 'edit-message-preview', 'clear-chat', 'todo-save', 'todo-delete', 'todo-archive', 'todo-restore', 'todo-convert', 'todo-sync', 'todo-resolve-conflict', 'todo-export', 'todo-import']) {
       ctx.effect(() => ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/${action}`,

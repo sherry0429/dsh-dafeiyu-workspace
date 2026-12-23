@@ -1,4 +1,4 @@
-# 工作区、任务与日历 TODO 重构详细设计
+# 工作区、任务与大肥鱼日历 TODO 重构详细设计
 
 > 配套 HTML 设计稿：[workspace-evolution-design.html](./workspace-evolution-design.html)
 >
@@ -20,7 +20,7 @@
 5. [关键流程](#5-关键流程)
 6. [界面与交互设计](#6-界面与交互设计)
 7. [Host 逻辑接口与并发控制](#7-host-逻辑接口与并发控制)
-8. [云日历 TODO 与跨设备同步](#8-云日历-todo-与跨设备同步)
+8. [云大肥鱼日历 TODO 与跨设备同步](#8-大肥鱼日历云端-todo-与跨设备同步)
 9. [自动创建审查请求](#9-自动创建审查请求)
 10. [Breaking Changes 与用户升级指南](#10-breaking-changes-与用户升级指南)
 11. [安全、失败处理与降级](#11-安全失败处理与降级)
@@ -41,7 +41,7 @@
 | 首次 turn | `session/created` / `agent/created` 后台预热 worktree。`prepareGate` 开启时首次模型 turn 最多等 10 秒；准备失败、超时或无法验证工作目录会抛出 `worktree_not_ready`，**不会退回规范目录执行**。 |
 | 自动审查 | 开关是工作区级 `WorkspaceRecord.autoReviewEnabled`；仅大肥鱼工作区可用，新创建的默认开启。普通工作区始终关闭、不显示开关。工作区菜单通过 `set-auto-review` 修改；`.dsh-cloud.json` 的 `settings.autoReviewEnabled` 与托管工作区设置保持同步。当前有 GitHub PR 与 GitLab MR 两个 `reviewProviders` 适配器。 |
 | 审查失败边界 | 有改动且该工作区开启自动审查时，先检查 provider 和 token，再 push，再创建/复用 PR/MR。远端不受支持或缺少 token 时，完成任务返回错误且任务保持 active；push 成功但创建审查请求失败时任务可进入 completed，并保存 `reviewError` 供重试。 |
-| 日历 TODO | 本地状态为每条 TODO 的 `dirty` / `syncedRevision`，通过 GitHub Contents API 读写宿主的私有日历仓库；不再使用 Git clone、outbox 或 `baseRevision` 重放。`localCalendar` 可完全关闭同步，TODO 可导出/导入 JSON。 |
+|大肥鱼日历 TODO | 本地状态为每条 TODO 的 `dirty` / `syncedRevision`，通过 GitHub Contents API 读写宿主的私有日历仓库；不再使用 Git clone、outbox 或 `baseRevision` 重放。`localCalendar` 可完全关闭同步，TODO 可导出/导入 JSON。 |
 | TODO 转化 | 先选目录并确认是否初始化 Git，再创建/注册工作区。进入 managed 时调用 promotion（创建意图），已有 remote 不会被改写；成功写 `convertedTo` 后才标记 `converted`。 |
 | 归档 | “隐藏”仍只是 DSH session 归档，可恢复；“归档任务并清理分支”和“归档工作区”是单独的最终清理。最终归档先调用 `preview-archive-task` / `preview-archive-workspace`，弹出包含 branch、worktree、base 与用户分支数量的确认框；未合并时需勾选专门确认，UI 会传 `discardUnmerged` / `discardBranches`。 |
 
@@ -53,7 +53,7 @@
 
 ```mermaid
 flowchart LR
-  T[日历 TODO] -->|转为工作区| W[工作区<br/>普通 / 大肥鱼]
+  T[大肥鱼日历 TODO] -->|转为工作区| W[工作区<br/>普通 / 大肥鱼]
   W --> K[任务<br/>一条分支 + 一段会话]
   K -->|显式完成| R[GitHub PR / GitLab MR]
   R -->|用户接受并合并| M[已合并]
@@ -65,7 +65,7 @@ flowchart LR
 
 | 对象 | 含义 | 是否对应一个代码目录 | 是否对应 Git 分支 |
 | --- | --- | --- | --- |
-| 日历 TODO | 某一天要做的待办，尚未进入开发 | 否 | 否 |
+|大肥鱼日历 TODO | 某一天要做的待办，尚未进入开发 | 否 | 否 |
 | 工作区 | 一个项目的稳定代码根目录 | 是，每个工作区只有一份用户可见目录 | 通常当前检出主分支 |
 | 任务 | 工作区内的一次工作 | 否；运行期间有后台临时 worktree | 是，一条分支 |
 | 审查请求 | 任务分支请求合入默认分支的 GitHub Pull Request 或 GitLab Merge Request | 否 | 否，引用两条分支 |
@@ -79,9 +79,9 @@ flowchart LR
 本文其余默认方案：
 
 - 新任务默认各自获得一条分支；同一分支被多个任务记录引用时，归档预检以 `branch_shared` 拒绝清理。任务卡仍允许手动把分支改为已有分支，因此“一对一”不是宿主强制保证。
-- 普通工作区与云托管解耦：普通工作区在需要时也可以启用任务分支；通过日历 TODO 转化得到的普通工作区默认启用。
+- 普通工作区与云托管解耦：普通工作区在需要时也可以启用任务分支；通过大肥鱼日历 TODO 转化得到的普通工作区默认启用。
 - “归档”是合并后的清理动作，不等同于仅隐藏列表。另保留非破坏性的“隐藏”。
-- 日历 TODO 跨工作区存在，因此使用独立的私有云日历仓库，不放进某一个工作区的仓库。
+- 大肥鱼日历 TODO 跨工作区存在，因此使用独立的大肥鱼日历云端仓库，不放进某一个工作区的仓库。
 - 自动创建审查请求由工作区级 `autoReviewEnabled` 控制，仅适用于大肥鱼工作区；新创建的默认开启，普通工作区始终关闭。当前支持 GitHub PR 与 GitLab MR，只创建或复用审查请求，不自动合并。
 - 这是主版本级的 breaking change：旧数据不迁移，不保留兼容读取；用户按升级指南重新建立新模型下的工作区。
 
@@ -106,7 +106,7 @@ flowchart LR
 - 任务启动时不影响规范工作目录；多个任务可以并发运行且互不覆盖文件。
 - 一份物理目录与多个并发任务的矛盾，通过“规范目录 + 临时执行 worktree”解决，而不是隐藏冲突。
 - 用户编辑或清空对话不会产生分支、切换分支、修改文件或生成新的任务卡。
-- 日历 TODO 即使没有工作区、没有打开任何项目，也可以在换设备后同步。
+- 大肥鱼日历 TODO 即使没有工作区、没有打开任何项目，也可以在换设备后同步。
 - 任务完成、审查、合并、归档的状态可追踪；危险动作先预览再执行。
 - 旧版本数据按不存在处理：不设计迁移器，不保留兼容读取；在说明中明确 breaking change 并提供人工升级步骤。
 
@@ -321,7 +321,7 @@ interface ReviewRequestRecord {
 
 请求的提供方返回状态是合并判断的第一来源。最终归档前会刷新 open/unknown 的 PR/MR，并用本地 `merge-base --is-ancestor` 的祖先关系作为后备；提供方返回 `merged` 优先。squash merge 后祖先关系可能不成立，不能据此否定 GitHub/GitLab 已返回的 `merged`。
 
-### 3.5 日历 TODO 记录
+### 3.5 大肥鱼日历 TODO 记录
 
 TODO 完全独立于工作区。它在云端同步，因此不应携带本机路径或本机 workspace id 作为身份。
 
@@ -331,13 +331,19 @@ interface CalendarTodo {
   schemaVersion: 1
   title: string                  // 1–120 字符
   description: string            // 0–4000 字符，允许为空
-  date: string                   // 本地日历日：YYYY-MM-DD；没有结束时间
+  date: string                   // 本地大肥鱼日历日：YYYY-MM-DD；没有结束时间
   createdAt: string              // UTC 审计时间，不用于日历定位
   updatedAt: string
   revision: number               // 从 1 开始，每次有效修改 +1
   dirty: boolean                 // 是否有尚未同步到云端的本地改动
   syncedRevision: number         // 最近一次已同步的 revision
-  state: 'open' | 'converted'
+  state: 'open' | 'converted' | 'archived'
+  archivedAt: string | null       // 归档时间；未归档为 null
+  workspaceLink?: {               // 可选的现有工作区关联；跨设备以 workspaceKey 识别
+    workspaceId: string | null    // 仅本机有效，云端副本不保存
+    workspaceKey: string | null
+    title: string
+  } | null
   convertedTo?: {
     kind: 'regular' | 'managed'
     workspaceId: string
@@ -354,7 +360,9 @@ interface CalendarTodo {
 - 没有 `endDate`、`dueTime` 或结束时间字段。日历格子的位置只由 `date` 决定。
 - “创建时间就是对应日期”在本设计中表达为：TODO 的日程日期就是双击的日期；`createdAt` 是技术审计字段，不在界面装作截止日期。
 - 已转化的 TODO 保留为只读历史，默认不占活动 TODO 的视觉层；可展开查看并跳到工作区（如果本机存在该工作区）。
-- 上传到云日历的 TODO 文件不包含本地同步字段 `dirty`、`syncedRevision`；云端只保存用户字段、revision、state、convertedTo 与 deletedAt。`convertedTo` 保留原 `date` 与 `conversionId`，重复转化可用同一个 conversionId 重放结果。
+- TODO 可以关联现有工作区，也可以不关联任何工作区；关联只记录稳定身份 `workspaceKey` 和显示用标题，本机 `workspaceId` 在读取时重新解析。未关联工作区的 TODO 仍可归档，归档与恢复不依赖工作区。
+- 已归档的 TODO 保留为只读记录，默认不占活动 TODO 的视觉层，可恢复为 `open`；已转化与已归档互斥。
+- 上传到大肥鱼日历云端的 TODO 文件不包含本地同步字段 `dirty`、`syncedRevision`、`resolvedWorkspaceId` 和本机 `workspaceId`；云端只保存用户字段、revision、state、archivedAt、workspaceLink、convertedTo 与 deletedAt。`convertedTo` 保留原 `date` 与 `conversionId`，重复转化可用同一个 conversionId 重放结果。
 
 ### 3.6 持久化位置
 
@@ -362,9 +370,9 @@ interface CalendarTodo {
 | --- | --- | --- |
 | 插件状态 | `$DSH_HOME/workspace-calendar/state.v3.json` | 顶层 `version: 3`；含 `workspaces`、`pending`、`todos`、`requestResults`、`sessionCleanupQueue`、`todoSync`。旧 `state.json` 完全不读取 |
 | TODO 本地数据 | 同上 `state.v3.json` 的 `todos` / `todoSync` | 不再有 `calendar/` 目录、独立本地 clone 或 outbox；`dirty` 与 `syncedRevision` 表示差异 |
-| 云日历仓库 | GitHub 私有仓库；有 `state.todoSync.repo` 时沿用，否则 `<owner>/dsh-dafeiyu-calendar` | 仓库根 `.dsh-calendar.json`、`todos/<uuid>.json`；只在 GitHub Contents API 中读写 |
-| 大肥鱼仓库元数据 | `.dsh-cloud.json` 与生成的 `AGENTS.md` | 写入 `workspaceKey` 和仓库来源信息；`settings.autoReviewEnabled` 是托管工作区开关的跨设备镜像 |
-| 运行 worktree | `<workRoot>/runtime/<workspaceKey>/<taskId>/` | 由任务记录缓存路径；不注册为 DSH workspace，不写入云日历 |
+|大肥鱼日历云端仓库 | GitHub 私有仓库；有 `state.todoSync.repo` 时沿用，否则 `<owner>/dsh-dafeiyu-calendar` | 仓库根 `.dsh-calendar.json`、`todos/<uuid>.json`；只在 GitHub Contents API 中读写 |
+|大肥鱼仓库元数据 | `.dsh-cloud.json` 与生成的 `AGENTS.md` | 写入 `workspaceKey` 和仓库来源信息；`settings.autoReviewEnabled` 是托管工作区开关的跨设备镜像 |
+| 运行 worktree | `<workRoot>/runtime/<workspaceKey>/<taskId>/` | 由任务记录缓存路径；不注册为 DSH workspace，不写入大肥鱼日历云端 |
 
 新模型不读取旧 `state.json`，也没有迁移/兼容读取分支。`state.v3.json` 从空状态开始；旧文件留在原处，不在启动时解析、改名或删除。
 
@@ -436,7 +444,7 @@ stateDiagram-v2
 1. **工作区与规范目录由 DSH registry 中的 workspace id 定位。** 任务的运行 worktree 不是 DSH workspace，不进入顶层列表。
 2. **一个本地分支同一时刻最多被一个 worktree 检出。** 调用 `git switch` / `git worktree add` 前都重新检查，不依赖缓存；复用 worktree 前还要验证路径归当前任务或当前用户管理。
 3. **任务记录持久化自己的 branch。** 新建任务默认使用由 session id 派生的唯一初始分支；手动选择现有分支会进入共享状态，`branch_shared` 会阻止最终的归档清理，不能把共享分支当独占分支。
-4. **运行 worktree 只属于插件任务。** 它不进入工作区列表、GIT map 的顶层工作区项，也不写入云日历；completed 后通常置空 `worktreePath`。
+4. **运行 worktree 只属于插件任务。** 它不进入工作区列表、Big Fish Repository 的顶层工作区项，也不写入大肥鱼日历云端；completed 后通常置空 `worktreePath`。
 5. **只有 `phase === 'completed'` 且会话 idle 时，才能归档任务。** idle 的判定来自 DSH `sessionController.state`：没有 running turn，也没有待处理审批/问题。
 6. **只有已合并（provider 返回 merged，或本地祖先检查通过）或 API 显式 `discardUnmerged: true` 的任务才允许删除任务分支。**
 7. **不强制切换、不覆盖未提交改动。** dirty 的完成需要 dry-run 返回的 `commitPlanToken` 与用户确认；归档和切换分支都会拒绝 dirty，不自动 stash/reset。
@@ -654,14 +662,14 @@ sequenceDiagram
 - 清空不会删除已经写出的文件或 Git 提交；界面要直白写出这一点。
 - 清空后，旧会话里的消息已经物理删除，不能在空上下文中“重新引用旧会话”；继续发新消息即可在空上下文中工作。
 
-### 5.6 日历 TODO 到工作区
+### 5.6 大肥鱼日历 TODO 到工作区
 
 ```mermaid
 sequenceDiagram
   actor U as 用户
   participant C as 客户端
   participant H as Host
-  participant CAL as 云日历
+  participant CAL as大肥鱼日历云端
   participant WS as 工作区服务
 
   U->>C: 双击日期 → 填写名称/描述
@@ -740,7 +748,7 @@ sequenceDiagram
 - 正在运行或有待处理输入时，Host 返回 `active_turn`，当前对话不变；清空按钮不会自动停止正在生成的内容，用户需先停止。
 - 清空成功后显示空白聊天；旧会话被归档、解绑并物理删除，界面上不提供找回或历史查看入口。旧会话删除尚在重试时提示“旧会话尚未完全删除，后台会继续重试”。
 
-### 6.3 日历 TODO
+### 6.3 大肥鱼日历 TODO
 
 **月历上的层次**
 
@@ -837,7 +845,8 @@ sequenceDiagram
 | `edit-message-preview` | `sessionId`, `messageId` | 受影响文件 `{ files, total }` | `invalid_request`, `message_not_found`, `unsupported_message` |
 | `edit-message` | `sessionId`, `messageId`, `text`, `requestId` | 新 `sessionId`、`oldSessionDeleted`、`cleanupPending` | `active_turn`, `not_editable`, `message_not_found`, `unsupported_message`, `prompt_rejected`, `session_controller_unavailable` |
 | `clear-chat` | `sessionId`, `requestId` | 新 `sessionId`、`oldSessionDeleted`、`cleanupPending` | `active_turn`, `not_editable`, `create_failed`, `session_controller_unavailable` |
-| `todo-save` / `todo-delete` | TODO 字段或 `id`、可选 `revision`、`requestId` | 带新 revision 的 TODO / 墓碑 | `validation_failed`, `sync_conflict`, `todo_converted`, `todo_deleted` |
+| `todo-save` / `todo-delete` | TODO 字段（含可选 `workspaceLink`）或 `id`、可选 `revision`、`requestId` | 带新 revision 的 TODO / 墓碑 | `validation_failed`, `sync_conflict`, `todo_converted`, `todo_deleted` |
+| `todo-archive` / `todo-restore` | `id`、可选 `revision`、`requestId` | 带新 revision 的已归档 / 已恢复 TODO | `todo_not_found`, `todo_deleted`, `todo_converted`, `sync_conflict` |
 | `todo-convert` | `id`, `kind`, `path`, `initialize?`, `revision`, `requestId` + `conversionId` | `workspaceId`, `workspaceKey`, `kind`, 已转化 TODO | `todo_not_open`, `todo_deleted`, `sync_conflict`, `not_git_repo`, `workspace_create_failed` |
 | `todo-sync` | 可选 `requestId` | `{ pushed, adopted, conflicts, lastSyncAt }` | `local_calendar`, `calendar_repo_unrecognized`, `calendar_schema_unsupported`, `calendar_sync_failed` |
 | `todo-resolve-conflict` | `id`, `choice: overwrite \| copy \| discard` | 处理后的 todo / copyId / conflicts | `not_conflict`, `todo_not_found`, `todo_conflict_missing_remote` |
@@ -846,7 +855,7 @@ sequenceDiagram
 实现提示：
 
 - `complete-task` 的 dry-run 返回的 `commitPlanToken` 绑定 `taskId`、branch、worktree、HEAD 和 porcelain status，带 5 分钟 TTL 并在成功消费后删除；执行时重新读取状态，不一致返回 `stale_preflight`。它不是 workspace revision。
-- `requestId` 不是所有 action 都必需：完成（非 dry-run）、`archive-task-final`、`archive-workspace-final`、`edit-message`、`clear-chat`、`todo-convert` 强制要求；`todo-save`/`todo-delete`/`todo-sync` 等可选。已成功结果按 `action:requestId` 持久化到 `state.requestResults`，TTL 24 小时、最多 200 条，并在同进程 in-flight 去重。dry-run 不走 requestId。
+- `requestId` 不是所有 action 都必需：完成（非 dry-run）、`archive-task-final`、`archive-workspace-final`、`edit-message`、`clear-chat`、`todo-convert` 强制要求；`todo-save`/`todo-delete`/`todo-archive`/`todo-restore`/`todo-sync` 等可选。已成功结果按 `action:requestId` 持久化到 `state.requestResults`，TTL 24 小时、最多 200 条，并在同进程 in-flight 去重。dry-run 不走 requestId。
 - `open-directory` 只接收 `workspaceId`，Host 用 workspace registry 的 `path` 调系统文件管理器；`todo-convert` 确实接收目录选择器返回的 `path`，Host 会重新验证目录存在/是目录/Git 状态与 revision。
 - 锁分为 `withTaskChain(taskId)`（完成、编辑、清空、最终归档）与 `withWorkspaceChain(workspaceId)`（切分支、准备、完成/归档、同步等）；`withState` 串行化状态写入，云 TODO 同步用 `calendarSyncInFlight` 单飞。
 - `config` 现在只有 `localCalendar` 等非 review 字段；自动审查通过工作区级 `set-auto-review`。`preview-archive-task` / `preview-archive-workspace` 是独立确认预览，旧评审稿的 `previewArchiveTask`（camelCase）并没有这个 action。
@@ -900,7 +909,7 @@ sequenceDiagram
 
 ---
 
-## 8. 云日历 TODO 与跨设备同步
+## 8. 云大肥鱼日历 TODO 与跨设备同步
 
 ### 8.1 为什么是独立仓库
 
@@ -939,7 +948,7 @@ todos/<uuid>.json               每个 TODO 一个文件（删除后留下墓碑
 
 ### 8.2 同步协议
 
-- 本地写（`todo-save` / `todo-delete`）只改 `state.v3.json` 的 `todos`：立即给界面返回，递增 `revision` 并置 `dirty = true`。云端不可达也能继续使用本地日历。
+- 本地写（`todo-save` / `todo-delete` / `todo-archive` / `todo-restore`）只改 `state.v3.json` 的 `todos`：立即给界面返回，递增 `revision` 并置 `dirty = true`。云端不可达也能继续使用本地大肥鱼日历。
 - 自动同步是去抖的：启动、状态读取（轮询/打开日历）以及本地写后调用 `scheduleTodoAutoSync`；本地写会把节流时间清零以允许马上同步，平时的自动同步最多每 5 分钟一次。用户也可在日历标题栏点“同步 TODO”（`todo-sync`）。
 - `syncCalendarTodos()` 先通过 Contents API 列 `todos/` 并读取每个文件，得到 `(todo, sha)`；不执行 Git fetch/merge。
 - 比较规则（`syncedRevision` 是本地上次公认的云端 revision）：
@@ -962,7 +971,7 @@ todos/<uuid>.json               每个 TODO 一个文件（删除后留下墓碑
 1. 新电脑安装插件并配置同一 GitHub 账号的 token；`localCalendar` 显式关闭（2.1 起默认开启）。首次安装时本地 `todos` 为空且 `todoSync.repo` 为空，自动调度不会主动创建/拉取仓库；用户需要点一次“同步 TODO”来触发首次发现。
 2. `todo-sync` 按 8.1 的命名规则查找（或创建）默认的 `dsh-dafeiyu-calendar`。只有会落到同一默认仓库名时，两个账号/机器才会自动会合；非默认仓库名目前无法在设置中指定。
 3. 拉取后 TODO 按稳定 `id` 出现在相同日期；本地 `todoSync.repo` / `lastSyncAt` 记录在这次同步结果中。
-4. 已转为大肥鱼的 TODO 会保存 `convertedTo.remote`（若当时有 remote）；但当前 UI 只把 `converted` 作为只读标记，不提供“跳到对应工作区”的链接。另一台设备仍需自己在 GIT 地图找回/打开该仓库。
+4. 已转为大肥鱼的 TODO 会保存 `convertedTo.remote`（若当时有 remote）；但当前 UI 只把 `converted` 作为只读标记，不提供“跳到对应工作区”的链接。另一台设备仍需自己在大肥鱼仓库找回/打开该仓库。
 5. 已转为普通工作区的 TODO 仍保存本机 `workspaceId`；它不能代表另一台设备的本地目录，当前没有识别 UI 的跨设备跳转。
 6. 已删除的 TODO 通过墓碑消失；TODO 日期是纯 `YYYY-MM-DD`，不因时区变化移动。
 
@@ -1041,7 +1050,7 @@ Host 现在有 `reviewProviders = { github, gitlab }`，每个 provider 都有�
 | 旧 `workspaces[].tasks[sessionId]`、旧归档/隐藏记录 | 视为不存在；不导入成新 `WorkspaceRecord` / `TaskRecord`，也没有 `legacy` 字段或兼容层 |
 | 旧插件创建的任务 worktree 及其 workspace 注册 | 新插件不认领、不接管、不自动清理；见 10.2 由用户判断哪些还需要保留 |
 | 旧 `.dsh-cloud.json` v1 / 旧 `AGENTS.md` 云标记 | 不作 state 迁移输入；仓库 search/setup 仍把 marker 或 AGENTS 标记用于“由本插件创建/采用”的识别，重新关联后 setup 写 v2 元数据 |
-| 旧日历视图 | 不导入；从新 `CalendarTodo` 和新的云日历仓库开始 |
+| 旧日历视图 | 不导入；从新 `CalendarTodo` 和新的大肥鱼日历云端仓库开始 |
 | 旧任务会话 | 不自动挂到新任务上；它们仍是 DSH 自己管理的会话，用户需要时应在升级前保存或导出 |
 
 关键点：**不做自动迁移，也不把“当作不存在”理解为自动删除。** 新插件的启动路径不会打开旧 `state.json` 或解释其中的字段。旧仓库、文件、分支和会话留在原处，由用户按升级指南决定是否保留或清理。
@@ -1054,7 +1063,7 @@ Host 现在有 `reviewProviders = { github, gitlab }`，每个 provider 都有�
 2. **安装新主版本（2.x）**。第一次启动创建空的 `state.v3.json`；旧 `state.json` 被忽略，插件不提供“迁移旧数据”按钮或导入向导。升级前先阅读 README 的 breaking change 说明。
 3. **重新添加工作区**：
    - 普通工作区：用“添加工作区”选择原来的项目目录。目录和文件不会因升级改变；需要使用任务分支时，显式启用 task branches。
-   - 大肥鱼工作区：通过 GIT 地图“找回为工作区/关联已有仓库”，或创建流程选择已有远程并指定原来的目录。不会重建或改指远程；新模型写入新的 `.dsh-cloud.json` v2。新创建的大肥鱼工作区默认打开 `autoReviewEnabled`；已有关联仓库如果 marker 里有合法的 `settings.autoReviewEnabled`，该值会重新读入并生效，否则按新 managed 的默认值 true 处理。普通工作区不显示此开关，也不自动创建审查请求。
+   - 大肥鱼工作区：通过大肥鱼仓库“找回为工作区/关联已有仓库”，或创建流程选择已有远程并指定原来的目录。不会重建或改指远程；新模型写入新的 `.dsh-cloud.json` v2。新创建的大肥鱼工作区默认打开 `autoReviewEnabled`；已有关联仓库如果 marker 里有合法的 `settings.autoReviewEnabled`，该值会重新读入并生效，否则按新 managed 的默认值 true 处理。普通工作区不显示此开关，也不自动创建审查请求。
 4. **处理旧任务分支和 worktree**：
    - 先用 `git worktree list`、`git status` 检查旧目录；把要保留的提交合并、cherry-pick 或导出补丁到默认分支。确认没有未提交修改、没有需要保留的内容后，才用 `git worktree remove <path>` 清理。
    - 新插件不把旧任务导入成新任务；需要继续的工作先回到默认分支，再在工作区里新建任务。
@@ -1098,7 +1107,7 @@ Host 现在有 `reviewProviders = { github, gitlab }`，每个 provider 都有�
 | 编辑 fork/prompt 失败 | 旧任务和旧会话不变；新子会话立即物理删除，删除失败进入 `sessionCleanupQueue`，用户可重试编辑 |
 | 编辑成功但旧会话删除失败 | 任务使用新会话；旧会话隐藏并进入清理队列重试，不提供历史入口，不保留旧消息内容 |
 | 清空聊天 | 新空会话创建成功后才切 current；旧会话物理删除，删除失败进入清理队列；新会话创建失败时保留旧会话 |
-| 云日历保存/同步 | 本地成功并置 `dirty`；冲突时保留双方并进入 `todoSync.conflicts`，不自动覆盖；错误写入 `todoSync.error` |
+|大肥鱼日历云端保存/同步 | 本地成功并置 `dirty`；冲突时保留双方并进入 `todoSync.conflicts`，不自动覆盖；错误写入 `todoSync.error` |
 
 ### 11.3 可观测性
 
@@ -1171,7 +1180,7 @@ Host 现在有 `reviewProviders = { github, gitlab }`，每个 provider 都有�
 | S2 分支与生命周期 | runtime worktree、首轮 fail-closed gate、AI 任务分支改名、complete/archive-final/workspace-final、预览确认与详细归档框、重试、UI 强制放弃入口 | 手动选共享分支仍不被提前禁止；没有自动化测试 |
 | S3 对话操作 | 消息预览/编辑重发、清空聊天、fork/create、旧会话物理删除、`sessionCleanupQueue`、只读时禁用编辑/清空 | Host 仍以 `not_editable`/运行状态拒绝；没有自动化测试 |
 | S4 自动审查 | `reviewProviders` 下的 GitHub PR / GitLab MR create/reuse、push、refresh、merge 标记、retry-review；工作区级 `autoReviewEnabled`、token/remote 预检、默认分支 marker 同步 | 不创建 GitLab 仓库；跨设备同步依赖 setup 读取默认分支 marker；没有真实 provider 集成测试 |
-| S5 云日历 TODO | 本地 TODO、GitHub Contents 同步、冲突三角色处理、删除墓碑、`localCalendar`、JSON 导出导入、TODO 转化 | 没有本地 clone/outbox；没有 `calendarRepo` 配置/选择器；没有已转化 TODO 的跨设备跳转 UI |
+| S5 云大肥鱼日历 TODO | 本地 TODO、GitHub Contents 同步、冲突三角色处理、删除墓碑、`localCalendar`、JSON 导出导入、TODO 转化 | 没有本地 clone/outbox；没有 `calendarRepo` 配置/选择器；没有已转化 TODO 的跨设备跳转 UI |
 
 ### 13.2 代码边界（当前实际）
 
@@ -1186,9 +1195,9 @@ Client 已实际拆成包内 chunks，由 `window.__ModuleLoader__.load` entry �
 | `client.locale.js` | 8 种语言的 UI 字典、`NEW_LOCALE` 覆盖、面板元数据 |
 | `client.browser.js` | 工作区列表、添加/云目录流程、完成任务/归档工作区 UI、任务卡、仓库关联弹窗 |
 | `client.calendar.js` | 月历、TODO 对话框、TODO 转化/冲突、用户消息编辑与清空聊天组件 |
-| `client.gitmap.js` | GIT 地图、仓库搜索/找回/关联、后台同步任务 |
+| `client.gitmap.js` |大肥鱼仓库、仓库搜索/找回/关联、后台同步任务 |
 | `client.config.js` | 配置表单、token 字段、配置导入导出、TODO 导入导出 |
-| `client.slots.js` | 日历/GIT map 的切换按钮、VS Code 行按钮 |
+| `client.slots.js` | 日历/Big Fish Repository 的切换按钮、VS Code 行按钮 |
 | `client.styles.js` | 所有 `wc-*` 样式字符串 |
 
 其他实际文件：
@@ -1212,7 +1221,7 @@ Client 已实际拆成包内 chunks，由 `window.__ModuleLoader__.load` entry �
 
 - 工作区是稳定项目和一个规范目录；
 - 任务是分支和会话的生命周期；
-- 日历 TODO 是还没有进入开发的工作意图；
+- 大肥鱼日历 TODO 是还没有进入开发的工作意图；
 - worktree、会话替换与同步缓存都是实现手段，不上升成用户需要管理的对象。
 
 确认的三个决策（后台临时 worktree、显式完成、对话回退不等于文件回退）仍然是所有流程的前提。当前实现（包版本仍为 2.2.5）的保护目标是：**不自动覆盖用户文件，默认不删未合并分支，不把未知状态显示成成功，不在编辑/清空后保留旧会话，不把 breaking change 伪装成兼容升级。** 本文与 HTML 稿同步记录现状：自动审查是工作区级并支持 GitHub/GitLab，最终归档有详细确认框，强制放弃只在用户明确勾选后发生。

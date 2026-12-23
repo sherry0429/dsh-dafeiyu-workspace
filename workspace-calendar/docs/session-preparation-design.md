@@ -317,7 +317,7 @@ if (agents !== undefined) {
 - `ensureTaskRecord()` 初始化 `prepare: null`；`ensureStateLoaded()` 做旧状态迁移（缺字段补 `null`，`running` 改为 `queued`）。
 - `statePayload()` 的任务项增加 `prepare: task?.prepare ?? null`，客户端可显示“准备中/失败”徽标。
 - `debug` 接口增加准备队列快照（在飞 sessionId、工作区、重试时间），便于排查。
-- 可选：把准备任务写入现有 `backgroundTasks`（`kind: 'prepare'`），在 GIT 地图“后台任务”里可见、可取消；需要补一条客户端文案。
+- 可选：把准备任务写入现有 `backgroundTasks`（`kind: 'prepare'`），在 大肥鱼仓库“后台任务”里可见、可取消；需要补一条客户端文案。
 
 ### 4.8 超时与取消
 
@@ -347,7 +347,7 @@ if (agents !== undefined) {
 ### 5.2 Client（`workspace-calendar/client.js` + `locale/*.json`）
 
 1. 任务卡片/抽屉显示 `prepare.status`（准备中、失败+错误信息）。
-2. 可选：GIT 地图后台任务列表支持 `kind: 'prepare'` 文案与取消。
+2. 可选：大肥鱼仓库后台任务列表支持 `kind: 'prepare'` 文案与取消。
 3. 新增 8 种语言的文案键。
 
 ### 5.3 文档
@@ -431,7 +431,7 @@ if (agents !== undefined) {
 ### P2：预热、后台面板与取消/重试
 
 - 注册 `session/created` 同步监听器：在 agent 创建前即开始仓库与 worktree 准备，`agent/created` 加入同一任务；agent 就绪后由后台任务设置 cwd。该监听器只读取会话头，不阻塞创建。
-- `backgroundTaskPayload()` 把准备任务并入 GIT 地图的“后台任务”面板：显示状态、分支、会话、错误与下次重试时间；运行中可取消，失败/取消后可重试。
+- `backgroundTaskPayload()` 把准备任务并入 大肥鱼仓库的“后台任务”面板：显示状态、分支、会话、错误与下次重试时间；运行中可取消，失败/取消后可重试。
 - 新增 `prepare-retry` API（`sessionId`）：清除退避并重新入队；agent 不在线时由 tick 兜底。
 - 取消语义：取消后 `task.prepare.status = 'cancelled'`，tick 不再自动重试；只有显式重试或新会话事件才重新开始（`prepareSession()` 会跳过 cancelled）。
 - 准备任务与 `backgroundTasks` 分离，避免被 120s 的完成态清理影响；失败/取消状态随任务记录持久化，重启后仍可重试。

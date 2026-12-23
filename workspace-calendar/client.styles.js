@@ -128,6 +128,11 @@
         .wc-todo-date { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 7px 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.45; }
         .wc-todo-date-label { font-weight: 600; color: var(--dsw-alias-label-primary); }
         .wc-todo-converted { display: flex; align-items: center; gap: 5px; margin-top: 9px; padding: 7px 8px; border-radius: 6px; background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent); color: var(--dsw-alias-state-success-primary); font-size: 11px; }
+        .wc-todo-archived { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 9px; padding: 7px 8px; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-size: 11px; }
+        .wc-todo-workspace { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l1); }
+        .wc-todo-workspace-row { display: flex; align-items: center; gap: 6px; }
+        .wc-todo-workspace-row .wc-input { flex: 1 1 auto; min-width: 0; }
+        .wc-todo-workspace-hint { margin-top: 4px; font-size: 10px; line-height: 1.45; color: var(--dsw-alias-label-secondary); }
         .wc-todo-convert { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l1); }
         .wc-todo-convert-title { font-size: 11px; color: var(--dsw-alias-label-secondary); margin-bottom: 5px; }
         .wc-todo-convert-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -193,6 +198,7 @@
         .wc-todo-chip { display: flex; align-items: center; gap: 4px; box-sizing: border-box; width: 100%; padding: 3px 5px; border: 1px solid #9ca3af; border-radius: 5px; background: #ffffff; color: #111111; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
         .wc-todo-chip:hover { background: #f3f4f6; }
         .wc-todo-chip-conflict { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
+        .wc-todo-chip-archived { opacity: .6; text-decoration: line-through; }
         .wc-todo-legend { gap: 4px; }
         .wc-todo-legend::before { display: none; }
         .wc-todo-show-converted { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dsw-alias-label-secondary); cursor: pointer; }

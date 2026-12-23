@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Cloud · Big-Fish-Arbeitsbereich",
-    "description": "Teilt Arbeitsbereiche in normale und Cloud-Arbeitsbereiche auf: Nur Cloud-Arbeitsbereiche aktivieren die Git-Automatisierung, Cloud-Repositories, die Kalenderverfolgung, die GIT-Karte und die Repository-Wiederherstellung."
+    "description": "Teilt Arbeitsbereiche in normale und Cloud-Arbeitsbereiche auf: Nur Cloud-Arbeitsbereiche aktivieren die Git-Automatisierung, Cloud-Repositories, die Big Fish Calendar-Verfolgung, das Big Fish Repository und die Repository-Wiederherstellung."
   }
 }
