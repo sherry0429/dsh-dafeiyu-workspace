@@ -198,10 +198,9 @@
         .wc-todo-chip { display: flex; align-items: center; gap: 4px; box-sizing: border-box; width: 100%; padding: 3px 5px; border: 1px solid #9ca3af; border-radius: 5px; background: #ffffff; color: #111111; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
         .wc-todo-chip:hover { background: #f3f4f6; }
         .wc-todo-chip-conflict { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
-        .wc-todo-chip-archived { opacity: .6; text-decoration: line-through; }
+        .wc-todo-chip-archived { opacity: .6; }
         .wc-todo-legend { gap: 4px; }
         .wc-todo-legend::before { display: none; }
-        .wc-todo-show-converted { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--dsw-alias-label-secondary); cursor: pointer; }
         .wc-cal-chip-archived { opacity: .6; }
         .wc-cal-dot { width: 6px; height: 6px; border-radius: 999px; flex: 0 0 auto; }
         .wc-cal-dot-0 { background: #4f46e5; }

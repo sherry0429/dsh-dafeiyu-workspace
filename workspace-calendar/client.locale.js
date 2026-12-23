@@ -3523,8 +3523,6 @@
           'calendar.todo.dateHint': '日期由点击的日期决定；没有结束时间。',
           'calendar.todo.syncConflictHelp': '同一 TODO 在两台设备上同时修改时不会静默覆盖。',
           'calendar.todo.conflictBadge': '冲突',
-          'calendar.todo.showConverted': '显示已转化',
-          'calendar.todo.showArchived': '显示已归档',
         },
         en: {
           'api.requestFailed': 'Request {method} {url} failed: {detail}',
@@ -3685,8 +3683,6 @@
           'calendar.todo.dateHint': 'The clicked date is the TODO date. There is no end time.',
           'calendar.todo.syncConflictHelp': 'Concurrent edits on two devices are never silently overwritten.',
           'calendar.todo.conflictBadge': 'Conflict',
-          'calendar.todo.showConverted': 'Show converted',
-          'calendar.todo.showArchived': 'Show archived',
         },
       }
       // Feature names are product names, not generic nouns: keep them branded

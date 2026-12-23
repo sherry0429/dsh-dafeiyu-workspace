@@ -480,8 +480,6 @@
         const [todoBusy, setTodoBusy] = React.useState(false)
         const [todoError, setTodoError] = React.useState(null)
         const [todoSyncBusy, setTodoSyncBusy] = React.useState(false)
-        const [showConverted, setShowConverted] = React.useState(false)
-        const [showArchived, setShowArchived] = React.useState(false)
         const hostById = React.useMemo(() => {
           const map = new Map()
           for (const item of calendar.data?.workspaces ?? []) map.set(item.workspaceId, item)
@@ -507,8 +505,8 @@
         const allTodos = calendar.data?.todos ?? []
         const visibleTodos = allTodos.filter(todo => {
           if (todo.deletedAt) return false
-          if (todo.state === 'converted') return showConverted
-          if (todo.state === 'archived') return showArchived
+          if (filter === 'archived') return todo.state === 'archived'
+          if (filter === 'unarchived') return todo.state === 'open'
           return true
         })
         const todosOnDay = day => visibleTodos.filter(todo => todo.date === dateKeyOf(day))
@@ -806,14 +804,6 @@
             h('span', { className: 'wc-legend-note' }, localCalendar
               ? t('calendar.todo.localMode')
               : todoSyncState.lastSyncAt ? `${t('calendar.todo.syncDone')} · ${formatDateTime(todoSyncState.lastSyncAt)}` : t('calendar.todo.syncLocal')),
-            h('label', { className: 'wc-todo-show-converted' },
-              h('input', { type: 'checkbox', checked: showConverted, onChange: event => setShowConverted(event.target.checked) }),
-              t('calendar.todo.showConverted'),
-            ),
-            h('label', { className: 'wc-todo-show-converted' },
-              h('input', { type: 'checkbox', checked: showArchived, onChange: event => setShowArchived(event.target.checked) }),
-              t('calendar.todo.showArchived'),
-            ),
             calendar.data?.config?.workRoot ? h('span', { className: 'wc-legend-note' }, `workRoot: ${calendar.data.config.workRoot}`) : null,
             calendar.data?.config?.githubConfigured ? h('span', { className: 'wc-legend-note' }, t('calendar.githubConfigured')) : h('span', { className: 'wc-legend-note' }, t('calendar.githubTokenMissing')),
             h('button', {
