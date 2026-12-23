@@ -3729,10 +3729,10 @@ function createRuntime(ctx, config) {
     const pushBlocker = (code, message) => {
       if (!blockers.some(item => item.code === code)) blockers.push({ code, message })
     }
-    if (task.phase !== 'completed' && task.phase !== 'archiving') {
-      pushBlocker('not_completed', '只有已完成的任务才能归档')
+    if (task.phase !== 'active' && task.phase !== 'completed' && task.phase !== 'archiving') {
+      pushBlocker('not_completed', '只有进行中或已完成的任务才能归档')
     }
-    if (task.phase === 'completed') {
+    if (task.phase === 'active' || task.phase === 'completed') {
       try {
         await assertSessionIdle(task.currentSessionId ?? sessionId)
       } catch (error) {
@@ -3843,15 +3843,15 @@ function createRuntime(ctx, config) {
     if (workspace === undefined) throw cleanupError('workspace_missing', '工作区不存在或尚未注册', 404)
     if (!taskEnabled(record)) throw cleanupError('not_task_workspace', '该工作区未启用任务分支', 400)
     if (task.phase === 'archived') return { ok: true, alreadyArchived: true, taskId: task.taskId, branch: task.branch }
-    if (task.phase !== 'completed' && task.phase !== 'archiving') {
-      throw cleanupError('not_completed', '只有已完成的任务才能归档', 409)
+    if (task.phase !== 'active' && task.phase !== 'completed' && task.phase !== 'archiving') {
+      throw cleanupError('not_completed', '只有进行中或已完成的任务才能归档', 409)
     }
     const savedArchive = task.archive !== undefined && task.archive !== null && typeof task.archive === 'object' ? task.archive : null
     const discardUnmerged = options.discardUnmerged === true || savedArchive?.discardUnmerged === true
     const attempts = Number.isInteger(savedArchive?.attempts) ? savedArchive.attempts : 0
     // A task that has not entered archiving must also be idle; retry runs already
     // passed this gate and the session may be archived now.
-    if (task.phase === 'completed') await assertSessionIdle(sessionId)
+    if (task.phase === 'active' || task.phase === 'completed') await assertSessionIdle(sessionId)
     let review = task.review ?? null
     let reviewError = null
     if (review !== null && (review.state === 'open' || review.state === 'unknown')) {
