@@ -127,6 +127,7 @@
         .wc-todo-field .wc-input { height: 30px; }
         .wc-todo-date { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 7px 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.45; }
         .wc-todo-date-label { font-weight: 600; color: var(--dsw-alias-label-primary); }
+        .wc-todo-date-input { flex: 0 1 170px; width: auto; min-width: 0; }
         .wc-todo-converted { display: flex; align-items: center; gap: 5px; margin-top: 9px; padding: 7px 8px; border-radius: 6px; background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent); color: var(--dsw-alias-state-success-primary); font-size: 11px; }
         .wc-todo-archived { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 9px; padding: 7px 8px; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-size: 11px; }
         .wc-todo-workspace { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--dsw-alias-border-l1); }
@@ -187,6 +188,7 @@
         .wc-month-day-weekend { background: color-mix(in srgb, var(--dsw-alias-label-secondary) 4%, transparent); }
         .wc-month-day-today { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 7%, var(--dsw-alias-bg-layer-1)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent); }
         .wc-month-day-today .wc-month-day-number { color: var(--dsw-alias-state-error-primary); font-weight: 700; }
+        .wc-month-day-drop { box-shadow: inset 0 0 0 2px var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, var(--dsw-alias-bg-layer-1)); }
         .wc-month-day-head { display: flex; align-items: center; justify-content: space-between; }
         .wc-month-day-number { font-size: 11px; font-weight: 600; color: var(--dsw-alias-label-secondary); }
         .wc-cal-add-todo { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 1px solid var(--dsw-alias-border-l1); border-radius: 5px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); font-size: 15px; line-height: 1; cursor: pointer; opacity: .34; }
@@ -197,6 +199,9 @@
         .wc-cal-chip:hover { background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-2)); }
         .wc-todo-chip { display: flex; align-items: center; gap: 4px; box-sizing: border-box; width: 100%; padding: 3px 5px; border: 1px solid #9ca3af; border-radius: 5px; background: #ffffff; color: #111111; font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
         .wc-todo-chip:hover { background: #f3f4f6; }
+        .wc-todo-chip-draggable { cursor: grab; }
+        .wc-todo-chip-draggable:active { cursor: grabbing; }
+        .wc-todo-chip-dragging { opacity: .45; }
         .wc-todo-chip-conflict { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
         .wc-todo-chip-archived { opacity: .6; }
         .wc-todo-legend { gap: 4px; }

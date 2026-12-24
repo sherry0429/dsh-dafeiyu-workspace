@@ -193,6 +193,7 @@
             workspaceId, initialize: options.initialize === true,
           })
           const todoSave = input => postApi('todo-save', input)
+          const todoMove = input => postApi('todo-move', input)
           const todoDelete = input => postApi('todo-delete', input)
           const todoArchive = input => postApi('todo-archive', input)
           const todoRestore = input => postApi('todo-restore', input)
@@ -425,6 +426,7 @@
               taskDeleteInfo,
               pickDirectory,
               todoSave,
+              todoMove,
               todoDelete,
               todoArchive,
               todoRestore,

@@ -5244,19 +5244,25 @@ function createRuntime(ctx, config) {
     return { ok: true, sessionId: nextSessionId, oldSessionDeleted: deleteResult.fileDeleted === true, cleanupPending: deleteResult.fileDeleted !== true }
   }
 
-  /** Validate and normalize a calendar TODO (date is a pure local calendar date). */
-  function normalizeTodoFields(input) {
-    const title = String(input?.title ?? '').trim()
-    const description = String(input?.description ?? '')
-    const date = String(input?.date ?? '').trim()
-    if (title === '' || title.length > TODO_TITLE_MAX) throw cleanupError('validation_failed', `TODO 名称必须为 1–${TODO_TITLE_MAX} 个字符`, 400)
-    if (description.length > TODO_DESC_MAX) throw cleanupError('validation_failed', `TODO 描述不能超过 ${TODO_DESC_MAX} 个字符`, 400)
+  /** Validate a TODO date as a real local calendar day (YYYY-MM-DD). */
+  function normalizeTodoDate(value) {
+    const date = String(value ?? '').trim()
     if (!TODO_DATE_PATTERN.test(date)) throw cleanupError('validation_failed', '日期必须是 YYYY-MM-DD', 400)
     const [year, month, day] = date.split('-').map(Number)
     const probe = new Date(Date.UTC(year, month - 1, day))
     if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
       throw cleanupError('validation_failed', '日期不是有效的日历日', 400)
     }
+    return date
+  }
+
+  /** Validate and normalize a calendar TODO (date is a pure local calendar date). */
+  function normalizeTodoFields(input) {
+    const title = String(input?.title ?? '').trim()
+    const description = String(input?.description ?? '')
+    const date = normalizeTodoDate(input?.date)
+    if (title === '' || title.length > TODO_TITLE_MAX) throw cleanupError('validation_failed', `TODO 名称必须为 1–${TODO_TITLE_MAX} 个字符`, 400)
+    if (description.length > TODO_DESC_MAX) throw cleanupError('validation_failed', `TODO 描述不能超过 ${TODO_DESC_MAX} 个字符`, 400)
     return { title, description, date }
   }
 
@@ -5342,6 +5348,41 @@ function createRuntime(ctx, config) {
       }
       st.todos[id] = current
       return current
+    })
+    scheduleTodoAutoSyncAfterWrite()
+    return { ok: true, todo: result }
+  }
+
+  /**
+   * Move an open TODO to another calendar date. Only the calendar record's date
+   * changes; its workspace link, title, description and the workspace itself
+   * are left untouched.
+   */
+  async function moveTodo(input) {
+    await ensureStateLoaded()
+    const id = String(input?.id ?? '')
+    if (id === '') throw cleanupError('invalid_request', 'id is required', 400)
+    const date = normalizeTodoDate(input?.date)
+    const now = new Date().toISOString()
+    const result = await withState(st => {
+      const current = st.todos[id]
+      if (current === undefined) throw cleanupError('todo_not_found', 'TODO 不存在', 404)
+      if (current.deletedAt) throw cleanupError('todo_deleted', 'TODO 已删除', 410)
+      if (current.state === 'converted') throw cleanupError('todo_converted', '已转化的 TODO 只读', 409)
+      if (current.state === 'archived') throw cleanupError('todo_not_open', '已归档的 TODO 需恢复后再移动', 409)
+      if (input.revision !== undefined && Number(input.revision) !== Number(current.revision)) {
+        throw cleanupError('sync_conflict', 'TODO 已被其他设备更新，请刷新后再移动', 409)
+      }
+      if (current.date === date) return current
+      const updated = {
+        ...current,
+        date,
+        revision: Number(current.revision ?? 1) + 1,
+        updatedAt: now,
+        dirty: true,
+      }
+      st.todos[id] = updated
+      return updated
     })
     scheduleTodoAutoSyncAfterWrite()
     return { ok: true, todo: result }
@@ -7128,6 +7169,8 @@ function createRuntime(ctx, config) {
           return json(await withRequestId('retry-review', payload, () => retryReviewRequest(String(payload.sessionId ?? payload.taskId ?? ''))))
         case 'todo-save':
           return json(await withRequestId('todo-save', payload, () => saveTodo(payload)))
+        case 'todo-move':
+          return json(await withRequestId('todo-move', payload, () => moveTodo(payload)))
         case 'todo-delete':
           return json(await withRequestId('todo-delete', payload, () => deleteTodo(payload)))
         case 'todo-archive':
@@ -7265,7 +7308,7 @@ function createRuntime(ctx, config) {
         }
       })
     }), 'workspace-calendar: unarchive observer')
-    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'work-root-info', 'open-work-root', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'set-auto-review', 'complete-task', 'preview-archive-task', 'archive-task-final', 'preview-archive-workspace', 'archive-workspace-final', 'refresh-review', 'retry-review', 'edit-message', 'edit-message-preview', 'clear-chat', 'todo-save', 'todo-delete', 'todo-archive', 'todo-restore', 'todo-convert', 'todo-sync', 'todo-resolve-conflict', 'todo-export', 'todo-import']) {
+    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'work-root-info', 'open-work-root', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'set-auto-review', 'complete-task', 'preview-archive-task', 'archive-task-final', 'preview-archive-workspace', 'archive-workspace-final', 'refresh-review', 'retry-review', 'edit-message', 'edit-message-preview', 'clear-chat', 'todo-save', 'todo-move', 'todo-delete', 'todo-archive', 'todo-restore', 'todo-convert', 'todo-sync', 'todo-resolve-conflict', 'todo-export', 'todo-import']) {
       ctx.effect(() => ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/${action}`,
