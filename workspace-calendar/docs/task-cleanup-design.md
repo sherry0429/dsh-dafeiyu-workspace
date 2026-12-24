@@ -368,55 +368,64 @@ deleteSessionRecord(sessionId):
 ### 7.3 单任务删除步骤
 
 ```text
-deleteTask(sessionId, { force, dryRun }):
+previewDeleteTask(sessionId):
+  info = inspectCleanup(workspace, task, { skipRemoteCheck: true })  // 只做本地检查，不发远端探测
+  deletePreview = issueDeletePreview(workspace, sessionId, info)     // 绑定 workspace/session/branch/worktree
+  return { ...info, deletePreview }
+
+startDeleteTask(sessionId, { force, previewToken, workspaceId }):
   state = loadState()
   workspace, record, task = findTask(sessionId)
-  if workspace is not managed:
-      throw workspace-not-managed
-  if task is missing:
-      return alreadyDeleted or unknownTask
-  if task.deletedAt is set:
-      return { ok: true, alreadyDeleted: true }
+  if task is missing: return unknownTask
+  if task.deletedAt: return { ok: true, alreadyDeleted: true }
+  if an active task-delete background task exists: return it
 
-  require task.archivedAt is set
-  require workspace path exists
-  if agent is running:
-      archiveSession(sessionId, { stopActivity: true })
-
-  info = inspectCleanup(workspace, task)
-  if dryRun:
-      return info
+  info = takeDeletePreview(previewToken, workspace, sessionId, task)
+  if preview is missing, expired, or no longer matches:
+      info = inspectCleanup(workspace, task, { skipRemoteCheck: true })
   if info.blockers is not empty:
       throw error with blockers
   if info.requiresForce and not force:
       throw error requiring force
 
-  withWorkspaceCleanupLock(workspace.id):
-      info = inspectCleanup(workspace, task)  // 锁内重新检查
-      re-check shared/default/checked-out state
+  enqueue background task-delete
+  return { ok: true, background: true, taskId, queued: true }
 
+runTaskDeleteTask(workspace, sessionId, taskKey, info, options):
+  // 远端存在性在后台解析，不占用前台请求，也不在预览阶段执行
+  remoteExists = info.branch.existsRemote
+  if remoteExists is unknown and branch is deletable:
+      remoteExists = remoteBranchExistsAt(workspace.path, branch).exists
+
+  withWorkspaceCleanupLock(workspace.id):
+      if task is already deleted: return alreadyDeleted
+      if task is no longer archived or its branch/worktree changed:
+          info = inspectCleanup(workspace, task, { skipRemoteCheck: true })
+          re-check blockers/force
+      archiveSession(sessionId, { stopActivity: true })
       removeWorktreeIfNeeded(info, force)
-      remoteResult = deleteRemoteBranchIfNeeded(info)
-      localResult = deleteLocalBranchIfNeeded(info, force)
+      deleteLocalBranchIfNeeded(info, force)
       sessionResult = deleteSessionRecord(sessionId, info)
 
       task.deletedAt = now
-      task.cleanup = { ... }
+      task.cleanup = { ..., remotePending: remoteExists === false ? null : pending }
       persistState()
 
-  scheduleRemoteCleanupRetry if remoteResult.pending
-  scheduleSessionDeleteRetry if sessionResult.pending
-  return result
+  if remote branch cleanup is pending:
+      release the workspace lock and let retryPendingCleanups() run it in the background
 ```
 
 关键顺序说明：
 
-1. **先停止活动**：避免会话和分支在工作树删除时仍有写入。
-2. **先移除工作树，再删除本地分支**：Git 不允许删除仍被工作树检出的分支；先移除任务工作树可以解除检出。
-3. **远端删除放在本地删除之前**：如果远端删除失败，本地仍可完成清理；远端进入重试队列。
-4. **会话删除放在分支清理之后**：如果分支清理失败，会话仍保留，任务仍可见，用户可以重试；如果会话 detach/停止失败，任务不写墓碑，仍可重试；如果只是会话日志文件删除失败，分支已清理，写入墓碑并记录 `sessionDeletePending`，后台重试。
-5. **本地分支/工作树清理成功后才写墓碑**：如果本地清理失败，任务仍可见，用户可以重试；会话文件删除失败不阻止墓碑写入。
-6. **锁内重新检查共享关系**：两个任务共享同一分支时，避免并发删除把对方仍在使用的分支删掉。
+1. **预览只查本地**：打开确认框时不再执行 `git ls-remote`，避免 SSH/HTTPS 往返卡住弹窗。
+2. **确认复用预览**：预览 token 绑定 workspace、session、branch 和 worktree；确认时直接复用预览结果，只有 token 失效或任务分支/工作树变化时才做一次本地重检。
+3. **确认立即返回**：真正的工作树、本地分支、会话和墓碑清理在后台任务里执行，不阻塞前台请求和弹窗。
+4. **先停止活动、先移除工作树再删除本地分支**：避免会话和工作树仍被写入或检出。
+5. **远端删除延后到后台重试**：本地清理和墓碑写入后，远端分支由 `retryPendingCleanups()` 异步删除；前台删除请求不等待网络。
+6. **远端不存在时绝不 push**：后台探测到远端分支不存在时只写 `remoteBranchDeletedAt`，不会执行 `git push --delete`。
+7. **会话删除放在分支清理之后**：如果分支清理失败，会话仍保留，任务仍可见，用户可以重试；如果只是会话日志文件删除失败，分支已清理，写入墓碑并记录 `sessionDeletePending`，后台重试。
+8. **本地分支/工作树清理成功后才写墓碑**：如果本地清理失败，任务仍可见，用户可以重试；会话文件删除失败不阻止墓碑写入。
+9. **锁内重新检查共享关系**：两个任务共享同一分支时，避免并发删除把对方仍在使用的分支删掉。
 
 ### 7.4 分支与工作树保护规则
 
@@ -435,7 +444,7 @@ deleteTask(sessionId, { force, dryRun }):
 
 补充规则：
 
-- **默认分支识别**：优先使用 `git symbolic-ref refs/remotes/origin/HEAD`，失败时回退到 `git ls-remote --symref origin HEAD`、`main`、`master`，再回退到工作区当前分支。默认分支永远不删除。
+- **默认分支识别**：优先使用 `git symbolic-ref refs/remotes/origin/HEAD`，失败时回退到 `git ls-remote --symref origin HEAD`、`main`、`master`，再回退到工作区当前分支。默认分支永远不删除。预览模式（`skipRemoteCheck`）跳过 `ls-remote` 回退，只用本地信息。
 - **共享判断**：默认在同一工作区的所有任务中查找 `branch` 相同且 `deletedAt` 为空的其他任务。若多个工作区注册指向同一 Git 仓库根（例如嵌套目录），应按仓库根聚合检查，避免删除另一个工作区仍在使用的分支。
 - **工作树共享判断**：检查其他未删除任务的 `worktreePath` 是否与当前任务的工作树相同；同时检查 `git worktree list --porcelain` 中该路径是否被其他分支/任务使用。
 - **主工作区保护**：`worktreePath === workspace.path` 时不能 `git worktree remove`；如果当前分支就是任务分支，只有在工作区干净时才能 `git checkout <default>` 后删除分支。
@@ -450,6 +459,7 @@ deleteTask(sessionId, { force, dryRun }):
 remote = remoteUrl(workspace.path)
 if remote is missing: return { deleted: true, skipped: true }
 if branch is default or shared: return { deleted: false, skipped: true }
+if branch.existsRemote is false: return { deleted: true, skipped: true }
 
 token = resolveGithubToken()
 info = parseRemoteInfo(remote)
@@ -465,6 +475,7 @@ return { deleted: false, pending: { branch, error } }
 注意：
 
 - 非 GitHub 远端没有插件 token 时，`git push --delete` 可能依赖系统凭据；失败时进入重试队列，不阻塞本地清理。
+- 预览阶段不探测远端；后台任务在删除前解析一次远端存在性，远端分支不存在时直接跳过 `git push --delete`。
 - 远端删除前再次检查共享关系：如果另一个任务在删除后重新使用了同名分支，取消本次远端删除。
 - 远端删除失败后，后台重试必须再次确认分支未被其他任务使用、远端仍存在该分支。
 - 远端默认分支永远不删除。

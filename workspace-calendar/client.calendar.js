@@ -741,6 +741,7 @@
                     }).catch(error => showError(error))
                   },
                   onDelete: sessionId => setDeleteTarget({
+                    workspaceId: drawerHost.workspaceId,
                     sessionId,
                     title: task.title || sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
                   }),
@@ -913,6 +914,7 @@
           h(TaskDeleteDialog, {
             t,
             open: deleteTarget !== null,
+            workspaceId: deleteTarget?.workspaceId,
             sessionId: deleteTarget?.sessionId,
             title: deleteTarget?.title,
             taskDeleteInfo,
@@ -920,6 +922,11 @@
             onClose: () => setDeleteTarget(null),
             onDeleted: result => {
               setDeleteTarget(null)
+              if (result?.background === true) {
+                notify(t('toast.taskDeleteStarted'))
+                void refresh()
+                return
+              }
               const pending = []
               if (result?.remotePending) pending.push(t('toast.remoteCleanupPending'))
               if (result?.sessionDeletePending) pending.push(t('toast.sessionDeletePending'))

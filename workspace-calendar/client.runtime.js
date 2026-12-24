@@ -504,26 +504,26 @@
         }, missing.message ? h('div', { className: 'wc-modal-note' }, missing.message) : null)
       }
 
-      function TaskDeleteDialog({ t, open, sessionId, title, taskDeleteInfo, deleteTask, onClose, onDeleted }) {
+      function TaskDeleteDialog({ t, open, workspaceId, sessionId, title, taskDeleteInfo, deleteTask, onClose, onDeleted }) {
         const [state, setState] = React.useState({ loading: false, info: null, error: null, force: false, busy: false })
         React.useEffect(() => {
           if (!open || !sessionId) return
           let cancelled = false
           setState({ loading: true, info: null, error: null, force: false, busy: false })
-          void taskDeleteInfo(sessionId).then(info => {
+          void taskDeleteInfo(sessionId, { workspaceId }).then(info => {
             if (!cancelled) setState(current => ({ ...current, loading: false, info }))
           }).catch(error => {
             if (!cancelled) setState(current => ({ ...current, loading: false, error: String(error?.message ?? error) }))
           })
           return () => { cancelled = true }
-        }, [open, sessionId])
+        }, [open, sessionId, workspaceId])
         const info = state.info
         const requiresForce = info?.requiresForce === true
         const canConfirm = info?.canDelete === true && (!requiresForce || state.force) && state.busy !== true
         const confirm = () => {
           if (!canConfirm) return
           setState(current => ({ ...current, busy: true, error: null }))
-          void deleteTask(sessionId, { force: state.force }).then(result => {
+          void deleteTask(sessionId, { workspaceId, force: state.force, previewToken: info?.deletePreview?.token }).then(result => {
             onDeleted?.(result)
           }).catch(error => {
             setState(current => ({ ...current, busy: false, error: String(error?.message ?? error) }))

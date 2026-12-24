@@ -549,6 +549,39 @@
           else setDraft('')
         }, [modal])
 
+        const deleteAlertRef = React.useRef(new Set())
+        const deleteSeenRef = React.useRef(new Map())
+        React.useEffect(() => {
+          const seen = deleteSeenRef.current
+          const next = new Map()
+          let changed = false
+          for (const item of calendar.data?.workspaces ?? []) {
+            for (const task of item.background ?? []) {
+              if (task.kind !== 'task-delete') continue
+              next.set(task.id, task)
+              const previous = seen.get(task.id)
+              const finished = task.status === 'done' || task.status === 'failed'
+              const startedByUs = deleteAlertRef.current.has(task.id)
+              if (finished && ((previous !== undefined && previous.status !== task.status) || (previous === undefined && startedByUs))) {
+                changed = true
+                deleteAlertRef.current.delete(task.id)
+                if (task.status === 'failed') {
+                  notify(t('toast.taskDeleteFailed', { message: task.error ?? t('common.unknown') }), 'error')
+                } else {
+                  const pending = []
+                  const result = task.result
+                  if (result?.remotePending && result?.remoteDeferred !== true) pending.push(t('toast.remoteCleanupPending'))
+                  if (result?.sessionDeletePending) pending.push(t('toast.sessionDeletePending'))
+                  if (pending.length > 0) notify(t('toast.taskDeletePartial', { message: pending.join(' / ') }), 'error')
+                  else notify(t('toast.taskDeleted'))
+                }
+              }
+            }
+          }
+          deleteSeenRef.current = next
+          if (changed) void refresh()
+        }, [calendar.data])
+
         const workspaces = workspaceSnapshot.items
         const normalizedQuery = query.trim().toLowerCase()
         const filtered = workspaces.filter(workspace => {
@@ -579,7 +612,7 @@
         })
 
         const openWorkspaceModal = (kind, workspaceId, title) => setModal({ kind, workspaceId, title })
-        const openTaskDeleteModal = (sessionId, title) => setModal({ kind: 'deleteTask', sessionId, title })
+        const openTaskDeleteModal = (sessionId, title, workspaceId) => setModal({ kind: 'deleteTask', workspaceId, sessionId, title })
         const openCleanupModal = (workspaceId, title) => setModal({ kind: 'cleanup', workspaceId, title })
         const openCloudDeleteModal = (workspaceId, title, taskCount) => setModal({ kind: 'deleteCloudWorkspace', workspaceId, title, taskCount })
         const runAction = async (key, operation) => {
@@ -822,7 +855,7 @@
               archived && managed
                 ? h(IconButton, {
                   label: t('task.delete'),
-                  onClick: () => openTaskDeleteModal(sessionId, title),
+                  onClick: () => openTaskDeleteModal(sessionId, title, workspace.workspaceId),
                 }, h(TrashIcon, { size: 15 }))
                 : null,
             ),
@@ -1122,6 +1155,7 @@
           h(TaskDeleteDialog, {
             t,
             open: modal?.kind === 'deleteTask',
+            workspaceId: modal?.workspaceId,
             sessionId: modal?.sessionId,
             title: modal?.title,
             taskDeleteInfo,
@@ -1129,6 +1163,12 @@
             onClose: () => setModal(null),
             onDeleted: result => {
               setModal(null)
+              if (result?.background === true) {
+                if (typeof result.taskId === 'string') deleteAlertRef.current.add(result.taskId)
+                notify(t('toast.taskDeleteStarted'))
+                void refresh()
+                return
+              }
               const pending = []
               if (result?.remotePending) pending.push(t('toast.remoteCleanupPending'))
               if (result?.sessionDeletePending) pending.push(t('toast.sessionDeletePending'))
