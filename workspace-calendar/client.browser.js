@@ -17,7 +17,7 @@
         React, h, stateStore, temporaryRestoreStore, selectionStore, vscodeMissingStore, flowIntentStore, notify,
         showError, api, reportClientDiagnostic, useStore, CalendarIcon, FolderIcon, FishIcon, ChevronIcon,
         VscodeIcon, BranchIcon, PlusIcon, MoreIcon, CloseIcon, RefreshIcon, ArchiveIcon, TrashIcon, EditIcon,
-        SyncIcon, CheckIcon, GitMapIcon, CloudIcon, LinkIcon, IconButton, TextButton, Spinner, Modal, Toast,
+        GitMapIcon, CloudIcon, LinkIcon, IconButton, TextButton, Spinner, Modal, Toast,
         VscodeMissing, TaskDeleteDialog, CleanupDialog, CloudDeleteDialog, EmptyState, Portal,
       } = runtime
 
@@ -486,11 +486,11 @@
           renderSlot, renderFactorySlot,
           useSectionScroller, useDirectoryFlow, t,
           openTask, startSession, createWorkspace, renameWorkspace, deleteWorkspace,
-          syncStart, openVscode, selectCalendar, selectGitmap, refresh,
+          openVscode, selectCalendar, selectGitmap, refresh,
           promoteWorkspace, demoteWorkspace, linkWorkspace, cloudRepos,
           deleteTask, cleanupWorkspace, deleteCloudWorkspace, taskDeleteInfo,
           pickDirectory, inspectPath, prepareIntent, retryPrepare,
-          setWorkspaceAutoReview, enableTaskBranches, retryReview,
+          enableTaskBranches, retryReview,
         } = props
         // A replacing occupant of a single slot does not own the shipped entry's
         // child-slot declarations, so the renderer may not provide renderSlot.
@@ -518,7 +518,6 @@
         const [linkTarget, setLinkTarget] = React.useState(null)
         const [linkRepos, setLinkRepos] = React.useState({ loading: false, items: [], error: null })
         const [busy, setBusy] = React.useState(null)
-        const [syncPending, setSyncPending] = React.useState({})
         const [draft, setDraft] = React.useState('')
         const sectionScroller = useSectionScroller?.()
         const hostById = React.useMemo(() => {
@@ -564,19 +563,21 @@
           const host = hostById.get(workspace.workspaceId)
           return host?.archivedAt !== undefined && host?.archivedAt !== null
         }
-        const unarchivedFiltered = filtered.filter(workspace => !isWorkspaceArchived(workspace))
-        const archivedFiltered = filtered.filter(workspace => isWorkspaceArchived(workspace))
-        const archivedTaskGroups = unarchivedFiltered.flatMap(workspace => {
+        const archivedTaskIds = workspace => {
           const host = hostById.get(workspace.workspaceId)
-          const tasks = host?.tasks ?? workspace.sessionIds.map(sessionId => ({
-            sessionId,
-            createdAt: null,
-            branch: null,
-            archived: archivedSet.has(sessionId),
-          }))
-          const archived = tasks.filter(task => archivedSet.has(task.sessionId))
+          const sessionIds = host?.tasks?.map(task => task.sessionId) ?? workspace.sessionIds
+          return sessionIds.filter(sessionId => archivedSet.has(sessionId))
+        }
+        const unarchivedFiltered = filtered.filter(workspace => !isWorkspaceArchived(workspace))
+        // An archived workspace only represents archived work while it still
+        // owns at least one archived task. Once cleanup removes them all, the
+        // workspace itself should disappear from the archived list.
+        const archivedFiltered = filtered.filter(workspace => isWorkspaceArchived(workspace) && archivedTaskIds(workspace).length > 0)
+        const archivedTaskGroups = unarchivedFiltered.flatMap(workspace => {
+          const archived = archivedTaskIds(workspace)
           return archived.length === 0 ? [] : [{ workspace, tasks: archived }]
         })
+        const visibleWorkspaceCount = workspaces.filter(workspace => !isWorkspaceArchived(workspace) || archivedTaskIds(workspace).length > 0).length
 
         const openWorkspaceModal = (kind, workspaceId, title) => setModal({ kind, workspaceId, title })
         const openTaskDeleteModal = (sessionId, title) => setModal({ kind: 'deleteTask', sessionId, title })
@@ -615,15 +616,6 @@
               const result = await retryReview(sessionId)
               if (result?.reviewError) notify(t('task.reviewRetryFailedToast', { message: result.reviewError }), 'error')
               else notify(t('task.reviewRetriedToast'))
-              await refresh()
-            } catch (error) { showError(error) }
-          })
-        }
-        const runSetAutoReview = async (workspaceId, enabled) => {
-          await runAction(`autoReview:${workspaceId}`, async () => {
-            try {
-              await setWorkspaceAutoReview(workspaceId, enabled)
-              notify(t('workspace.autoReviewUpdated'))
               await refresh()
             } catch (error) { showError(error) }
           })
@@ -834,7 +826,6 @@
           const host = hostById.get(workspace.workspaceId)
           const expandedHere = expanded[workspace.workspaceId] ?? false
           const workspaceArchived = host?.archivedAt !== undefined && host?.archivedAt !== null
-          const syncing = syncPending[workspace.workspaceId] === true || (host?.background ?? []).some(task => task.kind === 'sync' && (task.status === 'queued' || task.status === 'running'))
           const rawTasks = (host?.tasks ?? workspace.sessionIds.map(sessionId => ({
             sessionId,
             createdAt: null,
@@ -862,7 +853,7 @@
           const archived = workspaceArchived
           return h('div', { key: workspace.workspaceId, className: 'wc-workspace' },
             h('div', {
-              className: `wc-workspace-row ${expandedHere ? 'wc-workspace-open' : ''} ${syncing ? 'wc-workspace-syncing' : ''} ${host?.managed === true ? 'wc-workspace-row-managed' : ''}`,
+              className: `wc-workspace-row ${expandedHere ? 'wc-workspace-open' : ''} ${host?.managed === true ? 'wc-workspace-row-managed' : ''}`,
               role: 'treeitem',
               'aria-expanded': expandedHere,
               onClick: () => setExpanded(current => ({ ...current, [workspace.workspaceId]: !expandedHere })),
@@ -906,7 +897,7 @@
               h('div', { className: 'wc-menu wc-menu-fixed', style: fixedMenuStyle(menu.rect), role: 'menu', onClick: event => event.stopPropagation() },
                 h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openDirectory(workspace.workspaceId) } },
                   h(FolderIcon, { size: 14 }), t('workspace.openDirectory')),
-                archived && host?.managed === true
+                archived
                   ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openCleanupModal(workspace.workspaceId, workspace.title) } },
                     h(ArchiveIcon, { size: 14 }), t('browser.cleanupArchived'))
                   : h(React.Fragment, null,
@@ -914,44 +905,10 @@
                       ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void runEnableTaskBranches(workspace.workspaceId) } },
                         h(BranchIcon, { size: 14 }), t('workspace.enableTaskBranches'))
                       : null,
-                    host?.managed === true
-                      ? h('button', {
-                        type: 'button', className: 'wc-menu-item',
-                        disabled: busy === `autoReview:${workspace.workspaceId}` || (host?.autoReviewEnabled !== true && host?.autoReviewAvailable !== true),
-                        title: host?.autoReviewAvailable === true ? undefined : t('workspace.autoReviewUnavailable'),
-                        onClick: () => { setMenu(null); void runSetAutoReview(workspace.workspaceId, host?.autoReviewEnabled !== true) },
-                      }, h(CheckIcon, { size: 14 }),
-                        t(host?.autoReviewEnabled === true ? 'workspace.autoReviewOn' : 'workspace.autoReviewOff'))
-                      : null,
                     h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('rename', workspace.workspaceId, workspace.title) } },
                       h(EditIcon, { size: 14 }), t('workspace.rename')),
                     h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void handleVscode({ workspaceId: workspace.workspaceId }) } },
                       h(VscodeIcon, { size: 14 }), t('workspace.vscode')),
-                    h('button', {
-                      type: 'button', className: 'wc-menu-item', disabled: syncing,
-                      onClick: () => {
-                        setMenu(null)
-                        setSyncPending(current => ({ ...current, [workspace.workspaceId]: true }))
-                        window.setTimeout(() => {
-                          setSyncPending(current => {
-                            const next = { ...current }
-                            delete next[workspace.workspaceId]
-                            return next
-                          })
-                        }, 6_000)
-                        void syncStart(workspace.workspaceId).then(result => {
-                          notify(result?.alreadyRunning ? t('toast.syncAlreadyRunning') : t('toast.syncStarted'))
-                          void refresh()
-                        }).catch(error => {
-                          setSyncPending(current => {
-                            const next = { ...current }
-                            delete next[workspace.workspaceId]
-                            return next
-                          })
-                          showError(error, `${t('toast.syncFailed')}: `)
-                        })
-                      },
-                    }, h(SyncIcon, { size: 14 }), t('workspace.sync')),
                     host?.managed === true
                       ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('demote', workspace.workspaceId, workspace.title) } },
                         h(CloudIcon, { size: 14 }), t('browser.demote'))
@@ -998,7 +955,7 @@
           h('div', { className: 'wc-browser-head' },
             h('div', { className: 'wc-browser-head-row' },
               h('div', { className: 'wc-browser-title' }, t('browser.title')),
-              h('span', { className: 'wc-browser-count' }, workspaces.length),
+              h('span', { className: 'wc-browser-count' }, visibleWorkspaceCount),
               h('span', { className: 'wc-spacer' }),
               h(IconButton, { label: t('browser.calendar'), onClick: () => selectCalendar(null) }, h(CalendarIcon, { size: 15 })),
               h(IconButton, { label: t('browser.gitmap'), onClick: () => selectGitmap(null) }, h(GitMapIcon, { size: 15 })),

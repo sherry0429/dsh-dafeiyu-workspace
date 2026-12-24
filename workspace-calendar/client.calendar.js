@@ -301,13 +301,22 @@
         React.useEffect(() => {
           if (open) lastTarget.current = { todo, date }
         }, [open, todo, date])
+        const seededTarget = React.useRef(null)
         React.useEffect(() => {
-          if (!open) return
+          if (!open) {
+            seededTarget.current = null
+            return
+          }
+          const targetKey = todo?.id === undefined || todo?.id === null
+            ? `new:${date ?? ''}`
+            : `todo:${todo.id}`
+          if (seededTarget.current === targetKey) return
+          seededTarget.current = targetKey
           setTitle(todo?.title ?? '')
           setDescription(todo?.description ?? '')
           setDateValue(todo?.date ?? date ?? '')
           setWorkspaceKey(todoWorkspaceLinkKey(todo?.workspaceLink, todo?.resolvedWorkspaceId, workspaces))
-        }, [open, todo?.id, todo?.revision, todo?.date, date, todo?.resolvedWorkspaceId, todo?.workspaceLink?.workspaceKey, todo?.workspaceLink?.workspaceId, workspaces])
+        }, [open, todo, date, workspaces])
         const activeTodo = open ? todo : lastTarget.current.todo
         const activeDate = open ? date : lastTarget.current.date
         const isConverted = activeTodo?.state === 'converted'
@@ -493,9 +502,6 @@
         const lastDrawerHostRef = React.useRef(undefined)
         if (selectedHost !== undefined) lastDrawerHostRef.current = selectedHost
         const drawerHost = selectedHost ?? lastDrawerHostRef.current
-        const syncTasks = (selectedHost?.background ?? []).filter(task => task.kind === 'sync' && (task.status === 'queued' || task.status === 'running'))
-        const syncing = syncTasks.length > 0
-        const syncTask = syncTasks[0]
         React.useEffect(() => {
           if (selection.workspaceId !== null && calendar.data !== null && selectedHost === undefined) {
             selectionStore.set({ workspaceId: null })
@@ -704,18 +710,6 @@
             h('div', { className: 'wc-drawer-actions wc-drawer-actions-end' },
               h(TextButton, { tone: 'primary', onClick: () => { startSession(drawerHost.workspaceId); void refresh() } }, h(PlusIcon, { size: 14 }), t('calendar.drawer.newTask')),
             ),
-            syncing ? h('div', { className: 'wc-drawer-sync-progress' },
-              h('div', { className: 'wc-progress' },
-                h('div', {
-                  className: 'wc-progress-fill',
-                  style: { width: syncTask?.progress?.total > 0 ? `${Math.round((syncTask.progress.done / syncTask.progress.total) * 100)}%` : '8%' },
-                }),
-              ),
-              h('div', { className: 'wc-modal-note' }, t('calendar.drawer.syncProgress', {
-                done: syncTask?.progress?.done ?? 0,
-                total: syncTask?.progress?.total ?? 0,
-              })),
-            ) : null,
             h('div', { className: 'wc-drawer-section' },
               h('div', { className: 'wc-drawer-section-title' }, t('calendar.drawer.tasks')),
               (drawerHost.tasks ?? []).length === 0

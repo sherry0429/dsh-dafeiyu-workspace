@@ -29,7 +29,7 @@ Then open **Plugins → Installed plugins** in DeepSeek Harness and enable **云
 - A default main-branch task: every cloud workspace automatically has a prepared task named `M <workspace name>` that works directly in the canonical workspace on its default branch, needs no initialization, and is recreated if it disappears.
 - A Big Fish Calendar panel with TODOs (double-click a date or use +; name, description, date) synced to a separate private cloud calendar repository, with explicit conflict resolution and a local-only mode that supports JSON export / import. A TODO can optionally link to an existing workspace, and can be archived without linking any workspace. Unarchived TODOs can be dragged to another day or moved by editing their date; this only changes the calendar record's date and never touches the linked workspace. Workspace lifetimes are also shown, with a configurable default period.
 - Conversion from a TODO into a regular or cloud workspace, keeping converted TODOs as read-only history.
-- Automatic review requests: completed tasks with code changes can push their branch and create or reuse a GitHub Pull Request or GitLab Merge Request. The per-workspace switch defaults to on for cloud workspaces, and the plugin never auto-merges.
+- Completed tasks with code changes push their branch to the remote. Automatic review-request creation from the task-completion flow has been removed; existing review records remain visible.
 - A Big Fish Repository for GitHub, GitLab, other remotes, local-only repositories, background tasks, and recoverable repositories.
 - VS Code integration for opening a task worktree.
 - Archived-task cleanup and cloud-workspace deletion flows.
@@ -39,7 +39,7 @@ Then open **Plugins → Installed plugins** in DeepSeek Harness and enable **云
 
 Open **Plugins → Installed plugins → 云·大肥鱼工作区 → Configure** and set the fields you need: `workRoot`, `proxy`, `githubToken`, `gitlabToken`, `githubOwner`, `githubPrivate`, `defaultArchiveDays`, `autoPush`, `prepareGate`, `localCalendar`, and `vscodeCommand`.
 
-`autoReviewEnabled` is a per-cloud-workspace switch in the workspace menu. New cloud workspaces default to on, while regular workspaces remain off and do not show the switch; it is stored in plugin state and mirrored to `.dsh-cloud.json` on managed repositories. It supports GitHub Pull Requests and GitLab Merge Requests and requires the matching GitHub or GitLab token. `localCalendar` defaults to on: it keeps Big Fish Calendar TODOs on this machine only and disables cloud TODO sync; use the calendar export/import buttons in the same settings form for backups.
+The workspace menu no longer shows the automatic review-request switch or the manual sync-to-remote action. `localCalendar` defaults to on: it keeps Big Fish Calendar TODOs on this machine only and disables cloud TODO sync; use the calendar export/import buttons in the same settings form for backups.
 
 The GitHub token is stored in the DSH credential store and is not written into repositories or exported configuration. New GitHub repositories are private by default.
 

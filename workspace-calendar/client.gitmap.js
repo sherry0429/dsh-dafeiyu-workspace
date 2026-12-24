@@ -15,7 +15,7 @@
       const runtime = require('./client.runtime.js')
       const {
         React, h, stateStore, gitmapSnapshotCache, vscodeMissingStore, notify, showError, api,
-        reportClientDiagnostic, useStore, formatDateTime, VscodeIcon, PlusIcon, MoreIcon, RefreshIcon, SyncIcon,
+        reportClientDiagnostic, useStore, formatDateTime, VscodeIcon, PlusIcon, MoreIcon, RefreshIcon,
         ExternalIcon, CloudIcon, LinkIcon, RecoverIcon, IconButton, TextButton, Spinner, Hint, FixedHint, Modal,
         Toast, VscodeMissing, cloudStatusOf, cloudStatusLabel,
       } = runtime
@@ -40,7 +40,7 @@
       }
 
       function GitMapPanelInner(props) {
-        const { t, useWorkspaces, useSessions, openVscode, startSession, pickDirectory, createWorkspace, syncStart, cancelBackgroundTask, retryPrepare } = props
+        const { t, useWorkspaces, useSessions, openVscode, startSession, pickDirectory, createWorkspace, cancelBackgroundTask, retryPrepare } = props
         const [state, setState] = React.useState(() => gitmapSnapshotCache.data === null
           ? { status: 'loading', data: null, error: null }
           : { status: 'ready', data: gitmapSnapshotCache.data, error: null })
@@ -60,7 +60,6 @@
         const [flow, setFlow] = React.useState({ open: false, presetRepo: null })
         const [confirm, setConfirm] = React.useState(null)
         const [expandedWorkspace, setExpandedWorkspace] = React.useState(null)
-        const [syncPending, setSyncPending] = React.useState({})
         const pluginState = useStore(stateStore)
         const backgroundById = React.useMemo(() => {
           const map = new Map()
@@ -198,29 +197,6 @@
           }
         }
 
-        const sync = async workspaceId => {
-          setSyncPending(current => ({ ...current, [workspaceId]: true }))
-          window.setTimeout(() => {
-            setSyncPending(current => {
-              const next = { ...current }
-              delete next[workspaceId]
-              return next
-            })
-          }, 6_000)
-          try {
-            const result = await syncStart(workspaceId)
-            notify(result?.alreadyRunning ? t('toast.syncAlreadyRunning') : t('toast.syncStarted'))
-            await load(true)
-          } catch (error) {
-            setSyncPending(current => {
-              const next = { ...current }
-              delete next[workspaceId]
-              return next
-            })
-            showError(error, `${t('toast.syncFailed')}: `)
-          }
-        }
-
         const openLink = workspace => {
           setLinkTarget(workspace)
           setLinkRepos({ loading: true, items: [], error: null })
@@ -303,11 +279,6 @@
         const cancelBackground = task => {
           void cancelBackgroundTask(task.id).then(() => {
             notify(t('toast.backgroundCancelled'))
-            setSyncPending(current => {
-              const next = { ...current }
-              delete next[task.workspaceId]
-              return next
-            })
             void load(true)
           }).catch(error => showError(error, `${t('toast.backgroundCancelFailed')}: `))
         }
@@ -373,14 +344,13 @@
           const workspaceBusy = typeof busy === 'string' && busy.endsWith(`:${item.workspaceId}`)
           const background = backgroundById.get(item.workspaceId) ?? []
           const backgroundActive = background.some(task => task.status === 'queued' || task.status === 'running')
-          const syncing = backgroundActive || syncPending[item.workspaceId] === true
           const expanded = expandedWorkspace === item.workspaceId
           const repoUrl = item.webUrl ?? (item.repoFullName && item.remoteHost === 'github'
             ? `https://github.com/${item.repoFullName}`
             : item.remoteUrl)
           return h(React.Fragment, { key: item.workspaceId },
             h('div', {
-              className: `wc-gitmap-row ${syncing ? 'wc-gitmap-row-busy' : ''} ${expanded ? 'wc-gitmap-row-expanded' : ''}`,
+              className: `wc-gitmap-row ${backgroundActive ? 'wc-gitmap-row-busy' : ''} ${expanded ? 'wc-gitmap-row-expanded' : ''}`,
               role: 'button',
               tabIndex: 0,
               'aria-expanded': expanded,
@@ -424,8 +394,8 @@
                       type: 'button',
                       className: 'wc-menu-item',
                       disabled: workspaceBusy,
-                      onClick: () => { setWorkspaceMenu(null); void sync(item.workspaceId) },
-                    }, h(SyncIcon, { size: 14 }), t('gitmap.workspace.sync'))
+                      onClick: () => { setWorkspaceMenu(null); setConfirm({ workspaceId: item.workspaceId, title: item.title }) },
+                    }, h(CloudIcon, { size: 14 }), t('gitmap.workspace.demote'))
                     : h('button', {
                       type: 'button',
                       className: 'wc-menu-item',
@@ -437,14 +407,6 @@
                         else void promote(item.workspaceId, { create: false, localOnly: true, origin: 'adopted' })
                       },
                     }, h(CloudIcon, { size: 14 }), t('gitmap.workspace.promote')),
-                  managed
-                    ? h('button', {
-                      type: 'button',
-                      className: 'wc-menu-item',
-                      disabled: workspaceBusy,
-                      onClick: () => { setWorkspaceMenu(null); setConfirm({ workspaceId: item.workspaceId, title: item.title }) },
-                    }, h(CloudIcon, { size: 14 }), t('gitmap.workspace.demote'))
-                    : null,
                   item.hasGit !== true || !item.remoteUrl
                     ? h('button', {
                       type: 'button',
