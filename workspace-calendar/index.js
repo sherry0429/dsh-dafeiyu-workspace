@@ -5082,6 +5082,48 @@ function createRuntime(ctx, config) {
     return { title, description, date }
   }
 
+  /** True when a workspace record still refers to a workspace registered in DSH here. */
+  function workspaceRecordIsLive(record) {
+    if (record === null || typeof record !== 'object') return false
+    const workspaceId = typeof record.workspaceId === 'string' ? record.workspaceId : ''
+    if (workspaceId === '') return false
+    return ctx.workspaceRegistry.get(workspaceId) !== undefined
+  }
+
+  /** Rank records sharing one stable workspaceKey: live and active first. */
+  function workspaceRecordRank(record) {
+    const archived = (record.archivedAt !== null && record.archivedAt !== undefined)
+      || record.lifecycle === 'archived'
+      || record.lifecycle === 'archiving'
+    if (workspaceRecordIsLive(record)) return archived ? 2 : 3
+    return archived ? 0 : 1
+  }
+
+  /**
+   * Resolve a stable workspaceKey to one local workspace record. A key may be
+   * shared by archived records left behind by earlier registrations of the
+   * same repository, so the first object match is not trustworthy: prefer the
+   * live, non-archived record and, at equal rank, the newest one.
+   */
+  function findWorkspaceRecordByKey(key) {
+    if (typeof key !== 'string' || key === '') return undefined
+    let best
+    let bestRank = -1
+    let bestCreatedAt = ''
+    for (const record of Object.values(state.workspaces ?? {})) {
+      if (record === null || typeof record !== 'object') continue
+      if (record.workspaceKey !== key) continue
+      const rank = workspaceRecordRank(record)
+      const createdAt = typeof record.createdAt === 'string' ? record.createdAt : ''
+      if (best === undefined || rank > bestRank || (rank === bestRank && createdAt > bestCreatedAt)) {
+        best = record
+        bestRank = rank
+        bestCreatedAt = createdAt
+      }
+    }
+    return best
+  }
+
   /**
    * Resolve an optional TODO → workspace association. Cloud copies keep only
    * the stable workspaceKey and title; the local workspaceId is re-resolved on
@@ -5096,8 +5138,14 @@ function createRuntime(ctx, config) {
     const rawKey = typeof raw.workspaceKey === 'string' ? raw.workspaceKey.trim() : ''
     const rawTitle = typeof raw.title === 'string' ? raw.title.trim() : ''
     let record = rawId === '' ? undefined : state.workspaces[rawId]
+    // A stale local id must not shadow the live workspace that still owns this
+    // stable key. Only keep the id when it already points at a live record.
+    if (record !== undefined && !workspaceRecordIsLive(record) && rawKey !== '') {
+      const liveMatch = findWorkspaceRecordByKey(rawKey)
+      if (liveMatch !== undefined && workspaceRecordIsLive(liveMatch)) record = liveMatch
+    }
     if (record === undefined && rawKey !== '') {
-      record = Object.values(state.workspaces).find(item => item?.workspaceKey === rawKey)
+      record = findWorkspaceRecordByKey(rawKey)
     }
     if (record !== undefined) {
       const workspace = ctx.workspaceRegistry.get(record.workspaceId)
@@ -5413,8 +5461,8 @@ function createRuntime(ctx, config) {
     if (link === null || link === undefined || typeof link !== 'object') return todo
     let resolvedWorkspaceId = null
     if (typeof link.workspaceKey === 'string' && link.workspaceKey !== '') {
-      const record = Object.values(state.workspaces).find(item => item?.workspaceKey === link.workspaceKey)
-      if (record !== undefined && ctx.workspaceRegistry.get(record.workspaceId) !== undefined) {
+      const record = findWorkspaceRecordByKey(link.workspaceKey)
+      if (record !== undefined && workspaceRecordIsLive(record)) {
         resolvedWorkspaceId = String(record.workspaceId)
       }
     }

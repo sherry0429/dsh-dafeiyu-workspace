@@ -363,6 +363,7 @@ interface CalendarTodo {
 - “创建时间就是对应日期”在本设计中表达为：TODO 的日程日期就是双击的日期；`createdAt` 是技术审计字段，不在界面装作截止日期。
 - 已转化的 TODO 保留为只读历史，默认不占活动 TODO 的视觉层；可展开查看并跳到工作区（如果本机存在该工作区）。
 - TODO 可以关联现有工作区，也可以不关联任何工作区；关联只记录稳定身份 `workspaceKey` 和显示用标题，本机 `workspaceId` 在读取时重新解析。未关联工作区的 TODO 仍可归档，归档与恢复不依赖工作区。
+- 同一个 `workspaceKey` 可能因为历史 `workspaceId` 记录尚未删除而对应多条本地 workspace 记录。解析关联时必须优先选择当前仍在 DSH 注册表中且未归档的那一条（同等条件下取最新），不能只取第一条 key 匹配；本地 `workspaceId` 只有在该工作区仍然存活时才可作为解析依据。客户端下拉选项遇到重复 key 时用 `workspaceId` 区分，避免选项 key 冲突。
 - 已归档的 TODO 保留为只读记录，默认不占活动 TODO 的视觉层，可恢复为 `open`；已转化与已归档互斥。
 - 日历右上角的“未归档 / 已归档 / 全部”同时筛选工作区和 TODO：未归档只显示活动 TODO（`open`），已归档只显示 `archived`，全部显示所有未删除记录（含已转化历史）。
 - 上传到大肥鱼日历云端的 TODO 文件不包含本地同步字段 `dirty`、`syncedRevision`、`resolvedWorkspaceId` 和本机 `workspaceId`；云端只保存用户字段、revision、state、archivedAt、workspaceLink、convertedTo 与 deletedAt。`convertedTo` 保留原 `date` 与 `conversionId`，重复转化可用同一个 conversionId 重放结果。
