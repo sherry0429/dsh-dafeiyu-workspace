@@ -14,8 +14,8 @@
     factory(require) {
       const runtime = require('./client.runtime.js')
       const {
-        React, h, stateStore, useStore, api, refreshState, vscodeMissingStore, notify, showError,
-        CalendarIcon, VscodeIcon, GitMapIcon, IconButton, TextButton, Spinner,
+        React, h, stateStore, useStore, api, refreshState, notify, showError,
+        CalendarIcon, GitMapIcon, TextButton, Spinner,
       } = runtime
 
       /* ------------------------------------------------------------------ */
@@ -28,19 +28,6 @@
 
       function GitMapPanelIcon({ size = 16 }) {
         return h(GitMapIcon, { size })
-      }
-
-      function VscodeRowButton(props) {
-        const { sessionId, displayTitle, openVscode, t } = props
-        return h(IconButton, {
-          label: `${t('task.vscode')}: ${displayTitle ?? sessionId}`,
-          onClick: () => {
-            void openVscode({ sessionId }).then(() => notify(t('toast.vscodeOpened'))).catch(error => {
-              if (error?.code === 'vscode-not-installed') vscodeMissingStore.set({ open: true, message: error.message })
-              else showError(error, `${t('toast.vscodeFailed')}: `)
-            })
-          },
-        }, h(VscodeIcon, { size: 15 }))
       }
 
       /** Measure the central chat column relative to the shell overlay layer. */
@@ -157,7 +144,6 @@
       return {
         CalendarPanelIcon,
         GitMapPanelIcon,
-        VscodeRowButton,
         TaskInitOverlay,
       }
     },

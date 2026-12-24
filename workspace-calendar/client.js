@@ -50,7 +50,6 @@
       const {
         CalendarPanelIcon,
         GitMapPanelIcon,
-        VscodeRowButton,
         TaskInitOverlay,
       } = require('./client.slots.js')
       const {
@@ -172,18 +171,6 @@
           const syncStart = workspaceId => api('sync-start', { workspaceId })
           const cancelBackgroundTask = taskId => api('background-cancel', { taskId })
           const retryPrepare = sessionId => api('prepare-retry', { sessionId })
-          const archiveTaskFinal = (sessionId, options = {}) => postApi('archive-task-final', {
-            sessionId,
-            ...(options.discardUnmerged === true ? { discardUnmerged: true } : {}),
-            ...(typeof options.requestId === 'string' && options.requestId !== '' ? { requestId: options.requestId } : {}),
-          })
-          const archiveWorkspaceFinal = (workspaceId, options = {}) => postApi('archive-workspace-final', {
-            workspaceId,
-            ...(options.discardBranches === true ? { discardBranches: true } : {}),
-            ...(typeof options.requestId === 'string' && options.requestId !== '' ? { requestId: options.requestId } : {}),
-          })
-          const previewArchiveTask = sessionId => postApi('preview-archive-task', { sessionId })
-          const previewArchiveWorkspace = workspaceId => postApi('preview-archive-workspace', { workspaceId })
           const setWorkspaceAutoReview = (workspaceId, enabled) => postApi('set-auto-review', {
             workspaceId,
             enabled: enabled === true,
@@ -300,8 +287,6 @@
             createWorkspace: input => ctx.workspaces.create(input),
             renameWorkspace: (workspaceId, title) => ctx.workspaces.rename(workspaceId, title),
             deleteWorkspace: workspaceId => ctx.workspaces.delete(workspaceId),
-            archiveWorkspace,
-            restoreWorkspace,
             deleteTask,
             cleanupWorkspace,
             deleteCloudWorkspace,
@@ -314,10 +299,6 @@
             refresh,
             assignBranch,
             retryPrepare,
-            archiveTaskFinal,
-            archiveWorkspaceFinal,
-            previewArchiveTask,
-            previewArchiveWorkspace,
             setWorkspaceAutoReview,
             retryReview,
             enableTaskBranches,
@@ -330,18 +311,6 @@
             prepareIntent,
             hooks: { directoryFlow: flowSource },
           })
-
-          // Register this first so the runner's per-package priority counter has
-          // moved on before the browser replaces the shipped occupant. The
-          // dynamic runner assigns priorities from 0 downward; registering the
-          // browser first would collide with the shipped occupant at 0.
-          ctx.slots.inject('sidebar.workspaces.session.row.action', () => ctx.slots.register({
-            name: 'sidebar.workspaces.session.row.action',
-            id: 'workspace-calendar.vscode',
-            order: 300,
-            locale: NS,
-            inject: () => ({ openVscode }),
-          }, VscodeRowButton))
 
           // The shipped ui-workspace entry already declares the browser's child
           // slots (directoryFlow, session row action, leading/trailing/hover).
@@ -434,8 +403,6 @@
               todoConvert,
               todoResolveConflict,
               retryReview,
-              archiveTaskFinal,
-              previewArchiveTask,
             }),
           }, CalendarPanel))
 
