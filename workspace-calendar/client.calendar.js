@@ -181,7 +181,7 @@
       function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onDelete, onRetryPrepare, onRetryReview, onFinalize }) {
         const [draft, setDraft] = React.useState(task.branch ?? '')
         React.useEffect(() => { setDraft(task.branch ?? '') }, [task.branch])
-        const title = session?.displayTitle || session?.title || t('task.untitled')
+        const title = task.title || session?.displayTitle || session?.title || t('task.untitled')
         const listId = `wc-branch-list-${task.sessionId}`
         const apply = () => {
           const branch = draft.trim()
@@ -811,11 +811,11 @@
                   },
                   onDelete: sessionId => setDeleteTarget({
                     sessionId,
-                    title: sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
+                    title: task.title || sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
                   }),
                   onFinalize: sessionId => setArchiveTarget({
                     sessionId,
-                    title: sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
+                    title: task.title || sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
                   }),
                 })),
             )

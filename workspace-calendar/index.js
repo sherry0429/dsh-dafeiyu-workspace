@@ -51,6 +51,8 @@ const TODO_DESC_MAX = 4000
 const TODO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const TODO_SYNC_TTL_MS = 35_000
 const TODO_AUTO_SYNC_INTERVAL_MS = 5 * 60_000
+/** Fixed prefix for the always-present main-branch task of a cloud workspace. */
+const MAIN_TASK_TITLE_PREFIX = 'M '
 
 /** Plugin configuration shown in Plugin Manager. */
 export const Config = z.object({
@@ -430,6 +432,7 @@ function createRuntime(ctx, config) {
   let configMigration = null
   const ensureAttempts = new Map()
   const preparationJobs = new Map()
+  const mainTaskJobs = new Map()
   const preparationMeta = new Map()
   const preparationRetryAt = new Map()
   const branchNamingRetryAt = new Map()
@@ -1698,6 +1701,7 @@ function createRuntime(ctx, config) {
       delete st.pending[pathKey(workspace.path)]
     })
     await ensureWorkspaceRepository(id)
+    scheduleMainTaskEnsure([workspace])
     const record = state.workspaces[id]
     return { ok: true, workspaceId: id, managed: true, gitStatus: record?.gitStatus ?? 'pending', error: record?.gitError ?? null }
   }
@@ -2226,6 +2230,7 @@ function createRuntime(ctx, config) {
           }
         }
       })
+      scheduleMainTaskEnsure(workspaces)
       const taskWorkspaces = workspaces.filter(workspace => taskEnabled(state.workspaces[String(workspace.id)]))
       await autoNameTaskBranches(taskWorkspaces)
       await retryPendingCleanups()
@@ -2315,6 +2320,156 @@ function createRuntime(ctx, config) {
     return record !== undefined && record !== null && (record.managed === true || record.taskBranches === true)
   }
 
+  /** Fixed display name for a cloud workspace's main-branch task. */
+  function mainTaskTitle(workspace) {
+    const title = workspace?.title === undefined || workspace?.title === null ? '' : String(workspace.title)
+    return `${MAIN_TASK_TITLE_PREFIX}${title}`.trimEnd()
+  }
+
+  /** Find the existing main-branch task for a workspace, ignoring tombstones. */
+  function findMainTaskRecord(record, workspace) {
+    const sessionIds = new Set((workspace?.sessionIds ?? []).map(String))
+    for (const [key, task] of Object.entries(record?.tasks ?? {})) {
+      if (task?.mainTask !== true || task.deletedAt) continue
+      const candidates = [key, task.sessionId, task.currentSessionId]
+        .filter(value => value !== undefined && value !== null && String(value) !== '')
+        .map(String)
+      if (candidates.some(id => sessionIds.has(id))) return { key, task }
+    }
+    return undefined
+  }
+
+  /** Keep a main task's canonical checkout on the workspace default branch. */
+  async function ensureMainTaskOnDefaultBranch(workspace, task) {
+    const defaultBranch = await detectDefaultBranch(workspace.path)
+    const branch = typeof task?.branch === 'string' && task.branch !== '' ? task.branch : defaultBranch
+    if (branch !== defaultBranch) return false
+    const switched = await switchCanonicalToTaskBranch(workspace, defaultBranch)
+    if (!switched.ok) {
+      throw cleanupError(switched.code ?? 'branch_switch_failed', switched.message ?? `无法切换到默认分支 ${defaultBranch}`, 409)
+    }
+    task.worktreePath = workspace.path
+    return true
+  }
+
+  /** Rename a main task's session and remember the applied title. */
+  async function applyMainTaskTitle(workspaceId, sessionId, title) {
+    const controller = ctx.get('sessionController')
+    if (controller === undefined || typeof controller.rename !== 'function') return false
+    try {
+      await controller.rename({ sessionId, title })
+      await withState(st => {
+        for (const record of Object.values(st.workspaces)) {
+          for (const task of Object.values(record.tasks ?? {})) {
+            if (task?.mainTask !== true) continue
+            if (String(task.currentSessionId ?? task.sessionId ?? '') !== String(sessionId)) continue
+            task.title = title
+          }
+        }
+      })
+      return true
+    } catch (error) {
+      ctx.logger.warn(`workspace-calendar: could not rename main task ${sessionId}: ${String(error)}`)
+      return false
+    }
+  }
+
+  /**
+   * Ensure a cloud workspace has its default main-branch task. The task is
+   * created already prepared against the canonical workspace directory, so it
+   * needs no initialization overlay and stays on the default branch.
+   */
+  async function ensureMainTask(workspace) {
+    await ensureStateLoaded()
+    if (stopped) return
+    const workspaceId = String(workspace.id)
+    const liveWorkspace = ctx.workspaceRegistry.get(workspaceId)
+    if (liveWorkspace === undefined || !existsSync(liveWorkspace.path)) return
+    const record = state.workspaces?.[workspaceId]
+    if (record === undefined || record.managed !== true || record.lifecycle === 'archived' || !taskEnabled(record)) return
+    const desiredTitle = mainTaskTitle(liveWorkspace)
+    const existing = findMainTaskRecord(record, liveWorkspace)
+    if (existing !== undefined) {
+      const sessionId = String(existing.task.currentSessionId ?? existing.task.sessionId ?? existing.key)
+      if (existing.task.title !== desiredTitle) await applyMainTaskTitle(workspaceId, sessionId, desiredTitle)
+      return
+    }
+    const controller = ctx.get('sessionController')
+    if (controller === undefined || typeof controller.create !== 'function') return
+    const defaultBranch = await detectDefaultBranch(liveWorkspace.path)
+    const sessionId = `session-${randomUUID()}`
+    const now = new Date().toISOString()
+    let prepared = false
+    await withState(st => {
+      const current = st.workspaces[workspaceId]
+      if (current === undefined || current.managed !== true || current.lifecycle === 'archived' || !taskEnabled(current)) return
+      if (findMainTaskRecord(current, liveWorkspace) !== undefined) return
+      const task = ensureTaskRecord(st, liveWorkspace, sessionId, undefined)
+      task.mainTask = true
+      task.title = null
+      task.branch = defaultBranch
+      task.baseBranch = defaultBranch
+      task.worktreePath = liveWorkspace.path
+      task.prepare = {
+        status: 'ready',
+        startedAt: now,
+        finishedAt: now,
+        error: null,
+        attempts: 0,
+        retryAt: null,
+      }
+      task.autoBranch = false
+      task.error = null
+      prepared = true
+    })
+    if (!prepared) return
+    let created
+    try {
+      created = await controller.create({ workspaceId, sessionId })
+    } catch (error) {
+      const attached = ctx.workspaceRegistry.get(workspaceId)?.sessionIds?.map(String).includes(sessionId) === true
+      if (!attached) {
+        await withState(st => {
+          const current = st.workspaces[workspaceId]
+          const task = current?.tasks?.[sessionId]
+          if (task?.mainTask === true) delete current.tasks[sessionId]
+        })
+      }
+      throw error
+    }
+    const actualSessionId = String(created?.sessionId ?? '')
+    if (actualSessionId !== '' && actualSessionId !== sessionId) {
+      await withState(st => {
+        const current = st.workspaces[workspaceId]
+        const task = current?.tasks?.[sessionId]
+        if (task === undefined) return
+        delete current.tasks[sessionId]
+        task.sessionId = actualSessionId
+        task.currentSessionId = actualSessionId
+        current.tasks[actualSessionId] = task
+      })
+    }
+    await applyMainTaskTitle(workspaceId, actualSessionId === '' ? sessionId : actualSessionId, desiredTitle)
+  }
+
+  /** Start main-task reconciliation for cloud workspaces without blocking a poll. */
+  function scheduleMainTaskEnsure(workspaces) {
+    const controller = ctx.get('sessionController')
+    if (controller === undefined) return
+    for (const workspace of workspaces) {
+      const workspaceId = String(workspace.id)
+      const record = state.workspaces?.[workspaceId]
+      if (record === undefined || record.managed !== true || record.lifecycle === 'archived' || !taskEnabled(record)) continue
+      if (mainTaskJobs.has(workspaceId)) continue
+      const job = ensureMainTask(workspace).catch(error => {
+        ctx.logger.warn(`workspace-calendar: main task ensure failed for ${workspaceId}: ${String(error)}`)
+      }).finally(() => {
+        if (mainTaskJobs.get(workspaceId) === job) mainTaskJobs.delete(workspaceId)
+      })
+      mainTaskJobs.set(workspaceId, job)
+    }
+  }
+
   /** Whether a path sits below a directory (the directory itself is not inside it). */
   function pathIsInside(parent, child) {
     const relative = path.relative(path.resolve(parent), path.resolve(child))
@@ -2358,6 +2513,13 @@ function createRuntime(ctx, config) {
       } catch (error) {
         ctx.logger.warn(`workspace-calendar: workspace docs failed for ${target}: ${String(error)}`)
       }
+    }
+    // The main task works directly in the canonical workspace on the default
+    // branch instead of owning a separate branch/worktree.
+    if (task.mainTask === true && branch === await detectDefaultBranch(directory)) {
+      await ensureMainTaskOnDefaultBranch(workspace, task)
+      await ensureDocs(directory)
+      return directory
     }
     const runtimeRoot = expectedRuntimeWorktreePath(record, task)
     const expectedVisiblePath = inWorktree(runtimeRoot)
@@ -2515,7 +2677,7 @@ function createRuntime(ctx, config) {
    * created session: repository, task worktree, and working directory.
    * Never blocks the caller.
    */
-  function prepareSession(target, options = {}) {
+  async function prepareSession(target, options = {}) {
     const sessionId = target?.session?.id !== undefined
       ? String(target.session.id)
       : (target?.id === undefined ? undefined : String(target.id))
@@ -2541,6 +2703,13 @@ function createRuntime(ctx, config) {
     if (task?.prepare?.status === 'cancelled') return Promise.resolve()
     if (task?.prepare?.status === 'idle' && options.force !== true) return Promise.resolve()
     if (task?.prepare?.status === 'ready' && typeof task.worktreePath === 'string' && existsSync(task.worktreePath)) {
+      if (task.mainTask === true) {
+        try {
+          await ensureMainTaskOnDefaultBranch(workspace, task)
+        } catch (error) {
+          ctx.logger.warn(`workspace-calendar: main task branch check failed for ${sessionId}: ${String(error)}`)
+        }
+      }
       const live = ctx.get('agents')?.get(sessionId)
       return live === undefined ? Promise.resolve() : enterWorktree(live, task.worktreePath)
     }
@@ -2779,6 +2948,7 @@ function createRuntime(ctx, config) {
     if (!taskEnabled(record) && pending?.mode !== 'cloud') return
     const task = record?.tasks?.[String(agent.id)]
     if (task?.prepare?.status === 'ready' && typeof task.worktreePath === 'string' && existsSync(task.worktreePath)) {
+      if (task.mainTask === true) await ensureMainTaskOnDefaultBranch(workspace, task)
       await ensureGateWorkingDirectory(agent, task)
       return
     }
@@ -6447,6 +6617,8 @@ function createRuntime(ctx, config) {
           taskId: task?.taskId ?? sid,
           sessionId: sid,
           currentSessionId: task?.currentSessionId ?? sid,
+          title: task?.mainTask === true ? mainTaskTitle(workspace) : (typeof task?.title === 'string' ? task.title : null),
+          mainTask: task?.mainTask === true,
           createdAt: header !== undefined ? new Date(header.createdAt).toISOString() : (task?.createdAt ?? null),
           cwd: header?.cwd ?? null,
           branch: task?.branch ?? null,

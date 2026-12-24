@@ -742,7 +742,7 @@
 
         const renderTask = (workspace, sessionId, hostTask) => {
           const summary = sessionList.byId[sessionId]
-          const title = summary?.displayTitle || summary?.title || t('task.untitled')
+          const title = hostTask?.title || summary?.displayTitle || summary?.title || t('task.untitled')
           const archived = archivedSet.has(sessionId)
           const managed = hostById.get(workspace.workspaceId)?.managed === true
           const trackedTask = hostTask?.taskId !== undefined && hostTask?.taskId !== null
