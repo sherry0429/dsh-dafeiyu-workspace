@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>云·大肥鱼工作区 · 大肥鱼日历 TODO 与 Git 工作区管理</title>
-  <meta name="description" content="DeepSeek Harness 插件：在大肥鱼日历里记 TODO，把 TODO 转成 Git 工作区，为每个任务建立独立分支和 worktree；配置 Token 后，TODO 可以同步到大肥鱼日历云端仓库。">
+  <title>大肥鱼工作区 · 重塑你的注意力</title>
+  <meta name="description" content="AI 越快，越需要知道下一站。用 TODO 点灯、用工作区系舟、经 GitHub 云端同步，让注意力有处可归。DeepSeek Harness 插件。">
   <meta name="keywords" content="DeepSeek Harness,云工作区,Git 工作区,大肥鱼仓库,大肥鱼日历,大肥鱼日历 TODO,云端日历,跨设备开发,并行开发,workspace-calendar,插件">
   <meta name="author" content="云·大肥鱼工作区">
   <meta name="theme-color" content="#05080f">
   <meta name="color-scheme" content="dark light">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="云·大肥鱼工作区 · 大肥鱼日历 TODO 与 Git 工作区管理">
-  <meta property="og:description" content="在 DSH大肥鱼日历里记 TODO，把 TODO 转成 Git 工作区，为每个任务建立独立分支和 worktree。配置 Token 后，TODO 可以同步到大肥鱼日历云端仓库。">
+  <meta property="og:title" content="大肥鱼工作区 · 重塑你的注意力">
+  <meta property="og:description" content="AI 越快，越需要知道下一站。用 TODO 点灯、用工作区系舟、经 GitHub 云端同步，让注意力有处可归。DeepSeek Harness 插件。">
   <meta property="og:url" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/">
   <meta property="og:image" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/assets/og.png">
   <meta property="og:image:alt" content="云·大肥鱼工作区：大肥鱼日历 TODO、工作区管理，多设备同步。">
@@ -23,8 +23,8 @@
   <meta property="og:video:height" content="1080">
   <meta property="og:site_name" content="云·大肥鱼工作区">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="云·大肥鱼工作区 · 大肥鱼日历 TODO 与 Git 工作区管理">
-  <meta name="twitter:description" content="在大肥鱼日历里记 TODO，把 TODO 转成工作区。为每个任务建立独立分支和 worktree。">
+  <meta name="twitter:title" content="大肥鱼工作区 · 重塑你的注意力">
+  <meta name="twitter:description" content="AI 越快，越需要知道下一站。用 TODO 点灯、用工作区系舟、经 GitHub 云端同步，让注意力有处可归。DeepSeek Harness 插件。">
   <meta name="twitter:image" content="https://sherry0429.github.io/dsh-dafeiyu-workspace/assets/og.png">
   <meta name="twitter:image:alt" content="云·大肥鱼工作区：大肥鱼日历 TODO、工作区管理，多设备同步。">
   <link rel="canonical" href="https://sherry0429.github.io/dsh-dafeiyu-workspace/">
@@ -153,6 +153,7 @@
         <span class="brand-version">v2.2.6</span>
       </a>
       <div class="nav-links">
+        <a href="#voyage">夜航</a>
         <a href="#film">宣传片</a>
         <a href="#features">功能</a>
         <a href="#how">怎么用</a>
@@ -177,6 +178,7 @@
     <div class="mobile-menu" id="mobile-menu" hidden>
       <div class="wrap mobile-menu-inner">
         <a class="mobile-lang" href="en/" data-lang-switch="en" hreflang="en" lang="en">English</a>
+        <a href="#voyage">夜航</a>
         <a href="#film">宣传片</a>
         <a href="#features">功能</a>
         <a href="#how">怎么用</a>
@@ -193,27 +195,17 @@
       <div class="hero-bg" aria-hidden="true"></div>
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow"><span class="pulse" aria-hidden="true"></span> DeepSeek Harness 插件 · v2.2.6</p>
-          <h1>在大肥鱼日历里记 TODO，<br><span class="accent">把 TODO 变成工作区。</span></h1>
-          <p class="lead">云·大肥鱼工作区是一个 DeepSeek Harness 插件。你可以在大肥鱼日历里记 TODO，把 TODO 转成工作区，并让每个任务使用独立分支和 worktree；配置 Token 后，TODO 可以同步到自己的大肥鱼日历云端仓库。</p>
+          <h1>大肥鱼工作区<br><span class="accent">重塑你的注意力</span></h1>
+          <p class="lead">AI 让抵达变快了，也让“下一站”变得模糊。把每个念头点成一盏灯：记进日历，需要动手时系上工作区，经 GitHub 云端带往另一台电脑。Agent 在远处忙碌，你仍知道船头朝向哪里。</p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="#start">安装插件 <svg class="icon"><use href="#i-arrow"></use></svg></a>
-            <a class="btn btn-ghost" href="#film"><svg class="icon"><use href="#i-play"></use></svg> 看 45 秒宣传片</a>
+            <a class="btn btn-primary" href="#start">安装插件</a>
+            <a class="btn btn-ghost" href="#voyage">看一段夜航</a>
           </div>
-          <p class="hero-note">需要 DeepSeek Harness 桌面版与 Git。VS Code、GitHub / GitLab Token 为可选项。</p>
+          <p class="hero-note">DeepSeek Harness 插件，需要桌面版与 Git。云端同步需配置 GitHub Token。</p>
           <ul class="pillars" aria-label="三个核心功能">
-            <li>
-              <span class="pillar-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span>
-              <span><strong>大肥鱼日历 TODO</strong><span>双击日期或点 + 新建 TODO，保存后同步到大肥鱼日历云端仓库。</span></span>
-            </li>
-            <li>
-              <span class="pillar-icon"><svg class="icon"><use href="#i-layers"></use></svg></span>
-              <span><strong>工作区管理</strong><span>TODO 可转为普通工作区或云·大肥鱼工作区；任务有独立分支和 worktree。</span></span>
-            </li>
-            <li>
-              <span class="pillar-icon"><svg class="icon"><use href="#i-sync"></use></svg></span>
-              <span><strong>多设备同步</strong><span>在另一台电脑上从大肥鱼仓库找回云端仓库，继续同一个项目。</span></span>
-            </li>
+<li><span class="pillar-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span><span><strong>点一盏灯</strong><span>随手记下 TODO。暂时不开工的想法，只记录也很好。</span></span></li>
+<li><span class="pillar-icon"><svg class="icon"><use href="#i-layers"></use></svg></span><span><strong>系一叶舟</strong><span>TODO 可转为工作区，任务有独立分支和 worktree。</span></span></li>
+<li><span class="pillar-icon"><svg class="icon"><use href="#i-sync"></use></svg></span><span><strong>带上星图</strong><span>配置 Token 后 TODO 云端同步，换台电脑也能接着走。</span></span></li>
           </ul>
         </div>
 
@@ -261,11 +253,91 @@
       </div>
     </section>
 
+    <section class="voyage" id="voyage">
+<style>
+.voyage{padding:72px 20px;background:#071226;color:#e8edf7}
+.voyage .in{max-width:980px;margin:auto}
+.voyage h2{font-family:"Songti SC","Noto Serif SC",serif;font-size:clamp(26px,4vw,40px);color:#f3ead2;margin:0 0 14px}
+.voyage p{line-height:1.9;max-width:40em;color:#b9c6de}
+.voyage figure{margin:28px 0 0}
+.voyage figcaption{display:flex;flex-wrap:wrap;gap:6px 16px;padding:12px 2px;min-height:3.6em;line-height:1.7}
+.voyage figcaption b{color:#ffd98a}
+.voyage canvas{display:block;width:100%;height:clamp(230px,34vw,320px);border-radius:18px}
+.voyage button{margin-top:12px;padding:8px 18px;border:1px solid #6d7fa6;border-radius:99px;background:none;color:inherit;cursor:pointer}
+</style>
+<div class="in">
+<h2>灯火太快熄灭时，你还认得方向吗？</h2>
+<p>从前做事，像夜里划一只小船：朝一盏灯去，抵达，再寻下一盏。如今 Agent 替你掠过水面，眨眼间灯都灭了，活干完了，人却停在黑暗里。换一台电脑，更像换了一片海。</p>
+<figure><canvas data-voyage="0" role="img" aria-label="没有航图：小船点亮一盏灯后，其余灯火被一阵风扫灭，小船在黑暗中打转"></canvas><figcaption><b>只有灯火</b><span></span></figcaption></figure>
+<figure><canvas data-voyage="1" role="img" aria-label="有大肥鱼：完成的灯升为星星，下一盏灯被航线指引，换海后星图随行"></canvas><figcaption><b>带上大肥鱼</b><span></span></figcaption></figure>
+<button type="button" data-voyage-toggle>暂停动画</button>
+</div>
+<script>
+(function(){
+var T=20,box=document.getElementById('voyage'),cs=[].slice.call(box.querySelectorAll('canvas')),btn=box.querySelector('[data-voyage-toggle]');
+var still=matchMedia('(prefers-reduced-motion: reduce)').matches,paused=still,seen=true,t=still?10:0,last=0;
+var L=[[.34,.66,'整理清单'],[.57,.56,'写说明'],[.80,.68,'一个灵感'],[.91,.52,'修问题']];
+var TXT=[['朝着眼前的灯划去。','Agent 出手，四周的灯一齐熄灭。','任务完成了，下一站呢？','换一片海，连来路也看不见。'],
+['朝着眼前的灯划去。','完成的灯升成星，下一盏依然亮着。','沿航线前行；未系工作区的灵感，也有它的光。','换一片海，星图随云而来。']];
+function ease(a,b,x){x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)}
+function mix(a,b,k){return a+(b-a)*k}
+function glow(c,x,y,r,a,col){if(a<=0)return;var g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba('+col+','+a+')');g.addColorStop(1,'rgba('+col+',0)');c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
+function sprite(c,x,y,a,i,label,hollow){
+ glow(c,x,y,34,.65*a,'255,214,130');
+ for(var k=0;k<3;k++){var p=t*1.6+k*2.1+i;glow(c,x+Math.cos(p)*15,y+Math.sin(p*1.3)*9,4,a,'190,255,225')}
+ c.globalAlpha=Math.max(.12,a);c.strokeStyle=c.fillStyle='#fff3cf';c.beginPath();c.arc(x,y,4,0,7);hollow?c.stroke():c.fill();
+ if(a>.3){c.textAlign='center';c.font='12px sans-serif';c.fillText(label,x,y-22)}c.globalAlpha=1}
+function boat(c,x,y,tilt){
+ c.save();c.translate(x,y);c.rotate(tilt);
+ glow(c,-24,-30,38,.6,'255,190,100');
+ c.strokeStyle='#b98a5b';c.lineWidth=2;c.beginPath();c.moveTo(-30,0);c.lineTo(-30,-30);c.lineTo(-23,-32);c.stroke();
+ c.fillStyle='#ffd98a';c.fillRect(-27,-33,7,9);
+ c.fillStyle='#1b2036';c.beginPath();c.arc(2,-17,6,0,7);c.fill();c.beginPath();c.moveTo(-8,0);c.quadraticCurveTo(2,-22,13,0);c.fill();
+ var g=c.createLinearGradient(0,-4,0,16);g.addColorStop(0,'#b47a48');g.addColorStop(1,'#4e2f1d');c.fillStyle=g;
+ c.beginPath();c.moveTo(-46,-6);c.quadraticCurveTo(0,7,48,-9);c.quadraticCurveTo(32,17,0,16);c.quadraticCurveTo(-32,16,-46,-6);c.fill();
+ c.strokeStyle='rgba(255,220,170,.35)';c.lineWidth=1;c.beginPath();c.moveTo(-38,2);c.quadraticCurveTo(0,13,38,0);c.stroke();c.restore()}
+function draw(cv){
+ var c=cv.getContext('2d'),d=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight,m=+cv.dataset.voyage;
+ if(cv.width!==Math.round(w*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+ c.setTransform(d,0,0,d,0,0);
+ var sea=ease(13.5,15,t),g=c.createLinearGradient(0,0,0,h);
+ g.addColorStop(0,sea>.5?'#160f33':'#0a1a3a');g.addColorStop(.52,sea>.5?'#35285a':'#1d3560');g.addColorStop(.53,'#0c2140');g.addColorStop(1,'#040b18');
+ c.fillStyle=g;c.fillRect(0,0,w,h);
+ for(var i=0;i<46;i++){c.fillStyle='rgba(230,238,255,'+(.25+.2*Math.sin(t*2+i))+')';c.fillRect((i*137.5)%w,(i*53)%(h*.45),1.4,1.4)}
+ var mx=sea>.5?w*.2:w*.86;glow(c,mx,h*.17,46,.35,'243,234,210');c.fillStyle='#f3ead2';c.beginPath();c.arc(mx,h*.17,13,0,7);c.fill();
+ for(var r=0;r<7;r++){c.strokeStyle='rgba(140,180,235,'+(.2-r*.02)+')';c.beginPath();var yy=h*(.58+r*.065);for(var x=0;x<=w;x+=8){var v=yy+Math.sin(x*.03+t*1.4+r*2)*(2+r*.6);x?c.lineTo(x,v):c.moveTo(x,v)}c.stroke()}
+ var wipe=ease(6,8,t),back=ease(14.5,16.5,t);
+ var bx=mix(.10,L[0][0],ease(.5,5.5,t)),by=.77;
+ if(m){bx=mix(bx,L[1][0],ease(9,13,t));bx=mix(bx,.68,ease(16.5,20,t))}else{bx+=Math.sin(t*.7)*.04*ease(8,10,t)}
+ L.forEach(function(l,i){
+  var x=l[0]*w,y=l[1]*h+Math.sin(t*1.5+i*2)*4,a=1;
+  if(i===0){var up=ease(5.5,7.5,t);
+   if(m){var sx=w*.3,sy=h*.2;sprite(c,mix(x,sx,up),mix(y,sy,up),1-up*.6,i,up<.5?l[2]:'')}
+   else sprite(c,x,y,1-ease(5.8,7,t),i,l[2]);return}
+  if(!m)a=1-ease(6+i*.4,6.8+i*.4,t);
+  else{a=mix(1,i===1?1:.45,wipe);if(i===1)a*=1-ease(13,14,t)*(1-back);y=mix(y,h*.2,sea*(1-back))}
+  sprite(c,x,y,a,i,l[2],m&&i===2)});
+ if(m){var route=ease(7.5,9,t)*(1-ease(13,13.6,t));
+  if(route>0){c.setLineDash([3,7]);c.strokeStyle='rgba(255,217,138,'+route+')';c.beginPath();c.moveTo(bx*w+48,by*h-4);c.quadraticCurveTo((bx*w+L[1][0]*w)/2,h*.8,L[1][0]*w,L[1][1]*h+8);c.stroke();c.setLineDash([])}
+  if(sea>0){c.strokeStyle='rgba(159,232,208,'+.5*sea*(1-back*.7)+')';c.beginPath();c.moveTo(w*.3,h*.2);for(var j=1;j<4;j++)c.lineTo(L[j][0]*w,h*(j===2?.26:.18));c.stroke()}}
+ if(wipe>0&&wipe<1){var wx=mix(-.2,1.2,wipe)*w;for(var s=0;s<5;s++)glow(c,wx-s*30,h*(.55+.04*Math.sin(s*2)),40-s*5,.4-s*.06,'150,210,255')}
+ boat(c,bx*w,by*h+Math.sin(t*2)*3,Math.sin(t*1.7)*.05);
+ if(!m&&t>9){c.fillStyle='#dbe4f7';c.font='22px serif';c.fillText('？',bx*w+4,by*h-42)}
+ var cap=cv.parentNode.querySelector('span'),s2=TXT[m][t<6?0:t<9?1:t<13.5?2:3];if(cap.textContent!==s2)cap.textContent=s2}
+function frame(now){var dt=Math.min(.05,(now-last)/1000);last=now;if(!paused&&seen){t=(t+dt)%T;cs.forEach(draw)}requestAnimationFrame(frame)}
+function label(){btn.textContent=paused?'播放动画':'暂停动画'}
+btn.onclick=function(){paused=!paused;label()};
+addEventListener('resize',function(){cs.forEach(draw)});
+if(window.IntersectionObserver)new IntersectionObserver(function(e){seen=e[0].isIntersecting}).observe(box);
+label();cs.forEach(draw);requestAnimationFrame(frame)})();
+</script>
+</section>
+
     <section class="section film" id="film">
       <div class="wrap wrap-narrow">
         <div class="section-head">
           <p class="eyebrow">Promo film · 45 秒</p>
-          <h2>45 秒宣传片</h2>
+          <h2>45 秒，看清整条航线</h2>
           <p class="section-lead">宣传片演示大肥鱼日历 TODO、大肥鱼日历云端同步、TODO 转工作区、任务分支与 worktree、自动创建 PR/MR，以及通过大肥鱼仓库找回工作区。</p>
         </div>
         <div class="film-player" data-film>
@@ -287,8 +359,8 @@
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">01 / 功能</p>
-          <h2>主要功能</h2>
-          <p class="section-lead">普通工作区不被改动；只有云工作区启用自动化。</p>
+          <h2>让每件事都有处可寻</h2>
+          <p class="section-lead">想法、任务与仓库彼此相连。普通工作区默认保持原样，自动化只在云工作区启用。</p>
         </div>
         <div class="feature-grid">
           <article class="feature-card">
@@ -296,7 +368,7 @@
               <img src="assets/features/zh-calendar.jpg" width="880" height="550" loading="lazy" alt="日历中新建 TODO 的界面，显示整理发布清单和保存按钮">
             </figure>
             <div class="feature-body">
-              <h3>大肥鱼日历 TODO</h3>
+              <h3>日历是你的灯塔</h3>
               <p class="feature-keyword">双击添加 · 云同步</p>
             </div>
           </article>
@@ -305,7 +377,7 @@
               <img src="assets/features/zh-sync.jpg" width="570" height="356" loading="lazy" alt="大肥鱼日历云端仓库，显示 dsh-dafeiyu-calendar 和 todos/*.json">
             </figure>
             <div class="feature-body">
-              <h3>大肥鱼日历云端同步</h3>
+              <h3>换一片海，灯还在</h3>
               <p class="feature-keyword">设备同步 · 冲突需确认</p>
             </div>
           </article>
@@ -314,7 +386,7 @@
               <img src="assets/features/zh-workspace.jpg" width="1780" height="510" loading="lazy" alt="TODO 转为工作区的界面，显示 task-release-notes 分支、worktree 和 Pull Request #42">
             </figure>
             <div class="feature-body">
-              <h3>工作区与审查</h3>
+              <h3>一事一舟，各行其道</h3>
               <p class="feature-keyword">task-release-notes · 不自动合并</p>
             </div>
           </article>
@@ -323,7 +395,7 @@
               <img src="assets/features/zh-gitmap.jpg" width="1780" height="550" loading="lazy" alt="大肥鱼仓库界面，显示云端仓库搜索、找回工作区和分类统计">
             </figure>
             <div class="feature-body">
-              <h3>大肥鱼仓库</h3>
+              <h3>走过的水域，随时找回</h3>
               <p class="feature-keyword">分类 · 搜索 · 找回</p>
             </div>
           </article>
@@ -335,29 +407,29 @@
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">02 / 怎么用</p>
-          <h2>使用流程</h2>
-          <p class="section-lead">无需手写 Git 命令。</p>
+          <h2>一次完整的航行</h2>
+          <p class="section-lead">从一个念头到一次审查，无需手写 Git 命令。</p>
         </div>
         <ol class="flow-steps" role="list" aria-label="使用流程：记 TODO、转工作区、拆任务、创建 PR、换电脑继续。">
           <li class="flow-step">
             <span class="flow-node" aria-hidden="true"><span class="flow-num">01</span><svg class="icon"><use href="#i-todo"></use></svg></span>
-            <span class="flow-label">记 TODO</span>
+            <span class="flow-label">点灯：记 TODO</span>
           </li>
           <li class="flow-step">
             <span class="flow-node" aria-hidden="true"><span class="flow-num">02</span><svg class="icon"><use href="#i-layers"></use></svg></span>
-            <span class="flow-label">转工作区</span>
+            <span class="flow-label">系舟：转工作区</span>
           </li>
           <li class="flow-step">
             <span class="flow-node" aria-hidden="true"><span class="flow-num">03</span><svg class="icon"><use href="#i-branch"></use></svg></span>
-            <span class="flow-label">拆任务</span>
+            <span class="flow-label">分航：拆任务</span>
           </li>
           <li class="flow-step">
             <span class="flow-node" aria-hidden="true"><span class="flow-num">04</span><svg class="icon"><use href="#i-review"></use></svg></span>
-            <span class="flow-label">创建 PR</span>
+            <span class="flow-label">靠岸：创建 PR</span>
           </li>
           <li class="flow-step">
             <span class="flow-node" aria-hidden="true"><span class="flow-num">05</span><svg class="icon"><use href="#i-device"></use></svg></span>
-            <span class="flow-label">换电脑继续</span>
+            <span class="flow-label">续航：换电脑</span>
           </li>
         </ol>
       </div>
@@ -368,7 +440,7 @@
         <div>
           <div class="section-head">
             <p class="eyebrow">03 / 安装</p>
-            <h2>安装插件</h2>
+            <h2>点亮你的第一盏灯</h2>
             <p class="section-lead">需要 DeepSeek Harness 桌面版与 Git。VS Code 和 GitHub / GitLab Token 都是可选项。</p>
           </div>
           <ol class="install-steps">
@@ -418,7 +490,7 @@
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">04 / 边界</p>
-          <h2>安全边界</h2>
+          <h2>放心启航的约定</h2>
           <p class="section-lead">以下行为在 v2.2.6 中保持不变。</p>
         </div>
         <ul class="limit-grid">
@@ -475,11 +547,12 @@
     <div class="wrap footer-grid">
       <div class="footer-brand">
         <a class="brand" href="#top"><img src="assets/icon.svg" width="28" height="28" alt=""><span class="brand-text">云·大肥鱼工作区</span></a>
-        <p>DeepSeek Harness 插件：大肥鱼日历 TODO、Git 工作区与多设备同步。</p>
+        <p>大肥鱼工作区，重塑你的注意力。</p>
         <div class="footer-badges"><span class="tag">v2.2.6</span><span class="tag">DeepSeek Harness Bundle</span></div>
       </div>
       <div class="footer-col">
         <h3>页面</h3>
+        <a href="#voyage">夜航</a>
         <a href="#film">宣传片</a>
         <a href="#features">功能</a>
         <a href="#how">怎么用</a>
