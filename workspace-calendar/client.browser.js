@@ -486,7 +486,7 @@
           renderSlot, renderFactorySlot,
           useSectionScroller, useDirectoryFlow, t,
           openTask, startSession, createWorkspace, renameWorkspace, deleteWorkspace,
-          syncWorkspace, syncStart, openVscode, selectCalendar, selectGitmap, refresh,
+          syncStart, openVscode, selectCalendar, selectGitmap, refresh,
           promoteWorkspace, demoteWorkspace, linkWorkspace, cloudRepos,
           deleteTask, cleanupWorkspace, deleteCloudWorkspace, taskDeleteInfo,
           pickDirectory, inspectPath, prepareIntent, retryPrepare,

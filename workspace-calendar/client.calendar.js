@@ -17,7 +17,7 @@
         React, h, stateStore, selectionStore, vscodeMissingStore, notify, showError, postApi, useStore, pad2,
         formatDateTime, daysInMonth, sameDay, CalendarIcon, TodoListIcon, ChevronIcon, VscodeIcon, PlusIcon,
         CloseIcon, RefreshIcon, ArchiveIcon, TrashIcon, EditIcon, SyncIcon, CheckIcon, IconButton, TextButton,
-        Spinner, Modal, Toast, VscodeMissing, TaskDeleteDialog, repoStatusLabel, newRequestId,
+        Modal, Toast, VscodeMissing, TaskDeleteDialog, repoStatusLabel, newRequestId,
         STAR_URL,
       } = runtime
 
@@ -178,7 +178,7 @@
         )
       }
 
-      function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onDelete, onRetryPrepare, onRetryReview }) {
+      function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onDelete, onRetryPrepare, onRetryReview, onArchive, onRestore }) {
         const [draft, setDraft] = React.useState(task.branch ?? '')
         React.useEffect(() => { setDraft(task.branch ?? '') }, [task.branch])
         const title = task.title || session?.displayTitle || session?.title || t('task.untitled')
@@ -229,6 +229,9 @@
             task.reviewError && task.phase === 'completed'
               ? h(TextButton, { tone: 'default', onClick: () => onRetryReview?.(task.sessionId) }, t('task.reviewRetryCreate'))
               : null,
+            task.archived
+              ? h(TextButton, { tone: 'default', disabled: preparing, onClick: () => onRestore?.(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('calendar.drawer.restoreTask'))
+              : h(TextButton, { tone: 'default', disabled: preparing, onClick: () => onArchive?.(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('calendar.drawer.archiveTask')),
             task.archived
               ? h(TextButton, { tone: 'danger', onClick: () => onDelete?.(task.sessionId) }, h(TrashIcon, { size: 14 }), t('calendar.drawer.deleteTask'))
               : null,
@@ -289,7 +292,7 @@
         return ''
       }
 
-      function TodoDialog({ t, open, date, todo, error, busy, workspaces, onClose, onSave, onDelete, onConvert, onArchive, onRestore, onOpenWorkspace }) {
+      function TodoDialog({ t, open, date, todo, error, busy, workspaces, onClose, onSave, onDelete, onArchive, onRestore, onOpenWorkspace }) {
         const [title, setTitle] = React.useState('')
         const [description, setDescription] = React.useState('')
         const [dateValue, setDateValue] = React.useState('')
@@ -313,13 +316,15 @@
         const displayDate = activeTodo?.date ?? activeDate ?? ''
         const activeLink = activeTodo?.workspaceLink ?? null
         const activeLinkKey = todoWorkspaceLinkKey(activeLink, activeTodo?.resolvedWorkspaceId, workspaces)
-        const workspaceOptions = (workspaces ?? []).map(workspace => ({
-          key: todoWorkspaceOptionKey(workspace),
-          title: workspace.title,
-          workspaceId: workspace.workspaceId,
-          workspaceKey: workspace.workspaceKey ?? null,
-          archived: workspace.archivedAt !== undefined && workspace.archivedAt !== null,
-        })).filter(option => option.key !== '')
+        const workspaceOptions = (workspaces ?? [])
+          .filter(workspace => workspace.managed === true)
+          .map(workspace => ({
+            key: todoWorkspaceOptionKey(workspace),
+            title: workspace.title,
+            workspaceId: workspace.workspaceId,
+            workspaceKey: workspace.workspaceKey ?? null,
+            archived: workspace.archivedAt !== undefined && workspace.archivedAt !== null,
+          })).filter(option => option.key !== '')
         const missingLinkOption = activeLinkKey !== '' && !workspaceOptions.some(option => option.key === activeLinkKey)
           ? {
             key: activeLinkKey,
@@ -358,11 +363,10 @@
           h('div', { className: 'wc-drawer-head' },
             h('div', null,
               h('div', { className: 'wc-drawer-title' }, editorTitle),
-              h('div', { className: 'wc-drawer-sub' }, t('calendar.todo.dateHint')),
             ),
             h(IconButton, { label: t('modal.close'), disabled: busy, onClick: onClose }, h(CloseIcon, { size: 16 })),
           ),
-          h('div', { className: 'wc-drawer-section' },
+          h('div', { className: 'wc-drawer-section wc-todo-body' },
             h('div', { className: 'wc-todo-field' },
               h('label', { htmlFor: 'wc-todo-title' }, t('calendar.todo.name')),
               h('input', {
@@ -372,10 +376,10 @@
                 onKeyDown: event => { if (event.key === 'Enter') { event.preventDefault(); submit() } },
               }),
             ),
-            h('div', { className: 'wc-todo-field' },
+            h('div', { className: 'wc-todo-field wc-todo-field-description' },
               h('label', { htmlFor: 'wc-todo-description' }, t('calendar.todo.desc')),
               h('textarea', {
-                id: 'wc-todo-description', className: 'wc-chat-edit-area', value: description, maxLength: 4000,
+                id: 'wc-todo-description', className: 'wc-chat-edit-area wc-todo-description', value: description, maxLength: 4000,
                 placeholder: t('calendar.todo.descPlaceholder'), readOnly,
                 onChange: event => setDescription(event.target.value),
               }),
@@ -418,7 +422,6 @@
                   onChange: event => setDateValue(event.target.value),
                 }),
               ),
-              h('div', { className: 'wc-todo-workspace-hint' }, t('calendar.todo.dateHint')),
             ),
             activeTodo === undefined
               ? null
@@ -430,33 +433,28 @@
                     h('span', null, t('calendar.todo.archived')),
                     activeTodo.archivedAt ? h('span', null, ` · ${t('calendar.todo.archivedAt', { time: formatDateTime(activeTodo.archivedAt) })}`) : null,
                   )
-                : h('div', { className: 'wc-todo-convert' },
-                  h('div', { className: 'wc-todo-convert-title' }, t('calendar.todo.convertRegular') + ' / ' + t('calendar.todo.convertManaged')),
-                  h('div', { className: 'wc-todo-convert-actions' },
-                    h(TextButton, { disabled: busy, onClick: () => onConvert?.('regular') }, t('calendar.todo.convertRegular')),
-                    h(TextButton, { disabled: busy, onClick: () => onConvert?.('managed') }, t('calendar.todo.convertManaged')),
-                  ),
-                ),
+                : null,
             error ? h('div', { className: 'wc-chat-edit-error', role: 'alert' }, error) : null,
           ),
-          h('div', { className: 'wc-drawer-actions' },
-            h(TextButton, { disabled: busy, onClick: onClose }, t('modal.cancel')),
+          h('div', { className: 'wc-todo-footer' },
             activeTodo !== undefined
               ? h(TextButton, {
                 tone: 'danger', disabled: busy,
                 onClick: () => { if (window.confirm(t('calendar.todo.deleteConfirm'))) onDelete?.(activeTodo) },
               }, t('calendar.todo.delete'))
               : null,
-            activeTodo !== undefined && activeTodo.state === 'open'
-              ? h(TextButton, { disabled: busy, onClick: () => onArchive?.(activeTodo) }, h(ArchiveIcon, { size: 14 }), t('calendar.todo.archive'))
-              : null,
-            isArchived
-              ? h(TextButton, { disabled: busy, onClick: () => onRestore?.(activeTodo) }, t('calendar.todo.restore'))
-              : null,
-            readOnly
-              ? null
-              : h(TextButton, { tone: 'primary', disabled: busy || title.trim() === '' || dateValue === '', onClick: submit },
-                h(CheckIcon, { size: 14 }), t('calendar.todo.save')),
+            h('div', { className: 'wc-todo-footer-actions' },
+              activeTodo !== undefined && activeTodo.state === 'open'
+                ? h(TextButton, { disabled: busy, onClick: () => onArchive?.(activeTodo) }, h(CheckIcon, { size: 14 }), t('calendar.todo.archive'))
+                : null,
+              isArchived
+                ? h(TextButton, { disabled: busy, onClick: () => onRestore?.(activeTodo) }, t('calendar.todo.restore'))
+                : null,
+              readOnly
+                ? null
+                : h(TextButton, { tone: 'primary', disabled: busy || title.trim() === '' || dateValue === '', onClick: submit },
+                  h(CheckIcon, { size: 14 }), t('calendar.todo.save')),
+            ),
           ),
         )
       }
@@ -464,9 +462,10 @@
       function CalendarPanel(props) {
         const {
           useWorkspaces, useSessions, t,
-        openTask, openVscode, archiveWorkspace, restoreWorkspace, syncWorkspace, syncStart, refresh, selectCalendar,
+        openTask, openVscode, refresh, selectCalendar,
         startSession, assignBranch, retryPrepare, deleteTask, taskDeleteInfo,
-        pickDirectory, todoSave, todoMove, todoDelete, todoArchive, todoRestore, todoSync, todoConvert, todoResolveConflict, retryReview,
+        todoSave, todoMove, todoDelete, todoArchive, todoRestore, todoSync, todoResolveConflict, retryReview,
+        archiveTaskSession, restoreTaskSession,
         } = props
         const calendar = useStore(stateStore)
         const selection = useStore(selectionStore)
@@ -474,8 +473,6 @@
         const sessionList = useSessions(snapshot => snapshot)
         const [month, setMonth] = React.useState(() => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), 1) })
         const [filter, setFilter] = React.useState('unarchived')
-        const [busy, setBusy] = React.useState(null)
-        const [syncPending, setSyncPending] = React.useState(false)
         const [deleteTarget, setDeleteTarget] = React.useState(null)
         const [todoEditor, setTodoEditor] = React.useState(null)
         const [todoBusy, setTodoBusy] = React.useState(false)
@@ -497,7 +494,7 @@
         if (selectedHost !== undefined) lastDrawerHostRef.current = selectedHost
         const drawerHost = selectedHost ?? lastDrawerHostRef.current
         const syncTasks = (selectedHost?.background ?? []).filter(task => task.kind === 'sync' && (task.status === 'queued' || task.status === 'running'))
-        const syncing = syncPending || syncTasks.length > 0
+        const syncing = syncTasks.length > 0
         const syncTask = syncTasks[0]
         React.useEffect(() => {
           if (selection.workspaceId !== null && calendar.data !== null && selectedHost === undefined) {
@@ -608,42 +605,17 @@
             setTodoError(t('calendar.todo.restoreFailed', { message: error instanceof Error ? error.message : String(error) }))
           } finally { setTodoBusy(false) }
         }
+        const archiveTask = sessionId => {
+          void archiveTaskSession(sessionId).then(() => refresh()).catch(error => showError(error))
+        }
+        const restoreTask = sessionId => {
+          void restoreTaskSession(sessionId).then(() => refresh()).catch(error => showError(error))
+        }
         const openTodoWorkspace = workspaceId => {
           if (workspaceId === undefined || workspaceId === null || workspaceId === '') return
           if (!hostById.has(workspaceId)) return
           setTodoEditor(null)
           selectionStore.set({ workspaceId })
-        }
-        const convertTodoEditor = async (todo, kind) => {
-          if (todo === undefined || todo === null) return
-          let target
-          try { target = await pickDirectory?.() } catch (error) { setTodoError(error instanceof Error ? error.message : String(error)); return }
-          if (target === undefined || target === null || target === '') return
-          setTodoBusy(true)
-          setTodoError(null)
-          const requestId = newRequestId()
-          try {
-            const submit = initialize => todoConvert({
-              id: todo.id,
-              kind,
-              path: target,
-              initialize: initialize === true,
-              revision: todo.revision,
-              requestId,
-              conversionId: requestId,
-            })
-            try {
-              await submit(false)
-            } catch (error) {
-              if (String(error?.code ?? '').endsWith('not_git_repo') && window.confirm(t('calendar.todo.convertInitConfirm'))) await submit(true)
-              else throw error
-            }
-            setTodoEditor(null)
-            notify(t('calendar.todo.convertDone'))
-            await refresh()
-          } catch (error) {
-            setTodoError(t('calendar.todo.convertFailed', { message: error instanceof Error ? error.message : String(error) }))
-          } finally { setTodoBusy(false) }
         }
         const runTodoSync = async () => {
           if (todoSyncBusy) return
@@ -729,37 +701,8 @@
               drawerHost.pathMissing ? h('div', { className: 'wc-banner wc-banner-error' }, t('calendar.drawer.pathMissing')) : null,
               drawerHost.repo?.error ? h('div', { className: 'wc-banner wc-banner-error' }, t('calendar.drawer.repoError', { message: drawerHost.repo.error })) : null,
             ),
-            h('div', { className: 'wc-drawer-actions' },
+            h('div', { className: 'wc-drawer-actions wc-drawer-actions-end' },
               h(TextButton, { tone: 'primary', onClick: () => { startSession(drawerHost.workspaceId); void refresh() } }, h(PlusIcon, { size: 14 }), t('calendar.drawer.newTask')),
-              h(TextButton, { tone: 'default', onClick: () => { void openVscode({ workspaceId: drawerHost.workspaceId }).then(() => notify(t('toast.vscodeOpened'))).catch(error => { if (error?.code === 'vscode-not-installed') vscodeMissingStore.set({ open: true, message: error.message }); else showError(error, `${t('toast.vscodeFailed')}: `) }) } }, h(VscodeIcon, { size: 14 }), t('calendar.drawer.openVscode')),
-              drawerHost.lifecycle === 'archived'
-                ? null
-                : h(TextButton, {
-                  tone: 'default', disabled: busy === 'archive',
-                  onClick: () => {
-                    const archived = drawerHost.archivedAt !== undefined && drawerHost.archivedAt !== null
-                    setBusy('archive')
-                    void (archived ? restoreWorkspace(drawerHost.workspaceId) : archiveWorkspace(drawerHost.workspaceId)).then(result => {
-                      if (result.failures?.length > 0) notify(t(archived ? 'toast.restoreFailed' : 'toast.archiveFailed', { n: result.failures.length }), 'error')
-                      else notify(t(archived ? 'toast.restored' : 'workspace.hiddenToast'))
-                      void refresh()
-                    }).catch(error => showError(error)).finally(() => setBusy(null))
-                  },
-                }, h(ArchiveIcon, { size: 14 }), t(drawerHost.archivedAt ? 'calendar.drawer.restore' : 'workspace.hide')),
-              h(TextButton, {
-                tone: 'default', disabled: syncing,
-                onClick: () => {
-                  setSyncPending(true)
-                  window.setTimeout(() => setSyncPending(false), 6_000)
-                  void syncStart(drawerHost.workspaceId).then(result => {
-                    notify(result?.alreadyRunning ? t('toast.syncAlreadyRunning') : t('toast.syncStarted'))
-                    void refresh()
-                  }).catch(error => {
-                    setSyncPending(false)
-                    showError(error, `${t('toast.syncFailed')}: `)
-                  })
-                },
-              }, syncing ? h(Spinner, { size: 14 }) : h(SyncIcon, { size: 14 }), syncing ? t('calendar.drawer.syncing') : t('calendar.drawer.sync')),
             ),
             syncing ? h('div', { className: 'wc-drawer-sync-progress' },
               h('div', { className: 'wc-progress' },
@@ -801,6 +744,8 @@
                     sessionId,
                     title: task.title || sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
                   }),
+                  onArchive: archiveTask,
+                  onRestore: restoreTask,
                 })),
             )
         ) : null
@@ -961,7 +906,6 @@
             onClose: () => { if (!todoBusy) setTodoEditor(null) },
             onSave: draft => { void saveTodoEditor(draft) },
             onDelete: todo => { void removeTodoEditor(todo) },
-            onConvert: kind => { void convertTodoEditor(todoEditor?.todo, kind) },
             onArchive: todo => { void archiveTodoEditor(todo) },
             onRestore: todo => { void restoreTodoEditor(todo) },
             onOpenWorkspace: workspaceId => { openTodoWorkspace(workspaceId) },
