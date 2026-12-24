@@ -490,7 +490,7 @@
           promoteWorkspace, demoteWorkspace, linkWorkspace, cloudRepos,
           deleteTask, cleanupWorkspace, deleteCloudWorkspace, taskDeleteInfo,
           pickDirectory, inspectPath, prepareIntent, retryPrepare,
-          completeTask, archiveTaskFinal, archiveWorkspaceFinal, previewArchiveTask, previewArchiveWorkspace,
+          archiveTaskFinal, archiveWorkspaceFinal, previewArchiveTask, previewArchiveWorkspace,
           setWorkspaceAutoReview, enableTaskBranches, retryReview,
         } = props
         // A replacing occupant of a single slot does not own the shipped entry's
@@ -608,23 +608,6 @@
               }
             }
             await go(false)
-          })
-        }
-        const runCompleteTask = async sessionId => {
-          await runAction(`complete:${sessionId}`, async () => {
-            try {
-              const preview = await completeTask(sessionId, { dryRun: true })
-              if (preview?.dirty && !window.confirm(t('task.completeDirty', { files: (preview.files ?? []).slice(0, 12).join(', ') }))) return
-              const result = await completeTask(sessionId, {
-                confirmDirty: true,
-                commitPlanToken: preview?.commitPlanToken,
-                requestId: newRequestId(),
-              })
-              if (result?.alreadyCompleted) notify(t('task.completedAlreadyToast'))
-              else if (result?.reviewError) notify(t('task.completedNoReviewToast', { message: result.reviewError }), 'error')
-              else notify(t('task.completedToast'))
-              void refresh()
-            } catch (error) { showError(error) }
           })
         }
         const runRetryReview = async sessionId => {
@@ -842,14 +825,7 @@
                 label: t('task.menu'),
                 className: 'wc-icon-btn',
               }),
-              trackedTask && taskPhase === 'active' && !archived
-                ? h(IconButton, {
-                  label: t('task.complete'),
-                  disabled: busy === `complete:${sessionId}` || preparing,
-                  onClick: () => { void runCompleteTask(sessionId) },
-                }, h(CheckIcon, { size: 15 }))
-                : null,
-              trackedTask && taskPhase === 'completed' && !archived
+              trackedTask && !archived
                 ? h(IconButton, {
                   label: t('task.archiveFinal'),
                   disabled: busy === `archiveFinal:${sessionId}`,

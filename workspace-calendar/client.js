@@ -172,13 +172,6 @@
           const syncStart = workspaceId => api('sync-start', { workspaceId })
           const cancelBackgroundTask = taskId => api('background-cancel', { taskId })
           const retryPrepare = sessionId => api('prepare-retry', { sessionId })
-          const completeTask = (sessionId, options = {}) => postApi('complete-task', {
-            sessionId,
-            ...(options.dryRun === true ? { dryRun: true } : {}),
-            ...(options.confirmDirty === true ? { confirmDirty: true } : {}),
-            ...(typeof options.commitPlanToken === 'string' && options.commitPlanToken !== '' ? { commitPlanToken: options.commitPlanToken } : {}),
-            ...(typeof options.requestId === 'string' && options.requestId !== '' ? { requestId: options.requestId } : {}),
-          })
           const archiveTaskFinal = (sessionId, options = {}) => postApi('archive-task-final', {
             sessionId,
             ...(options.discardUnmerged === true ? { discardUnmerged: true } : {}),
@@ -320,7 +313,6 @@
             refresh,
             assignBranch,
             retryPrepare,
-            completeTask,
             archiveTaskFinal,
             archiveWorkspaceFinal,
             previewArchiveTask,

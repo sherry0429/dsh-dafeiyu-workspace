@@ -236,7 +236,7 @@
             task.reviewError && task.phase === 'completed'
               ? h(TextButton, { tone: 'default', onClick: () => onRetryReview?.(task.sessionId) }, t('task.reviewRetryCreate'))
               : null,
-            task.phase === 'completed' && !task.archived
+            !task.archived
               ? h(TextButton, { tone: 'default', disabled: preparing, onClick: () => onFinalize?.(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('task.archiveFinal'))
               : null,
             task.archived
