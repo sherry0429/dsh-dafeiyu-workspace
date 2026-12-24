@@ -153,7 +153,7 @@
         <span class="brand-version">v2.2.6</span>
       </a>
       <div class="nav-links">
-        <a href="#voyage">夜航</a>
+        <a href="#voyage">演示</a>
         <a href="#film">宣传片</a>
         <a href="#features">功能</a>
         <a href="#how">怎么用</a>
@@ -178,7 +178,7 @@
     <div class="mobile-menu" id="mobile-menu" hidden>
       <div class="wrap mobile-menu-inner">
         <a class="mobile-lang" href="en/" data-lang-switch="en" hreflang="en" lang="en">English</a>
-        <a href="#voyage">夜航</a>
+        <a href="#voyage">演示</a>
         <a href="#film">宣传片</a>
         <a href="#features">功能</a>
         <a href="#how">怎么用</a>
@@ -199,7 +199,7 @@
           <p class="lead">AI 让抵达变快了，也让“下一站”变得模糊。把每个念头点成一盏灯：记进日历，需要动手时系上工作区，经 GitHub 云端带往另一台电脑。Agent 在远处忙碌，你仍知道船头朝向哪里。</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#start">安装插件</a>
-            <a class="btn btn-ghost" href="#voyage">看一段夜航</a>
+            <a class="btn btn-ghost" href="#voyage">看一段演示</a>
           </div>
           <p class="hero-note">DeepSeek Harness 插件，需要桌面版与 Git。云端同步需配置 GitHub Token。</p>
           <ul class="pillars" aria-label="三个核心功能">
@@ -255,81 +255,83 @@
 
     <section class="voyage" id="voyage">
 <style>
-.voyage{padding:72px 20px;background:#071226;color:#e8edf7}
-.voyage .in{max-width:980px;margin:auto}
-.voyage h2{font-family:"Songti SC","Noto Serif SC",serif;font-size:clamp(26px,4vw,40px);color:#f3ead2;margin:0 0 14px}
-.voyage p{line-height:1.9;max-width:40em;color:#b9c6de}
-.voyage figure{margin:28px 0 0}
-.voyage figcaption{display:flex;flex-wrap:wrap;gap:6px 16px;padding:12px 2px;min-height:3.6em;line-height:1.7}
-.voyage figcaption b{color:#ffd98a}
-.voyage canvas{display:block;width:100%;height:clamp(230px,34vw,320px);border-radius:18px}
-.voyage button{margin-top:12px;padding:8px 18px;border:1px solid #6d7fa6;border-radius:99px;background:none;color:inherit;cursor:pointer}
+.voyage{padding:32px 20px;background:#050d18;color:#e8edf7}
+.voyage .in{max-width:1080px;margin:auto}
+.voyage h2{margin:0 0 16px;color:#f3ead2;font-size:clamp(24px,3vw,34px)}
+.stage{position:relative;display:grid;grid-template-columns:1.5fr 1fr;gap:16px;height:clamp(440px,calc(100vh - 230px),600px)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.side{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0}
+.term,.todo{background:#010803;border:1px solid #1e6b3a;border-radius:10px;padding:14px;font:14px/1.9 ui-monospace,Consolas,monospace;color:#57f28a}
+.term{flex:1;box-shadow:inset 0 0 40px #0f4a2455}
+.term div:before{content:"> ";opacity:.5}
+.todo{height:45%;overflow:auto;color:#ffd98a;border-color:#6b5a2a}
+.todo ul{margin:4px 0 0;padding:0;list-style:none}
+.veil{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:#02060ccc;border-radius:12px}
+.veil[hidden]{display:none}
+.veil button,.again{padding:14px 34px;border:0;border-radius:99px;background:#ffd98a;color:#171102;font-size:17px;font-weight:700;cursor:pointer}
+.again{padding:6px 16px;font-size:13px;margin-top:10px}
+@media(max-width:760px){.stage{grid-template-columns:1fr;grid-template-rows:300px auto;height:auto}.term{min-height:130px}.todo{height:170px}}
 </style>
 <div class="in">
-<h2>灯火太快熄灭时，你还认得方向吗？</h2>
-<p>从前做事，像夜里划一只小船：朝一盏灯去，抵达，再寻下一盏。如今 Agent 替你掠过水面，眨眼间灯都灭了，活干完了，人却停在黑暗里。换一台电脑，更像换了一片海。</p>
-<figure><canvas data-voyage="0" role="img" aria-label="没有航图：小船点亮一盏灯后，其余灯火被一阵风扫灭，小船在黑暗中打转"></canvas><figcaption><b>只有灯火</b><span></span></figcaption></figure>
-<figure><canvas data-voyage="1" role="img" aria-label="有大肥鱼：完成的灯升为星星，下一盏灯被航线指引，换海后星图随行"></canvas><figcaption><b>带上大肥鱼</b><span></span></figcaption></figure>
-<button type="button" data-voyage-toggle>暂停动画</button>
+<h2>灯都灭了之后，你看向哪里？</h2>
+<div class="stage">
+<div class="scope" role="img" aria-label="雷达视角的小船和周围代表待办的灯光"></div>
+<div class="side"><div class="term" aria-live="off"><div></div><div></div><div></div></div><div class="todo">TODO LIST<ul></ul></div></div>
+<canvas aria-hidden="true"></canvas>
+<div class="veil" hidden><button type="button">使用此插件</button></div>
+</div>
+<button type="button" class="again">从头演示</button>
 </div>
 <script>
 (function(){
-var T=20,box=document.getElementById('voyage'),cs=[].slice.call(box.querySelectorAll('canvas')),btn=box.querySelector('[data-voyage-toggle]');
-var still=matchMedia('(prefers-reduced-motion: reduce)').matches,paused=still,seen=true,t=still?10:0,last=0;
-var L=[[.34,.66,'整理清单'],[.57,.56,'写说明'],[.80,.68,'一个灵感'],[.91,.52,'修问题']];
-var TXT=[['朝着眼前的灯划去。','Agent 出手，四周的灯一齐熄灭。','任务完成了，下一站呢？','换一片海，连来路也看不见。'],
-['朝着眼前的灯划去。','完成的灯升成星，下一盏依然亮着。','沿航线前行；未系工作区的灵感，也有它的光。','换一片海，星图随云而来。']];
-function ease(a,b,x){x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)}
-function mix(a,b,k){return a+(b-a)*k}
-function glow(c,x,y,r,a,col){if(a<=0)return;var g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba('+col+','+a+')');g.addColorStop(1,'rgba('+col+',0)');c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
-function sprite(c,x,y,a,i,label,hollow){
- glow(c,x,y,34,.65*a,'255,214,130');
- for(var k=0;k<3;k++){var p=t*1.6+k*2.1+i;glow(c,x+Math.cos(p)*15,y+Math.sin(p*1.3)*9,4,a,'190,255,225')}
- c.globalAlpha=Math.max(.12,a);c.strokeStyle=c.fillStyle='#fff3cf';c.beginPath();c.arc(x,y,4,0,7);hollow?c.stroke():c.fill();
- if(a>.3){c.textAlign='center';c.font='12px sans-serif';c.fillText(label,x,y-22)}c.globalAlpha=1}
-function boat(c,x,y,tilt){
- c.save();c.translate(x,y);c.rotate(tilt);
- glow(c,-24,-30,38,.6,'255,190,100');
- c.strokeStyle='#b98a5b';c.lineWidth=2;c.beginPath();c.moveTo(-30,0);c.lineTo(-30,-30);c.lineTo(-23,-32);c.stroke();
- c.fillStyle='#ffd98a';c.fillRect(-27,-33,7,9);
- c.fillStyle='#1b2036';c.beginPath();c.arc(2,-17,6,0,7);c.fill();c.beginPath();c.moveTo(-8,0);c.quadraticCurveTo(2,-22,13,0);c.fill();
- var g=c.createLinearGradient(0,-4,0,16);g.addColorStop(0,'#b47a48');g.addColorStop(1,'#4e2f1d');c.fillStyle=g;
- c.beginPath();c.moveTo(-46,-6);c.quadraticCurveTo(0,7,48,-9);c.quadraticCurveTo(32,17,0,16);c.quadraticCurveTo(-32,16,-46,-6);c.fill();
- c.strokeStyle='rgba(255,220,170,.35)';c.lineWidth=1;c.beginPath();c.moveTo(-38,2);c.quadraticCurveTo(0,13,38,0);c.stroke();c.restore()}
-function draw(cv){
- var c=cv.getContext('2d'),d=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight,m=+cv.dataset.voyage;
- if(cv.width!==Math.round(w*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
- c.setTransform(d,0,0,d,0,0);
- var sea=ease(13.5,15,t),g=c.createLinearGradient(0,0,0,h);
- g.addColorStop(0,sea>.5?'#160f33':'#0a1a3a');g.addColorStop(.52,sea>.5?'#35285a':'#1d3560');g.addColorStop(.53,'#0c2140');g.addColorStop(1,'#040b18');
- c.fillStyle=g;c.fillRect(0,0,w,h);
- for(var i=0;i<46;i++){c.fillStyle='rgba(230,238,255,'+(.25+.2*Math.sin(t*2+i))+')';c.fillRect((i*137.5)%w,(i*53)%(h*.45),1.4,1.4)}
- var mx=sea>.5?w*.2:w*.86;glow(c,mx,h*.17,46,.35,'243,234,210');c.fillStyle='#f3ead2';c.beginPath();c.arc(mx,h*.17,13,0,7);c.fill();
- for(var r=0;r<7;r++){c.strokeStyle='rgba(140,180,235,'+(.2-r*.02)+')';c.beginPath();var yy=h*(.58+r*.065);for(var x=0;x<=w;x+=8){var v=yy+Math.sin(x*.03+t*1.4+r*2)*(2+r*.6);x?c.lineTo(x,v):c.moveTo(x,v)}c.stroke()}
- var wipe=ease(6,8,t),back=ease(14.5,16.5,t);
- var bx=mix(.10,L[0][0],ease(.5,5.5,t)),by=.77;
- if(m){bx=mix(bx,L[1][0],ease(9,13,t));bx=mix(bx,.68,ease(16.5,20,t))}else{bx+=Math.sin(t*.7)*.04*ease(8,10,t)}
- L.forEach(function(l,i){
-  var x=l[0]*w,y=l[1]*h+Math.sin(t*1.5+i*2)*4,a=1;
-  if(i===0){var up=ease(5.5,7.5,t);
-   if(m){var sx=w*.3,sy=h*.2;sprite(c,mix(x,sx,up),mix(y,sy,up),1-up*.6,i,up<.5?l[2]:'')}
-   else sprite(c,x,y,1-ease(5.8,7,t),i,l[2]);return}
-  if(!m)a=1-ease(6+i*.4,6.8+i*.4,t);
-  else{a=mix(1,i===1?1:.45,wipe);if(i===1)a*=1-ease(13,14,t)*(1-back);y=mix(y,h*.2,sea*(1-back))}
-  sprite(c,x,y,a,i,l[2],m&&i===2)});
- if(m){var route=ease(7.5,9,t)*(1-ease(13,13.6,t));
-  if(route>0){c.setLineDash([3,7]);c.strokeStyle='rgba(255,217,138,'+route+')';c.beginPath();c.moveTo(bx*w+48,by*h-4);c.quadraticCurveTo((bx*w+L[1][0]*w)/2,h*.8,L[1][0]*w,L[1][1]*h+8);c.stroke();c.setLineDash([])}
-  if(sea>0){c.strokeStyle='rgba(159,232,208,'+.5*sea*(1-back*.7)+')';c.beginPath();c.moveTo(w*.3,h*.2);for(var j=1;j<4;j++)c.lineTo(L[j][0]*w,h*(j===2?.26:.18));c.stroke()}}
- if(wipe>0&&wipe<1){var wx=mix(-.2,1.2,wipe)*w;for(var s=0;s<5;s++)glow(c,wx-s*30,h*(.55+.04*Math.sin(s*2)),40-s*5,.4-s*.06,'150,210,255')}
- boat(c,bx*w,by*h+Math.sin(t*2)*3,Math.sin(t*1.7)*.05);
- if(!m&&t>9){c.fillStyle='#dbe4f7';c.font='22px serif';c.fillText('？',bx*w+4,by*h-42)}
- var cap=cv.parentNode.querySelector('span'),s2=TXT[m][t<6?0:t<9?1:t<13.5?2:3];if(cap.textContent!==s2)cap.textContent=s2}
-function frame(now){var dt=Math.min(.05,(now-last)/1000);last=now;if(!paused&&seen){t=(t+dt)%T;cs.forEach(draw)}requestAnimationFrame(frame)}
-function label(){btn.textContent=paused?'播放动画':'暂停动画'}
-btn.onclick=function(){paused=!paused;label()};
-addEventListener('resize',function(){cs.forEach(draw)});
-if(window.IntersectionObserver)new IntersectionObserver(function(e){seen=e[0].isIntersecting}).observe(box);
-label();cs.forEach(draw);requestAnimationFrame(frame)})();
+var box=document.getElementById('voyage'),st=box.querySelector('.stage'),cv=st.querySelector('canvas'),c=cv.getContext('2d'),
+scope=st.querySelector('.scope'),line=st.querySelectorAll('.term div'),ul=st.querySelector('ul'),todo=st.querySelector('.todo'),veil=st.querySelector('.veil');
+var mode=0,t=0,last=0,seen=false,count=-1,still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var near=[[20,.36],[75,.5],[130,.3],[170,.52],[215,.42],[265,.54],[305,.33],[345,.5]];
+var far=[[35,.9,'整理发布清单'],[110,.82,'写使用文档'],[190,.94,'回复用户反馈'],[250,.84,'记下一个灵感'],[325,.92,'规划下个版本']];
+function reset(m){mode=m;t=still?11:0;count=-1;ul.innerHTML='';veil.hidden=true;todo.style.visibility=m?'visible':'hidden'}
+veil.firstChild.onclick=function(){reset(1)};
+box.querySelector('.again').onclick=function(){reset(0)};
+function type(i,s,at){var v=s.slice(0,Math.max(0,Math.floor((t-at)*12)));if(line[i].textContent!==v)line[i].textContent=v;line[i].style.visibility=v?'visible':'hidden'}
+function glow(x,y,r,col){var g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,'transparent');c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
+function dot(x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,7);c.fill()}
+function draw(){
+ var d=devicePixelRatio||1,b=st.getBoundingClientRect(),w=b.width,h=b.height;
+ if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+ c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,w,h);
+ var s=scope.getBoundingClientRect(),cx=s.left-b.left+s.width/2,cy=s.top-b.top+s.height/2,R=Math.min(s.width,s.height)/2-8;
+ function at(p){var a=p[0]*Math.PI/180;return[cx+Math.cos(a)*p[1]*R,cy+Math.sin(a)*p[1]*R]}
+ c.strokeStyle='rgba(87,242,138,.18)';c.lineWidth=1;
+ [.33,.66,1].forEach(function(k){c.beginPath();c.arc(cx,cy,R*k,0,7);c.stroke()});
+ c.beginPath();c.moveTo(cx-R,cy);c.lineTo(cx+R,cy);c.moveTo(cx,cy-R);c.lineTo(cx,cy+R);c.stroke();
+ var sw=t*1.3;for(var k=0;k<24;k++){c.fillStyle='rgba(87,242,138,'+(.09*(1-k/24))+')';c.beginPath();c.moveTo(cx,cy);c.arc(cx,cy,R,sw-(k+1)*.035,sw-k*.035);c.fill()}
+ var a=line[1].getBoundingClientRect(),ox=a.left-b.left+40,oy=a.top-b.top+a.height/2;
+ near.forEach(function(p,i){
+  var born=1.8+i*.3,hit=6.3+i*.16,q=at(p);if(t<born)return;
+  for(var j=0;j<5;j++){var u=(t-(hit-.7)-j*.07)/.5;if(u>0&&u<1){var x=ox+(q[0]-ox)*u,y=oy+(q[1]-oy)*u+(j-2)*7*(1-u);
+    c.strokeStyle='#8dffb0';c.lineWidth=2.5;c.beginPath();c.moveTo(x,y);c.lineTo(x+(ox-q[0])*.05,y+(oy-q[1])*.05);c.stroke()}}
+  if(t<hit){var r=20+Math.sin(t*3+i)*3;glow(q[0],q[1],r,'rgba(255,214,130,.75)');dot(q[0],q[1],3.5,'#fff3cf')}
+  else{var e=t-hit;if(e<.45){c.strokeStyle='rgba(255,230,170,'+(1-e/.45)+')';c.beginPath();c.arc(q[0],q[1],6+e*60,0,7);c.stroke()}dot(q[0],q[1],2,'#2b3a4a')}});
+ var n=0;
+ if(mode)far.forEach(function(p,i){if(t<4+i*.25)return;n++;var q=at(p);glow(q[0],q[1],18+Math.sin(t*2+i)*3,'rgba(150,225,255,.7)');dot(q[0],q[1],3,'#e4f7ff')});
+ if(n!==count){count=n;ul.innerHTML=far.slice(0,n).map(function(p){return'<li>[ ] '+p[2]+'</li>'}).join('')}
+ var bob=Math.sin(t*2)*2;
+ c.save();c.translate(cx,cy+bob);
+ glow(0,0,46,'rgba(255,180,90,.3)');
+ var g=c.createLinearGradient(-18,0,18,0);g.addColorStop(0,'#6b4126');g.addColorStop(.5,'#c08a55');g.addColorStop(1,'#6b4126');
+ c.fillStyle=g;c.beginPath();c.moveTo(0,-38);c.bezierCurveTo(24,-18,22,20,12,32);c.lineTo(-12,32);c.bezierCurveTo(-22,20,-24,-18,0,-38);c.fill();
+ c.strokeStyle='#3d2414';c.lineWidth=2;c.stroke();
+ [-14,16].forEach(function(y){c.beginPath();c.moveTo(-15,y);c.lineTo(15,y);c.stroke()});
+ dot(0,4,11,'#3f5f8f');dot(0,1,7,'#1b2036');dot(0,25,4,'#ffd98a');
+ if(t>7.8){var pop=Math.min(1,(t-7.8)*4);c.font='bold '+(40*pop)+'px sans-serif';c.textAlign='center';c.fillStyle=mode?'#ffd98a':'#fff';c.fillText(mode?'！':'？',0,-46)}
+ c.restore();
+ if(mode&&t>8.4){var q=at(far[1]),u=Math.min(1,(t-8.4)/1.2);c.setLineDash([6,7]);c.lineDashOffset=-t*26;c.strokeStyle='#ffd98a';c.lineWidth=2;c.beginPath();c.moveTo(cx,cy+bob);c.lineTo(cx+(q[0]-cx)*u,cy+(q[1]-cy)*u);c.stroke();c.setLineDash([]);
+  if(u===1){c.strokeStyle='#ffd98a';c.beginPath();c.arc(q[0],q[1],12+(t*14)%12,0,7);c.stroke()}}
+ type(0,'我今天要做什么？',.3);type(1,'Agent：我来做！',4.8);type(2,mode?'接下来我该看看这些了':'接下来我干嘛？',8.8);
+ if(!mode&&t>10.2)veil.hidden=false}
+function frame(now){var dt=Math.min(.05,(now-last)/1000);last=now;if(seen){if(!still)t+=dt;draw()}requestAnimationFrame(frame)}
+new IntersectionObserver(function(e){seen=e[0].isIntersecting},{threshold:.25}).observe(st);
+reset(0);requestAnimationFrame(frame)})();
 </script>
 </section>
 
@@ -552,7 +554,7 @@ label();cs.forEach(draw);requestAnimationFrame(frame)})();
       </div>
       <div class="footer-col">
         <h3>页面</h3>
-        <a href="#voyage">夜航</a>
+        <a href="#voyage">演示</a>
         <a href="#film">宣传片</a>
         <a href="#features">功能</a>
         <a href="#how">怎么用</a>
@@ -585,5 +587,28 @@ label();cs.forEach(draw);requestAnimationFrame(frame)})();
   </a>
 
   <script src="app.js" defer></script>
+<style>
+@media(min-width:900px) and (pointer:fine){html{scroll-behavior:auto!important}main>section{min-height:calc(100vh - var(--hh,70px));display:flex;flex-direction:column;justify-content:center;box-sizing:border-box}main>section>div{width:100%}}
+main,.site-footer{transition:opacity .35s ease}
+.turning main,.turning .site-footer{opacity:0}
+</style>
+<script>
+(function(){
+var mq=matchMedia('(min-width:900px) and (pointer:fine)'),busy=false,lastWheel=0,root=document.documentElement;
+function head(){var e=document.querySelector('.site-header');return e?e.offsetHeight:0}
+function fit(){var hh=head(),view=innerHeight-hh;root.style.setProperty('--hh',hh+'px');
+ document.querySelectorAll('main>section>div').forEach(function(d){d.style.zoom='';if(!mq.matches||!d.offsetHeight)return;var k=(view-48)/d.offsetHeight;if(k<1)d.style.zoom=Math.max(.7,k)})}
+function stops(){var hh=head(),view=innerHeight-hh,max=root.scrollHeight-innerHeight,out=[0];
+ document.querySelectorAll('main>section,.site-footer').forEach(function(s){var r=s.getBoundingClientRect(),top=r.top+scrollY-hh;
+  for(var y=top;;y+=view){out.push(Math.round(Math.max(0,Math.min(y,max))));if(y+view>=top+r.height-8)break}});
+ return out.sort(function(a,b){return a-b})}
+function go(dir){var y=scrollY,list=stops(),next=dir>0?list.find(function(v){return v>y+8}):list.filter(function(v){return v<y-8}).pop();
+ if(next===undefined)return;busy=true;root.classList.add('turning');
+ setTimeout(function(){scrollTo({top:next,behavior:'instant'});root.classList.remove('turning');setTimeout(function(){busy=false},400)},350)}
+addEventListener('wheel',function(e){if(!mq.matches||e.ctrlKey)return;e.preventDefault();var now=Date.now(),fresh=now-lastWheel>180;lastWheel=now;if(!busy&&fresh&&Math.abs(e.deltaY)>4)go(e.deltaY>0?1:-1)},{passive:false});
+addEventListener('keydown',function(e){if(!mq.matches||e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|BUTTON|SUMMARY|VIDEO|SELECT/.test(e.target.tagName))return;
+ var dir=e.key==='PageDown'||(e.key===' '&&!e.shiftKey)?1:e.key==='PageUp'||(e.key===' '&&e.shiftKey)?-1:0;if(!dir)return;e.preventDefault();if(!busy)go(dir)});
+addEventListener('load',fit);addEventListener('resize',fit);fit()})();
+</script>
 </body>
 </html>
