@@ -150,6 +150,20 @@
             ctx.layout.selectPanel(null)
             ctx.uiWorkspace.openSession(sessionId)
           }
+          const archiveTaskSession = async sessionId => {
+            if (temporaryRestoredSessionId === sessionId) {
+              temporaryRestoredSessionId = null
+              temporaryRestoreStore.set(null)
+            }
+            await ctx.workspaces.archiveSession(sessionId, { stopActivity: true })
+          }
+          const restoreTaskSession = async sessionId => {
+            if (temporaryRestoredSessionId === sessionId) {
+              temporaryRestoredSessionId = null
+              temporaryRestoreStore.set(null)
+            }
+            await ctx.workspaces.unarchiveSession(sessionId)
+          }
 
           ctx.effect(() => {
             const sessions = ctx.sessions?.list
@@ -166,8 +180,6 @@
           }
           const assignBranch = async (sessionId, branch) => api('branch', { sessionId, branch })
           const archiveWorkspace = async workspaceId => api('archive', { workspaceId })
-          const restoreWorkspace = async workspaceId => api('restore', { workspaceId })
-          const syncWorkspace = async workspaceId => api('sync', { workspaceId })
           const syncStart = workspaceId => api('sync-start', { workspaceId })
           const cancelBackgroundTask = taskId => api('background-cancel', { taskId })
           const retryPrepare = sessionId => api('prepare-retry', { sessionId })
@@ -185,7 +197,6 @@
           const todoArchive = input => postApi('todo-archive', input)
           const todoRestore = input => postApi('todo-restore', input)
           const todoSync = requestId => postApi('todo-sync', typeof requestId === 'string' && requestId !== '' ? { requestId } : {})
-          const todoConvert = input => postApi('todo-convert', input)
           const todoResolveConflict = input => postApi('todo-resolve-conflict', {
             ...(input ?? {}),
             requestId: typeof input?.requestId === 'string' && input.requestId !== '' ? input.requestId : newRequestId(),
@@ -291,7 +302,6 @@
             cleanupWorkspace,
             deleteCloudWorkspace,
             taskDeleteInfo,
-            syncWorkspace,
             syncStart,
             openVscode,
             selectCalendar,
@@ -382,10 +392,6 @@
             inject: () => ({
               openTask,
               openVscode,
-              archiveWorkspace,
-              restoreWorkspace,
-              syncWorkspace,
-              syncStart,
               assignBranch,
               retryPrepare,
               refresh,
@@ -393,14 +399,14 @@
               startSession: workspaceId => { ctx.uiWorkspace.startSession(workspaceId) },
               deleteTask,
               taskDeleteInfo,
-              pickDirectory,
+              archiveTaskSession,
+              restoreTaskSession,
               todoSave,
               todoMove,
               todoDelete,
               todoArchive,
               todoRestore,
               todoSync,
-              todoConvert,
               todoResolveConflict,
               retryReview,
             }),
