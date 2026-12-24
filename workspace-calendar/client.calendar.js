@@ -302,6 +302,7 @@
       function TodoDialog({ t, open, date, todo, error, busy, workspaces, onClose, onSave, onDelete, onConvert, onArchive, onRestore, onOpenWorkspace }) {
         const [title, setTitle] = React.useState('')
         const [description, setDescription] = React.useState('')
+        const [dateValue, setDateValue] = React.useState('')
         const [workspaceKey, setWorkspaceKey] = React.useState('')
         const lastTarget = React.useRef({ todo, date })
         React.useEffect(() => {
@@ -311,8 +312,9 @@
           if (!open) return
           setTitle(todo?.title ?? '')
           setDescription(todo?.description ?? '')
+          setDateValue(todo?.date ?? date ?? '')
           setWorkspaceKey(todoWorkspaceLinkKey(todo?.workspaceLink, todo?.resolvedWorkspaceId, workspaces))
-        }, [open, todo?.id, todo?.revision, todo?.resolvedWorkspaceId, todo?.workspaceLink?.workspaceKey, todo?.workspaceLink?.workspaceId, workspaces])
+        }, [open, todo?.id, todo?.revision, todo?.date, date, todo?.resolvedWorkspaceId, todo?.workspaceLink?.workspaceKey, todo?.workspaceLink?.workspaceId, workspaces])
         const activeTodo = open ? todo : lastTarget.current.todo
         const activeDate = open ? date : lastTarget.current.date
         const isConverted = activeTodo?.state === 'converted'
@@ -352,7 +354,7 @@
             ...(activeTodo?.id === undefined ? {} : { id: activeTodo.id, revision: activeTodo.revision }),
             title: title.trim(),
             description,
-            date: displayDate,
+            date: dateValue || displayDate,
             workspaceLink: selectedLink,
           })
         }
@@ -413,9 +415,20 @@
               ),
               h('div', { className: 'wc-todo-workspace-hint' }, t('calendar.todo.workspaceHint')),
             ),
-            h('div', { className: 'wc-todo-date' },
-              h(CalendarIcon, { size: 15 }), h('span', { className: 'wc-todo-date-label' }, displayDate),
-              h('span', null, t('calendar.todo.dateHint')),
+            h('div', { className: 'wc-todo-field wc-todo-date-field' },
+              h('label', { htmlFor: 'wc-todo-date' }, t('calendar.todo.date')),
+              h('div', { className: 'wc-todo-date' },
+                h(CalendarIcon, { size: 15 }),
+                h('input', {
+                  id: 'wc-todo-date',
+                  className: 'wc-input wc-todo-date-input',
+                  type: 'date',
+                  value: dateValue,
+                  disabled: readOnly || busy,
+                  onChange: event => setDateValue(event.target.value),
+                }),
+              ),
+              h('div', { className: 'wc-todo-workspace-hint' }, t('calendar.todo.dateHint')),
             ),
             activeTodo === undefined
               ? null
@@ -452,7 +465,7 @@
               : null,
             readOnly
               ? null
-              : h(TextButton, { tone: 'primary', disabled: busy || title.trim() === '', onClick: submit },
+              : h(TextButton, { tone: 'primary', disabled: busy || title.trim() === '' || dateValue === '', onClick: submit },
                 h(CheckIcon, { size: 14 }), t('calendar.todo.save')),
           ),
         )
@@ -463,7 +476,7 @@
           useWorkspaces, useSessions, t,
         openTask, openVscode, archiveWorkspace, restoreWorkspace, syncWorkspace, syncStart, refresh, selectCalendar,
         startSession, assignBranch, retryPrepare, deleteTask, taskDeleteInfo,
-        pickDirectory, todoSave, todoDelete, todoArchive, todoRestore, todoSync, todoConvert, todoResolveConflict, retryReview,
+        pickDirectory, todoSave, todoMove, todoDelete, todoArchive, todoRestore, todoSync, todoConvert, todoResolveConflict, retryReview,
         archiveTaskFinal, previewArchiveTask,
         } = props
         const calendar = useStore(stateStore)
@@ -478,8 +491,12 @@
         const [archiveTarget, setArchiveTarget] = React.useState(null)
         const [todoEditor, setTodoEditor] = React.useState(null)
         const [todoBusy, setTodoBusy] = React.useState(false)
+        const [todoMoveBusy, setTodoMoveBusy] = React.useState(false)
         const [todoError, setTodoError] = React.useState(null)
         const [todoSyncBusy, setTodoSyncBusy] = React.useState(false)
+        const [dragTodoId, setDragTodoId] = React.useState(null)
+        const [dragOverDate, setDragOverDate] = React.useState(null)
+        const dragTodoRef = React.useRef(null)
         const hostById = React.useMemo(() => {
           const map = new Map()
           for (const item of calendar.data?.workspaces ?? []) map.set(item.workspaceId, item)
@@ -524,6 +541,35 @@
         setTodoError(null)
         setTodoEditor({ todo, requestId: newRequestId() })
       }
+        const clearTodoDrag = () => {
+          dragTodoRef.current = null
+          setDragTodoId(null)
+          setDragOverDate(null)
+        }
+        const startTodoDrag = (event, todo) => {
+          if (todo?.state !== 'open' || todo.deletedAt) return
+          dragTodoRef.current = todo
+          setDragTodoId(todo.id)
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData('text/plain', todo.id)
+          }
+        }
+        const dropTodoOnDay = async (event, day) => {
+          event.preventDefault()
+          const todo = dragTodoRef.current ?? visibleTodos.find(item => item.id === dragTodoId)
+          const targetDate = dateKeyOf(day)
+          clearTodoDrag()
+          if (todo === undefined || todo === null || todo.date === targetDate || todoMoveBusy) return
+          setTodoMoveBusy(true)
+          try {
+            await todoMove({ id: todo.id, revision: todo.revision, date: targetDate, requestId: newRequestId() })
+            notify(t('calendar.todo.moved', { date: targetDate }))
+            await refresh()
+          } catch (error) {
+            notify(t('calendar.todo.moveFailed', { message: error instanceof Error ? error.message : String(error) }), 'error')
+          } finally { setTodoMoveBusy(false) }
+        }
         const saveTodoEditor = async draft => {
           setTodoBusy(true)
           setTodoError(null)
@@ -844,9 +890,21 @@
                   const dayTodos = todosOnDay(day)
                   const weekend = day.getDay() === 0 || day.getDay() === 6
                   const today = sameDay(day, now)
+                  const dropTarget = dragOverDate === dateKeyOf(day)
                   return h('div', {
                     key: dayIndex,
-                    className: `wc-month-day ${weekend ? 'wc-month-day-weekend' : ''} ${today ? 'wc-month-day-today' : ''}`,
+                    className: `wc-month-day ${weekend ? 'wc-month-day-weekend' : ''} ${today ? 'wc-month-day-today' : ''} ${dropTarget ? 'wc-month-day-drop' : ''}`,
+                    onDragOver: event => {
+                      if (dragTodoRef.current === null) return
+                      event.preventDefault()
+                      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+                      if (dragOverDate !== dateKeyOf(day)) setDragOverDate(dateKeyOf(day))
+                    },
+                    onDragLeave: event => {
+                      if (event.currentTarget.contains(event.relatedTarget)) return
+                      setDragOverDate(current => current === dateKeyOf(day) ? null : current)
+                    },
+                    onDrop: event => { void dropTodoOnDay(event, day) },
                     onDoubleClick: event => {
                       if (event.target.closest('button')) return
                       openNewTodo(day)
@@ -887,8 +945,11 @@
                       dayTodos.slice(0, 4).map(todo => h('button', {
                         key: `todo-${todo.id}`,
                         type: 'button',
-                        className: `wc-todo-chip ${todo.state === 'archived' ? 'wc-todo-chip-archived' : ''} ${todoSyncState.conflicts?.includes(todo.id) ? 'wc-todo-chip-conflict' : ''}`,
+                        className: `wc-todo-chip ${todo.state === 'archived' ? 'wc-todo-chip-archived' : ''} ${todo.state === 'open' ? 'wc-todo-chip-draggable' : ''} ${dragTodoId === todo.id ? 'wc-todo-chip-dragging' : ''} ${todoSyncState.conflicts?.includes(todo.id) ? 'wc-todo-chip-conflict' : ''}`,
                         title: todo.workspaceLink?.title ? `${todo.title} · ${todo.workspaceLink.title}` : todo.title,
+                        draggable: todo.state === 'open',
+                        onDragStart: todo.state === 'open' ? event => startTodoDrag(event, todo) : undefined,
+                        onDragEnd: clearTodoDrag,
                         onClick: event => { event.stopPropagation(); openExistingTodo(todo) },
                       },
                         h(TodoListIcon, { size: 11 }),
