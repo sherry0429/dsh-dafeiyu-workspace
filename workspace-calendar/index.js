@@ -456,7 +456,17 @@ function createRuntime(ctx, config) {
   const cleanupRunning = new Set()
   const cancelledCleanup = new Set()
   const suppressedAutoPrepare = new Set()
+  // Sessions temporarily unarchived only so the UI can display their chat.
+  // They remain logically archived for cleanup and archive-state purposes.
+  const previewSessions = new Set()
   let cleanupRetryRunning = false
+
+  /** Archive ids including sessions being previewed, which stay archived logically. */
+  function logicalArchivedSessionIds() {
+    const ids = new Set(ctx.workspaceRegistry.archivedSessionIds.map(String))
+    for (const sessionId of previewSessions) ids.add(String(sessionId))
+    return ids
+  }
 
   async function ensureStateLoaded() {
     if (state !== undefined) return state
@@ -2176,7 +2186,7 @@ function createRuntime(ctx, config) {
     try {
       await ensureStateLoaded()
       const workspaces = ctx.workspaceRegistry.list()
-      const archived = new Set(ctx.workspaceRegistry.archivedSessionIds.map(String))
+      const archived = logicalArchivedSessionIds()
       const snapshots = await ctx.sessionPersistence.list()
       const headers = new Map(snapshots.map(snapshot => [String(snapshot.header.id), snapshot.header]))
       const now = new Date().toISOString()
@@ -3761,21 +3771,17 @@ function createRuntime(ctx, config) {
     const changed = diff.ok && diff.out.trim() !== ''
     let review = task.review ?? null
     let reviewError = null
-    const autoReviewEnabled = record.managed === true && record.autoReviewEnabled === true
-    if (autoReviewEnabled && changed) {
+    // Automatic review requests are not created on completion anymore. Keep
+    // the branch push so completed work still reaches the remote, and leave
+    // any review already recorded on legacy tasks untouched.
+    if (changed) {
       const remote = await remoteUrl(workspace.path)
-      const remoteInfo = remote === undefined ? undefined : parseRemoteInfo(remote)
-      await assertReviewToken(remoteInfo)
-      const token = await resolveGitTokenForRemoteValue(remote)
-      const pushed = await pushBranch(worktree, task.branch, token)
-      if (!pushed.ok) {
-        throw cleanupError('push_failed', `推送任务分支失败，任务保持 active 且保留 worktree：${pushed.error ?? 'git push failed'}`, 502)
-      }
-      try {
-        review = await ensureReviewRequest(workspace, task, baseBranch)
-      } catch (error) {
-        reviewError = error instanceof Error ? error.message : String(error)
-        ctx.logger.warn(`workspace-calendar: review request failed for ${task.taskId}: ${reviewError}`)
+      if (remote !== undefined && remote !== '') {
+        const token = await resolveGitTokenForRemoteValue(remote)
+        const pushed = await pushBranch(worktree, task.branch, token)
+        if (!pushed.ok) {
+          throw cleanupError('push_failed', `推送任务分支失败，任务保持 active 且保留 worktree：${pushed.error ?? 'git push failed'}`, 502)
+        }
       }
     }
     const removed = await removeRuntimeWorktreeForCompletion(workspace, task)
@@ -3794,7 +3800,7 @@ function createRuntime(ctx, config) {
       target.prepare = null
       target.review = savedReview
       target.reviewError = reviewError
-      target.reviewLastAttemptAt = changed && autoReviewEnabled ? now : target.reviewLastAttemptAt ?? null
+      target.reviewLastAttemptAt = target.reviewLastAttemptAt ?? null
       target.merge = merged
         ? { state: 'merged', detectedBy: 'provider', at: now }
         : { state: 'unmerged' }
@@ -3809,9 +3815,7 @@ function createRuntime(ctx, config) {
       review: savedReview,
       reviewError,
       worktreeRemoved: removed.removed === true,
-      switchedMessage: autoReviewEnabled && changed && reviewError !== null
-        ? '完成并提交成功，但审查请求创建失败；请修复后重试。'
-        : null,
+      switchedMessage: null,
     }
   }
 
@@ -4405,7 +4409,10 @@ function createRuntime(ctx, config) {
     if (!taskEnabled(record)) throw cleanupError('not_task_workspace', 'workspace does not have task branches', 400)
     const task = record.tasks?.[String(sessionId)]
     if (task === undefined) throw cleanupError('unknown-task', `unknown task: ${sessionId}`, 404)
-    const archived = task.archivedAt !== undefined && task.archivedAt !== null
+    const archivedIds = logicalArchivedSessionIds()
+    const archived = (task.archivedAt !== undefined && task.archivedAt !== null)
+      || [sessionId, task.sessionId, task.currentSessionId]
+        .some(id => id !== undefined && id !== null && archivedIds.has(String(id)))
     const pathMissing = !existsSync(workspace.path)
     const branch = typeof task.branch === 'string' ? task.branch : ''
     const defaultBranch = pathMissing ? 'main' : await detectDefaultBranch(workspace.path)
@@ -5941,7 +5948,7 @@ function createRuntime(ctx, config) {
     // rejecting the request as unsupported task branches.
     if (!taskCapable) {
       const seen = new Set(candidates.map(candidate => String(candidate.sessionId)))
-      const archivedIds = new Set(ctx.workspaceRegistry.archivedSessionIds.map(String))
+      const archivedIds = logicalArchivedSessionIds()
       for (const sessionId of workspace.sessionIds.map(String)) {
         if (!archivedIds.has(sessionId) || seen.has(sessionId)) continue
         candidates.push({ sessionId, task: null })
@@ -6272,7 +6279,7 @@ function createRuntime(ctx, config) {
     const workspaces = ctx.workspaceRegistry.list()
     const snapshots = await ctx.sessionPersistence.list()
     const headers = new Map(snapshots.map(snapshot => [String(snapshot.header.id), snapshot.header]))
-    const archived = new Set(ctx.workspaceRegistry.archivedSessionIds.map(String))
+    const archived = logicalArchivedSessionIds()
     const vscodeInstalled = await checkVscode()
     const githubTokenConfigured = (await resolveGithubToken()) !== ''
     const gitlabTokenConfigured = (await resolveGitlabToken()) !== ''
@@ -6783,6 +6790,24 @@ function createRuntime(ctx, config) {
         }
         case 'state':
           return json(await statePayload())
+        case 'preview': {
+          const sessionId = query.get('sessionId')
+          if (sessionId === null || sessionId === '') throw new Error('sessionId is required')
+          const preview = query.get('preview') !== '0'
+          if (preview) previewSessions.add(String(sessionId))
+          else previewSessions.delete(String(sessionId))
+          // A real restore from a temporary preview cannot be observed by the
+          // native unarchive event because the session is already unarchived.
+          if (!preview && query.get('restore') === '1') {
+            await withState(st => {
+              for (const record of Object.values(st.workspaces)) {
+                const task = findTaskInRecord(record, sessionId)
+                if (task !== undefined) task.archivedAt = null
+              }
+            })
+          }
+          return json({ ok: true, previewingSessionIds: [...previewSessions] })
+        }
         case 'gitmap':
           return json(await gitmapPayload(query.get('refresh') === '1'))
         case 'repos':
@@ -6886,11 +6911,6 @@ function createRuntime(ctx, config) {
           if (workspaceId === null) throw new Error('workspaceId is required')
           return json({ ok: true, ...(await syncWorkspace(workspaceId)) })
         }
-        case 'sync-start': {
-          const workspaceId = query.get('workspaceId')
-          if (workspaceId === null || workspaceId === '') throw new Error('workspaceId is required')
-          return json(await startSyncTask(workspaceId))
-        }
         case 'background-cancel': {
           const taskId = query.get('taskId')
           if (taskId === null || taskId === '') throw new Error('taskId is required')
@@ -6950,13 +6970,6 @@ function createRuntime(ctx, config) {
           }
           if (dryRun) return json(await completeTask(sessionId, input))
           return json(await withRequestId('complete-task', input, () => completeTask(sessionId, input), { required: true }))
-        }
-        case 'set-auto-review': {
-          const workspaceId = String(payload.workspaceId ?? query.get('workspaceId') ?? '')
-          if (workspaceId === '') throw cleanupError('invalid_request', 'workspaceId is required', 400)
-          if (typeof payload.enabled !== 'boolean') throw cleanupError('invalid_request', 'enabled must be a boolean', 400)
-          const input = { workspaceId, enabled: payload.enabled, requestId: String(payload.requestId ?? '') }
-          return json(await withRequestId('set-auto-review', input, () => setWorkspaceAutoReview(workspaceId, input.enabled)))
         }
         case 'refresh-review': {
           const found = payload.taskId !== undefined ? findTaskById(payload.taskId) : findTask(String(payload.sessionId ?? ''))
@@ -7108,10 +7121,11 @@ function createRuntime(ctx, config) {
       }, { prepend: true }), 'workspace-calendar: preparation gate')
     }
     ctx.effect(() => ctx.on('workspace/session-archived', async ({ sessionId }) => {
+      previewSessions.delete(String(sessionId))
       await ensureStateLoaded()
       await withState(st => {
         for (const record of Object.values(st.workspaces)) {
-          const task = record.tasks?.[String(sessionId)]
+          const task = findTaskInRecord(record, sessionId)
           if (task !== undefined && (task.archivedAt === undefined || task.archivedAt === null)) {
             task.archivedAt = new Date().toISOString()
           }
@@ -7119,15 +7133,18 @@ function createRuntime(ctx, config) {
       })
     }), 'workspace-calendar: archive observer')
     ctx.effect(() => ctx.on('workspace/session-unarchiving', async ({ sessionId }) => {
+      // Opening an archived task temporarily unarchives its session for DSH's
+      // navigation watcher. Keep the task logically archived until view ends.
+      if (previewSessions.has(String(sessionId))) return
       await ensureStateLoaded()
       await withState(st => {
         for (const record of Object.values(st.workspaces)) {
-          const task = record.tasks?.[String(sessionId)]
+          const task = findTaskInRecord(record, sessionId)
           if (task !== undefined) task.archivedAt = null
         }
       })
     }), 'workspace-calendar: unarchive observer')
-    for (const action of ['health', 'state', 'ensure', 'open', 'open-directory', 'work-root-info', 'open-work-root', 'branch', 'archive', 'restore', 'sync', 'sync-start', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'set-auto-review', 'complete-task', 'refresh-review', 'retry-review', 'edit-message', 'edit-message-preview', 'clear-chat', 'todo-save', 'todo-move', 'todo-delete', 'todo-archive', 'todo-restore', 'todo-convert', 'todo-sync', 'todo-resolve-conflict', 'todo-export', 'todo-import']) {
+    for (const action of ['health', 'state', 'preview', 'ensure', 'open', 'open-directory', 'work-root-info', 'open-work-root', 'branch', 'archive', 'restore', 'sync', 'background-cancel', 'prepare-retry', 'debug', 'gitmap', 'repos', 'search', 'inspect', 'prepare', 'promote', 'demote', 'link', 'task-delete', 'session-delete', 'cleanup', 'enable-task-branches', 'complete-task', 'refresh-review', 'retry-review', 'edit-message', 'edit-message-preview', 'clear-chat', 'todo-save', 'todo-move', 'todo-delete', 'todo-archive', 'todo-restore', 'todo-convert', 'todo-sync', 'todo-resolve-conflict', 'todo-export', 'todo-import']) {
       ctx.effect(() => ctx.webServer.register({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/${action}`,

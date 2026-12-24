@@ -116,11 +116,14 @@
             const sessionId = temporaryRestoredSessionId
             temporaryRestoredSessionId = null
             temporaryRestoreStore.set(null)
+            let archived = false
             try {
               await ctx.workspaces.archiveSession(sessionId)
+              archived = true
             } catch (_error) {
               // A running task stays unarchived; it can be archived after it settles.
             } finally {
+              try { await api('preview', { sessionId, preview: '0', restore: archived ? '0' : '1' }) } catch (_previewError) { /* host preview marker is best-effort */ }
               releasingTemporaryRestore = false
             }
           }
@@ -135,10 +138,12 @@
                 temporaryRestoredSessionId = sessionId
                 temporaryRestoreStore.set(sessionId)
                 try {
+                  await api('preview', { sessionId, preview: '1' })
                   await ctx.workspaces.unarchiveSession(sessionId)
                 } catch (error) {
                   temporaryRestoredSessionId = null
                   temporaryRestoreStore.set(null)
+                  try { await api('preview', { sessionId, preview: '0' }) } catch (_previewError) { /* host preview marker is best-effort */ }
                   showError(error)
                 } finally {
                   openingTemporaryRestore = false
@@ -162,7 +167,11 @@
               temporaryRestoredSessionId = null
               temporaryRestoreStore.set(null)
             }
-            await ctx.workspaces.unarchiveSession(sessionId)
+            try {
+              await ctx.workspaces.unarchiveSession(sessionId)
+            } finally {
+              try { await api('preview', { sessionId, preview: '0', restore: '1' }) } catch (_previewError) { /* restore state is already reflected by the unarchive event */ }
+            }
           }
 
           ctx.effect(() => {
@@ -180,14 +189,8 @@
           }
           const assignBranch = async (sessionId, branch) => api('branch', { sessionId, branch })
           const archiveWorkspace = async workspaceId => api('archive', { workspaceId })
-          const syncStart = workspaceId => api('sync-start', { workspaceId })
           const cancelBackgroundTask = taskId => api('background-cancel', { taskId })
           const retryPrepare = sessionId => api('prepare-retry', { sessionId })
-          const setWorkspaceAutoReview = (workspaceId, enabled) => postApi('set-auto-review', {
-            workspaceId,
-            enabled: enabled === true,
-            requestId: newRequestId(),
-          })
           const enableTaskBranches = (workspaceId, options = {}) => postApi('enable-task-branches', {
             workspaceId, initialize: options.initialize === true,
           })
@@ -302,14 +305,12 @@
             cleanupWorkspace,
             deleteCloudWorkspace,
             taskDeleteInfo,
-            syncStart,
             openVscode,
             selectCalendar,
             selectGitmap,
             refresh,
             assignBranch,
             retryPrepare,
-            setWorkspaceAutoReview,
             retryReview,
             enableTaskBranches,
             promoteWorkspace,
@@ -378,7 +379,6 @@
               startSession: workspaceId => { ctx.uiWorkspace.startSession(workspaceId) },
               pickDirectory,
               createWorkspace: input => ctx.workspaces.create(input),
-              syncStart,
               cancelBackgroundTask,
               retryPrepare,
               refresh,
