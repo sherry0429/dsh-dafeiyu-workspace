@@ -85,7 +85,7 @@ Automatic review-request creation is no longer a plugin configuration field or a
 
 ## Pushes and credentials
 
-The plugin stores its GitHub and GitLab tokens in the DSH credential store (`workspace-calendar/github-token` and `workspace-calendar/gitlab-token`) and applies them to its own git pushes as transient HTTP headers. A raw `git push`, `git fetch`, or `git ls-remote` run in a shell uses the system Git credential helper instead, so it may open a login dialog or fail with `could not read Username`. That does not mean the plugin token is missing. Prefer the plugin's **同步** action (Big Fish Repository or workspace menu) or let the plugin push; configure Git credentials only when a manual push is required.
+The plugin stores its GitHub and GitLab tokens in the DSH credential store (`workspace-calendar/github-token` and `workspace-calendar/gitlab-token`) and applies them to its own git pushes as transient HTTP headers. A raw `git push`, `git fetch`, or `git ls-remote` run in a shell uses the system Git credential helper instead, so it may open a login dialog or fail with `could not read Username`; that does not mean the plugin token is missing. The workspace UI no longer has a sync button and the task list no longer has a complete button, so agents run `git commit`, `git push`, merges, and PR/MR creation directly in the conversation. For GitHub remotes, first test `ssh -vT git@github.com`: if it prints a successful `Hi <user>!` greeting, the machine is a trusted SSH Git host and git operations can use SSH without configuring HTTPS credentials. Otherwise configure system Git credentials (Git Credential Manager, a PAT, or an SSH key) before pushing manually.
 
 ## Limitations
 
