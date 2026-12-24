@@ -5928,7 +5928,7 @@ function createRuntime(ctx, config) {
     const workspace = ctx.workspaceRegistry.get(workspaceId)
     if (workspace === undefined) throw cleanupError('unknown-workspace', `unknown workspace: ${workspaceId}`, 404)
     const record = state.workspaces[String(workspace.id)]
-    if (!taskEnabled(record)) throw cleanupError('not_task_workspace', 'workspace does not have task branches', 400)
+    const taskCapable = taskEnabled(record)
     // Use the task records themselves, keyed by their current session id. The
     // registry's session id list can differ after an edit/clear, and two
     // workspace records can legitimately share a session id, so every delete
@@ -5936,12 +5936,36 @@ function createRuntime(ctx, config) {
     const candidates = Object.entries(record.tasks ?? {})
       .filter(([, task]) => task !== undefined && task !== null && !task.deletedAt && task.archivedAt !== undefined && task.archivedAt !== null)
       .map(([sessionId, task]) => ({ sessionId, task }))
+    // Plain workspaces keep archived Sessions in the registry without task
+    // records. Cleanup must still remove those archived entries instead of
+    // rejecting the request as unsupported task branches.
+    if (!taskCapable) {
+      const seen = new Set(candidates.map(candidate => String(candidate.sessionId)))
+      const archivedIds = new Set(ctx.workspaceRegistry.archivedSessionIds.map(String))
+      for (const sessionId of workspace.sessionIds.map(String)) {
+        if (!archivedIds.has(sessionId) || seen.has(sessionId)) continue
+        candidates.push({ sessionId, task: null })
+        seen.add(sessionId)
+      }
+    }
     const tasks = []
     let deletable = 0
     let blocked = 0
     if (options.dryRun === true) {
       for (const candidate of candidates) {
         const task = candidate.task
+        if (!taskCapable || task === null) {
+          deletable += 1
+          tasks.push({
+            sessionId: String(candidate.sessionId),
+            branch: task?.branch ?? null,
+            canDelete: true,
+            requiresForce: false,
+            blockers: [],
+            warnings: [],
+          })
+          continue
+        }
         try {
           const info = await inspectCleanup(workspace.id, candidate.sessionId, { skipRemoteCheck: true })
           if (info.canDelete) deletable += 1
@@ -5982,21 +6006,33 @@ function createRuntime(ctx, config) {
         tasks,
       }
     }
-    const remoteBranches = await remoteBranchNamesAt(workspace.path)
+    const remoteBranches = taskCapable ? await remoteBranchNamesAt(workspace.path) : null
     for (const candidate of candidates) {
       const task = candidate.task
       try {
-        const result = await deleteTask(candidate.sessionId, {
-          workspaceId: String(workspace.id),
-          force: options.force === true,
-          skipRemoteCheck: true,
-          remoteBranches,
-        })
-        tasks.push({ sessionId: String(candidate.sessionId), branch: task.branch ?? null, status: 'deleted', ...result })
+        if (taskCapable) {
+          const result = await deleteTask(candidate.sessionId, {
+            workspaceId: String(workspace.id),
+            force: options.force === true,
+            skipRemoteCheck: true,
+            remoteBranches,
+          })
+          tasks.push({ sessionId: String(candidate.sessionId), branch: task?.branch ?? null, status: 'deleted', ...result })
+        } else {
+          await ctx.workspaceRegistry.unarchiveSession(candidate.sessionId)
+          const result = await deleteSessionRecord(candidate.sessionId)
+          tasks.push({
+            sessionId: String(candidate.sessionId),
+            branch: task?.branch ?? null,
+            status: 'deleted',
+            sessionDeleted: result.fileDeleted === true,
+            sessionDeletePending: result.pending !== undefined && result.pending !== null,
+          })
+        }
       } catch (error) {
         tasks.push({
           sessionId: String(candidate.sessionId),
-          branch: task.branch ?? null,
+          branch: task?.branch ?? null,
           status: 'failed',
           error: String(error?.message ?? error),
           code: error?.code ?? null,

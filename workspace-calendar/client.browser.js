@@ -564,19 +564,21 @@
           const host = hostById.get(workspace.workspaceId)
           return host?.archivedAt !== undefined && host?.archivedAt !== null
         }
-        const unarchivedFiltered = filtered.filter(workspace => !isWorkspaceArchived(workspace))
-        const archivedFiltered = filtered.filter(workspace => isWorkspaceArchived(workspace))
-        const archivedTaskGroups = unarchivedFiltered.flatMap(workspace => {
+        const archivedTaskIds = workspace => {
           const host = hostById.get(workspace.workspaceId)
-          const tasks = host?.tasks ?? workspace.sessionIds.map(sessionId => ({
-            sessionId,
-            createdAt: null,
-            branch: null,
-            archived: archivedSet.has(sessionId),
-          }))
-          const archived = tasks.filter(task => archivedSet.has(task.sessionId))
+          const sessionIds = host?.tasks?.map(task => task.sessionId) ?? workspace.sessionIds
+          return sessionIds.filter(sessionId => archivedSet.has(sessionId))
+        }
+        const unarchivedFiltered = filtered.filter(workspace => !isWorkspaceArchived(workspace))
+        // An archived workspace only represents archived work while it still
+        // owns at least one archived task. Once cleanup removes them all, the
+        // workspace itself should disappear from the archived list.
+        const archivedFiltered = filtered.filter(workspace => isWorkspaceArchived(workspace) && archivedTaskIds(workspace).length > 0)
+        const archivedTaskGroups = unarchivedFiltered.flatMap(workspace => {
+          const archived = archivedTaskIds(workspace)
           return archived.length === 0 ? [] : [{ workspace, tasks: archived }]
         })
+        const visibleWorkspaceCount = workspaces.filter(workspace => !isWorkspaceArchived(workspace) || archivedTaskIds(workspace).length > 0).length
 
         const openWorkspaceModal = (kind, workspaceId, title) => setModal({ kind, workspaceId, title })
         const openTaskDeleteModal = (sessionId, title) => setModal({ kind: 'deleteTask', sessionId, title })
@@ -906,7 +908,7 @@
               h('div', { className: 'wc-menu wc-menu-fixed', style: fixedMenuStyle(menu.rect), role: 'menu', onClick: event => event.stopPropagation() },
                 h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openDirectory(workspace.workspaceId) } },
                   h(FolderIcon, { size: 14 }), t('workspace.openDirectory')),
-                archived && host?.managed === true
+                archived
                   ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openCleanupModal(workspace.workspaceId, workspace.title) } },
                     h(ArchiveIcon, { size: 14 }), t('browser.cleanupArchived'))
                   : h(React.Fragment, null,
@@ -998,7 +1000,7 @@
           h('div', { className: 'wc-browser-head' },
             h('div', { className: 'wc-browser-head-row' },
               h('div', { className: 'wc-browser-title' }, t('browser.title')),
-              h('span', { className: 'wc-browser-count' }, workspaces.length),
+              h('span', { className: 'wc-browser-count' }, visibleWorkspaceCount),
               h('span', { className: 'wc-spacer' }),
               h(IconButton, { label: t('browser.calendar'), onClick: () => selectCalendar(null) }, h(CalendarIcon, { size: 15 })),
               h(IconButton, { label: t('browser.gitmap'), onClick: () => selectGitmap(null) }, h(GitMapIcon, { size: 15 })),
