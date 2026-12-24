@@ -18,7 +18,7 @@
         showError, api, reportClientDiagnostic, useStore, CalendarIcon, FolderIcon, FishIcon, ChevronIcon,
         VscodeIcon, BranchIcon, PlusIcon, MoreIcon, CloseIcon, RefreshIcon, ArchiveIcon, TrashIcon, EditIcon,
         SyncIcon, CheckIcon, GitMapIcon, CloudIcon, LinkIcon, IconButton, TextButton, Spinner, Modal, Toast,
-        VscodeMissing, ArchiveTaskDialog, ArchiveWorkspaceDialog, TaskDeleteDialog, CleanupDialog, CloudDeleteDialog, EmptyState, Portal, newRequestId,
+        VscodeMissing, TaskDeleteDialog, CleanupDialog, CloudDeleteDialog, EmptyState, Portal,
       } = runtime
 
       /* ------------------------------------------------------------------ */
@@ -486,11 +486,10 @@
           renderSlot, renderFactorySlot,
           useSectionScroller, useDirectoryFlow, t,
           openTask, startSession, createWorkspace, renameWorkspace, deleteWorkspace,
-          archiveWorkspace, restoreWorkspace, syncWorkspace, syncStart, openVscode, selectCalendar, selectGitmap, refresh,
+          syncWorkspace, syncStart, openVscode, selectCalendar, selectGitmap, refresh,
           promoteWorkspace, demoteWorkspace, linkWorkspace, cloudRepos,
           deleteTask, cleanupWorkspace, deleteCloudWorkspace, taskDeleteInfo,
           pickDirectory, inspectPath, prepareIntent, retryPrepare,
-          archiveTaskFinal, archiveWorkspaceFinal, previewArchiveTask, previewArchiveWorkspace,
           setWorkspaceAutoReview, enableTaskBranches, retryReview,
         } = props
         // A replacing occupant of a single slot does not own the shipped entry's
@@ -620,8 +619,6 @@
             } catch (error) { showError(error) }
           })
         }
-        const openArchiveTask = (sessionId, title) => setModal({ kind: 'archiveTask', sessionId, title })
-        const openArchiveWorkspace = (workspaceId, title) => setModal({ kind: 'archiveWorkspace', workspaceId, title })
         const runSetAutoReview = async (workspaceId, enabled) => {
           await runAction(`autoReview:${workspaceId}`, async () => {
             try {
@@ -754,14 +751,8 @@
               : review.state === 'merged' ? t('task.reviewMerged')
                 : review.state === 'closed' ? t('task.reviewClosed')
                   : t('task.reviewUnknown')
-          const archiving = trackedTask && taskPhase === 'archiving'
-          const reviewBadge = archiving
-            ? h('span', {
-              className: 'wc-badge wc-badge-review',
-              title: hostTask?.archive?.lastError ?? '',
-            }, hostTask?.archive?.state === 'retry' ? t('task.archiveRetrying') : t('task.archiving'))
-            : trackedTask && taskPhase === 'completed'
-              ? (review !== null && review !== undefined
+          const reviewBadge = trackedTask && taskPhase === 'completed'
+            ? (review !== null && review !== undefined
                 ? h('a', {
                   className: `wc-badge wc-badge-review wc-badge-review-${review.state ?? 'unknown'}`,
                   href: review.url ?? undefined, target: '_blank', rel: 'noreferrer',
@@ -776,7 +767,7 @@
                     onClick: event => { event.stopPropagation(); void runRetryReview(sessionId) },
                   }, t('task.reviewRetryCreate'))
                   : h('span', { className: 'wc-badge wc-badge-review' }, t('task.reviewPending')))
-              : null
+            : null
           const prepare = hostTask?.prepare
           const preparing = prepare?.status === 'queued' || prepare?.status === 'running'
           const prepareLabel = preparing
@@ -825,22 +816,9 @@
                 label: t('task.menu'),
                 className: 'wc-icon-btn',
               }),
-              trackedTask && !archived
-                ? h(IconButton, {
-                  label: t('task.archiveFinal'),
-                  disabled: busy === `archiveFinal:${sessionId}`,
-                  onClick: () => { openArchiveTask(sessionId, title) },
-                }, h(ArchiveIcon, { size: 15 }))
-                : null,
-              typeof renderSlot === 'function'
+              (!archived || !managed) && typeof renderSlot === 'function'
                 ? renderSlot('sidebar.workspaces.session.row.action', { sessionId, displayTitle: title })
-                : h(React.Fragment, null,
-                  h(IconButton, {
-                    label: `${t('task.vscode')}: ${title}`,
-                    disabled: preparing,
-                    onClick: () => { void handleVscode({ sessionId }) },
-                  }, h(VscodeIcon, { size: 15 })),
-                ),
+                : null,
               archived && managed
                 ? h(IconButton, {
                   label: t('task.delete'),
@@ -903,14 +881,12 @@
               archived ? h('span', { className: 'wc-badge wc-badge-archived' }, t('workspace.archived')) : null,
               host?.pathMissing ? h('span', { className: 'wc-badge wc-badge-error' }, t('workspace.missing')) : null,
               h('span', { className: 'wc-workspace-actions', onClick: event => { event.stopPropagation() } },
-                h(IconButton, {
-                  label: t('workspace.newTask'),
-                  onClick: () => startSession(workspace.workspaceId),
-                }, h(PlusIcon, { size: 15 })),
-                h(IconButton, {
-                  label: t('workspace.vscode'),
-                  onClick: () => { void handleVscode({ workspaceId: workspace.workspaceId }) },
-                }, h(VscodeIcon, { size: 15 })),
+                archived
+                  ? null
+                  : h(IconButton, {
+                    label: t('workspace.newTask'),
+                    onClick: () => startSession(workspace.workspaceId),
+                  }, h(PlusIcon, { size: 15 })),
                 h(IconButton, {
                   label: t('workspace.menu'),
                   onClick: event => {
@@ -930,90 +906,75 @@
               h('div', { className: 'wc-menu wc-menu-fixed', style: fixedMenuStyle(menu.rect), role: 'menu', onClick: event => event.stopPropagation() },
                 h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openDirectory(workspace.workspaceId) } },
                   h(FolderIcon, { size: 14 }), t('workspace.openDirectory')),
-                host?.managed !== true && host?.taskBranches !== true
-                  ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void runEnableTaskBranches(workspace.workspaceId) } },
-                    h(BranchIcon, { size: 14 }), t('workspace.enableTaskBranches'))
-                  : null,
-                host?.managed === true
-                  ? h('button', {
-                    type: 'button', className: 'wc-menu-item',
-                    disabled: busy === `autoReview:${workspace.workspaceId}` || (host?.autoReviewEnabled !== true && host?.autoReviewAvailable !== true),
-                    title: host?.autoReviewAvailable === true ? undefined : t('workspace.autoReviewUnavailable'),
-                    onClick: () => { setMenu(null); void runSetAutoReview(workspace.workspaceId, host?.autoReviewEnabled !== true) },
-                  }, h(CheckIcon, { size: 14 }),
-                    t(host?.autoReviewEnabled === true ? 'workspace.autoReviewOn' : 'workspace.autoReviewOff'))
-                  : null,
-                h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('rename', workspace.workspaceId, workspace.title) } },
-                  h(EditIcon, { size: 14 }), t('workspace.rename')),
-                h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void handleVscode({ workspaceId: workspace.workspaceId }) } },
-                  h(VscodeIcon, { size: 14 }), t('workspace.vscode')),
-                !archived && (host?.managed === true || host?.taskBranches === true)
-                  ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openArchiveWorkspace(workspace.workspaceId, workspace.title) } },
-                    h(ArchiveIcon, { size: 14 }), t('workspace.finalizeArchive'))
-                  : null,
-                archived && host?.lifecycle !== 'archived'
-                  ? h('button', {
-                    type: 'button', className: 'wc-menu-item', disabled: busy === `restore:${workspace.workspaceId}`,
-                    onClick: () => {
-                      setMenu(null)
-                      void runAction(`restore:${workspace.workspaceId}`, async () => {
-                        try {
-                          const result = await restoreWorkspace(workspace.workspaceId)
-                          if (result.failures?.length > 0) notify(t('toast.restoreFailed', { n: result.failures.length }), 'error')
-                          else notify(t('toast.restored'))
-                          void refresh()
-                        } catch (error) { showError(error) }
-                      })
-                    },
-                  }, h(ArchiveIcon, { size: 14 }), t('workspace.restore'))
-                  : null,
-                h('button', {
-                  type: 'button', className: 'wc-menu-item', disabled: syncing,
-                  onClick: () => {
-                    setMenu(null)
-                    setSyncPending(current => ({ ...current, [workspace.workspaceId]: true }))
-                    window.setTimeout(() => {
-                      setSyncPending(current => {
-                        const next = { ...current }
-                        delete next[workspace.workspaceId]
-                        return next
-                      })
-                    }, 6_000)
-                    void syncStart(workspace.workspaceId).then(result => {
-                      notify(result?.alreadyRunning ? t('toast.syncAlreadyRunning') : t('toast.syncStarted'))
-                      void refresh()
-                    }).catch(error => {
-                      setSyncPending(current => {
-                        const next = { ...current }
-                        delete next[workspace.workspaceId]
-                        return next
-                      })
-                      showError(error, `${t('toast.syncFailed')}: `)
-                    })
-                  },
-                }, h(SyncIcon, { size: 14 }), t('workspace.sync')),
-                host?.managed === true
-                  ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('demote', workspace.workspaceId, workspace.title) } },
-                    h(CloudIcon, { size: 14 }), t('browser.demote'))
-                  : h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('promote', workspace.workspaceId, workspace.title) } },
-                    h(CloudIcon, { size: 14 }), t('browser.promote')),
-                host?.git?.remoteUrl === null || host?.git?.remoteUrl === undefined
-                  ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openLink(workspace) } },
-                    h(LinkIcon, { size: 14 }), t('browser.linkRepo'))
-                  : null,
-                host?.managed === true && (host?.tasks ?? []).some(task => task.archivedAt !== undefined && task.archivedAt !== null)
+                archived && host?.managed === true
                   ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openCleanupModal(workspace.workspaceId, workspace.title) } },
                     h(ArchiveIcon, { size: 14 }), t('browser.cleanupArchived'))
-                  : null,
-                h('button', {
-                  type: 'button', className: 'wc-menu-item wc-menu-danger',
-                  onClick: () => {
-                    setMenu(null)
-                    if (host?.managed === true) openCloudDeleteModal(workspace.workspaceId, workspace.title, host.tasks?.length ?? 0)
-                    else openWorkspaceModal('delete', workspace.workspaceId, workspace.title)
-                  },
-                },
-                  h(TrashIcon, { size: 14 }), t('workspace.delete')),
+                  : h(React.Fragment, null,
+                    host?.managed !== true && host?.taskBranches !== true
+                      ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void runEnableTaskBranches(workspace.workspaceId) } },
+                        h(BranchIcon, { size: 14 }), t('workspace.enableTaskBranches'))
+                      : null,
+                    host?.managed === true
+                      ? h('button', {
+                        type: 'button', className: 'wc-menu-item',
+                        disabled: busy === `autoReview:${workspace.workspaceId}` || (host?.autoReviewEnabled !== true && host?.autoReviewAvailable !== true),
+                        title: host?.autoReviewAvailable === true ? undefined : t('workspace.autoReviewUnavailable'),
+                        onClick: () => { setMenu(null); void runSetAutoReview(workspace.workspaceId, host?.autoReviewEnabled !== true) },
+                      }, h(CheckIcon, { size: 14 }),
+                        t(host?.autoReviewEnabled === true ? 'workspace.autoReviewOn' : 'workspace.autoReviewOff'))
+                      : null,
+                    h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('rename', workspace.workspaceId, workspace.title) } },
+                      h(EditIcon, { size: 14 }), t('workspace.rename')),
+                    h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); void handleVscode({ workspaceId: workspace.workspaceId }) } },
+                      h(VscodeIcon, { size: 14 }), t('workspace.vscode')),
+                    h('button', {
+                      type: 'button', className: 'wc-menu-item', disabled: syncing,
+                      onClick: () => {
+                        setMenu(null)
+                        setSyncPending(current => ({ ...current, [workspace.workspaceId]: true }))
+                        window.setTimeout(() => {
+                          setSyncPending(current => {
+                            const next = { ...current }
+                            delete next[workspace.workspaceId]
+                            return next
+                          })
+                        }, 6_000)
+                        void syncStart(workspace.workspaceId).then(result => {
+                          notify(result?.alreadyRunning ? t('toast.syncAlreadyRunning') : t('toast.syncStarted'))
+                          void refresh()
+                        }).catch(error => {
+                          setSyncPending(current => {
+                            const next = { ...current }
+                            delete next[workspace.workspaceId]
+                            return next
+                          })
+                          showError(error, `${t('toast.syncFailed')}: `)
+                        })
+                      },
+                    }, h(SyncIcon, { size: 14 }), t('workspace.sync')),
+                    host?.managed === true
+                      ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('demote', workspace.workspaceId, workspace.title) } },
+                        h(CloudIcon, { size: 14 }), t('browser.demote'))
+                      : h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openWorkspaceModal('promote', workspace.workspaceId, workspace.title) } },
+                        h(CloudIcon, { size: 14 }), t('browser.promote')),
+                    host?.git?.remoteUrl === null || host?.git?.remoteUrl === undefined
+                      ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openLink(workspace) } },
+                        h(LinkIcon, { size: 14 }), t('browser.linkRepo'))
+                      : null,
+                    host?.managed === true && (host?.tasks ?? []).some(task => task.archivedAt !== undefined && task.archivedAt !== null)
+                      ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openCleanupModal(workspace.workspaceId, workspace.title) } },
+                        h(ArchiveIcon, { size: 14 }), t('browser.cleanupArchived'))
+                      : null,
+                    h('button', {
+                      type: 'button', className: 'wc-menu-item wc-menu-danger',
+                      onClick: () => {
+                        setMenu(null)
+                        if (host?.managed === true) openCloudDeleteModal(workspace.workspaceId, workspace.title, host.tasks?.length ?? 0)
+                        else openWorkspaceModal('delete', workspace.workspaceId, workspace.title)
+                      },
+                    },
+                      h(TrashIcon, { size: 14 }), t('workspace.delete')),
+                  ),
               ),
             ) : null,
             expandedHere ? h('div', { className: 'wc-tasks', role: 'group' },
@@ -1157,34 +1118,6 @@
                 },
               }, t('common.delete')),
             ),
-          }),
-          h(ArchiveTaskDialog, {
-            t,
-            open: modal?.kind === 'archiveTask',
-            sessionId: modal?.sessionId,
-            title: modal?.title,
-            previewArchiveTask,
-            archiveTaskFinal,
-            onClose: () => setModal(null),
-            onArchived: () => {
-              setModal(null)
-              notify(t('task.archiveFinalToast'))
-              void refresh()
-            },
-          }),
-          h(ArchiveWorkspaceDialog, {
-            t,
-            open: modal?.kind === 'archiveWorkspace',
-            workspaceId: modal?.workspaceId,
-            title: modal?.title,
-            previewArchiveWorkspace,
-            archiveWorkspaceFinal,
-            onClose: () => setModal(null),
-            onArchived: () => {
-              setModal(null)
-              notify(t('workspace.finalizeArchiveDone'))
-              void refresh()
-            },
           }),
           h(TaskDeleteDialog, {
             t,

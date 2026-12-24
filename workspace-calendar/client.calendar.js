@@ -17,7 +17,7 @@
         React, h, stateStore, selectionStore, vscodeMissingStore, notify, showError, postApi, useStore, pad2,
         formatDateTime, daysInMonth, sameDay, CalendarIcon, TodoListIcon, ChevronIcon, VscodeIcon, PlusIcon,
         CloseIcon, RefreshIcon, ArchiveIcon, TrashIcon, EditIcon, SyncIcon, CheckIcon, IconButton, TextButton,
-        Spinner, Modal, Toast, VscodeMissing, ArchiveTaskDialog, TaskDeleteDialog, repoStatusLabel, newRequestId,
+        Spinner, Modal, Toast, VscodeMissing, TaskDeleteDialog, repoStatusLabel, newRequestId,
         STAR_URL,
       } = runtime
 
@@ -178,7 +178,7 @@
         )
       }
 
-      function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onDelete, onRetryPrepare, onRetryReview, onFinalize }) {
+      function TaskCard({ t, session, task, onOpen, onVscode, onBranch, onDelete, onRetryPrepare, onRetryReview }) {
         const [draft, setDraft] = React.useState(task.branch ?? '')
         React.useEffect(() => { setDraft(task.branch ?? '') }, [task.branch])
         const title = task.title || session?.displayTitle || session?.title || t('task.untitled')
@@ -197,18 +197,11 @@
             : prepare?.status === 'cancelled'
               ? h('span', { className: 'wc-badge wc-badge-archived' }, t('task.prepareCancelled'))
               : null
-        const archiveBadge = task.phase === 'archiving'
-          ? h('span', {
-            className: 'wc-badge wc-badge-error',
-            title: task.archive?.lastError ?? '',
-          }, task.archive?.state === 'retry' ? t('task.archiveRetrying') : t('task.archiving'))
-          : null
         return h('div', { className: `wc-drawer-task ${task.archived ? 'wc-drawer-task-archived' : ''}` },
           h('div', { className: 'wc-drawer-task-head' },
             h('div', { className: 'wc-drawer-task-title' }, title),
             task.archived ? h('span', { className: 'wc-badge wc-badge-archived' }, t('calendar.drawer.archivedBadge')) : null,
             prepareBadge,
-            archiveBadge,
           ),
           h('div', { className: 'wc-drawer-task-meta' },
             h('span', null, t('calendar.drawer.createdAt', { time: formatDateTime(task.createdAt) })),
@@ -235,9 +228,6 @@
               : null,
             task.reviewError && task.phase === 'completed'
               ? h(TextButton, { tone: 'default', onClick: () => onRetryReview?.(task.sessionId) }, t('task.reviewRetryCreate'))
-              : null,
-            !task.archived
-              ? h(TextButton, { tone: 'default', disabled: preparing, onClick: () => onFinalize?.(task.sessionId) }, h(ArchiveIcon, { size: 14 }), t('task.archiveFinal'))
               : null,
             task.archived
               ? h(TextButton, { tone: 'danger', onClick: () => onDelete?.(task.sessionId) }, h(TrashIcon, { size: 14 }), t('calendar.drawer.deleteTask'))
@@ -477,7 +467,6 @@
         openTask, openVscode, archiveWorkspace, restoreWorkspace, syncWorkspace, syncStart, refresh, selectCalendar,
         startSession, assignBranch, retryPrepare, deleteTask, taskDeleteInfo,
         pickDirectory, todoSave, todoMove, todoDelete, todoArchive, todoRestore, todoSync, todoConvert, todoResolveConflict, retryReview,
-        archiveTaskFinal, previewArchiveTask,
         } = props
         const calendar = useStore(stateStore)
         const selection = useStore(selectionStore)
@@ -488,7 +477,6 @@
         const [busy, setBusy] = React.useState(null)
         const [syncPending, setSyncPending] = React.useState(false)
         const [deleteTarget, setDeleteTarget] = React.useState(null)
-        const [archiveTarget, setArchiveTarget] = React.useState(null)
         const [todoEditor, setTodoEditor] = React.useState(null)
         const [todoBusy, setTodoBusy] = React.useState(false)
         const [todoMoveBusy, setTodoMoveBusy] = React.useState(false)
@@ -813,10 +801,6 @@
                     sessionId,
                     title: task.title || sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
                   }),
-                  onFinalize: sessionId => setArchiveTarget({
-                    sessionId,
-                    title: task.title || sessionList.byId[sessionId]?.displayTitle || sessionList.byId[sessionId]?.title || t('task.untitled'),
-                  }),
                 })),
             )
         ) : null
@@ -997,20 +981,6 @@
               if (result?.sessionDeletePending) pending.push(t('toast.sessionDeletePending'))
               if (pending.length > 0) notify(t('toast.taskDeletePartial', { message: pending.join(' / ') }), 'error')
               else notify(t('toast.taskDeleted'))
-              void refresh()
-            },
-          }),
-          h(ArchiveTaskDialog, {
-            t,
-            open: archiveTarget !== null,
-            sessionId: archiveTarget?.sessionId,
-            title: archiveTarget?.title,
-            previewArchiveTask,
-            archiveTaskFinal,
-            onClose: () => setArchiveTarget(null),
-            onArchived: () => {
-              setArchiveTarget(null)
-              notify(t('task.archiveFinalToast'))
               void refresh()
             },
           }),
