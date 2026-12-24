@@ -274,17 +274,29 @@
         )
       }
 
-      function todoWorkspaceOptionKey(workspace) {
+      function todoWorkspaceKeyCounts(workspaces) {
+        const counts = new Map()
+        for (const workspace of workspaces ?? []) {
+          if (workspace === null || workspace === undefined || workspace.managed !== true) continue
+          if (typeof workspace.workspaceKey !== 'string' || workspace.workspaceKey === '') continue
+          counts.set(workspace.workspaceKey, (counts.get(workspace.workspaceKey) ?? 0) + 1)
+        }
+        return counts
+      }
+
+      function todoWorkspaceOptionKey(workspace, keyCounts) {
         if (workspace === null || workspace === undefined) return ''
-        if (typeof workspace.workspaceKey === 'string' && workspace.workspaceKey !== '') return `key:${workspace.workspaceKey}`
+        const key = typeof workspace.workspaceKey === 'string' ? workspace.workspaceKey : ''
+        if (key !== '' && !(keyCounts !== undefined && (keyCounts.get(key) ?? 0) > 1)) return `key:${key}`
         if (typeof workspace.workspaceId === 'string' && workspace.workspaceId !== '') return `id:${workspace.workspaceId}`
-        return ''
+        return key === '' ? '' : `key:${key}`
       }
 
       function todoWorkspaceLinkKey(link, resolvedWorkspaceId, workspaces) {
+        const keyCounts = todoWorkspaceKeyCounts(workspaces)
         if (typeof resolvedWorkspaceId === 'string' && resolvedWorkspaceId !== '') {
           const resolved = (workspaces ?? []).find(workspace => workspace.workspaceId === resolvedWorkspaceId)
-          if (resolved !== undefined) return todoWorkspaceOptionKey(resolved)
+          if (resolved !== undefined) return todoWorkspaceOptionKey(resolved, keyCounts)
         }
         if (link === null || link === undefined || typeof link !== 'object') return ''
         if (typeof link.workspaceKey === 'string' && link.workspaceKey !== '') return `key:${link.workspaceKey}`
@@ -325,10 +337,11 @@
         const displayDate = activeTodo?.date ?? activeDate ?? ''
         const activeLink = activeTodo?.workspaceLink ?? null
         const activeLinkKey = todoWorkspaceLinkKey(activeLink, activeTodo?.resolvedWorkspaceId, workspaces)
+        const workspaceKeyCounts = todoWorkspaceKeyCounts(workspaces)
         const workspaceOptions = (workspaces ?? [])
           .filter(workspace => workspace.managed === true)
           .map(workspace => ({
-            key: todoWorkspaceOptionKey(workspace),
+            key: todoWorkspaceOptionKey(workspace, workspaceKeyCounts),
             title: workspace.title,
             workspaceId: workspace.workspaceId,
             workspaceKey: workspace.workspaceKey ?? null,
