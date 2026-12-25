@@ -101,6 +101,16 @@ test('every client chunk is registered with the module loader and exports its se
   assert.equal(typeof loaded.stylesModule.CSS, 'string')
 })
 
+test('archived workspace rows include archived-task groups when hiding actions', async () => {
+  const loaded = await loadClientModules()
+  const isArchived = loaded.browser.isArchivedWorkspaceView
+  assert.equal(typeof isArchived, 'function')
+  assert.equal(isArchived(true, 'all'), true, 'archived workspaces are archived views')
+  assert.equal(isArchived(false, 'archived'), true, 'archived-task groups are archived views')
+  assert.equal(isArchived(false, 'unarchived'), false, 'active rows keep the new-task action')
+  assert.equal(isArchived(false, 'all'), false)
+})
+
 test('client runtime stores support snapshots, subscriptions and updates', async () => {
   const loaded = await loadClientModules()
   const store = loaded.runtime.createStore({ count: 0 })
@@ -224,7 +234,7 @@ test('locale dictionaries cover all eight languages with identical key sets and 
       assert.notEqual(value.trim(), '', `${language}.${key} must not be empty`)
     }
   }
-  assert.equal(reference.length, 533)
+  assert.equal(reference.length, 543)
   for (const key of ['panel.title', 'panel.description', 'panel.gitmap', 'browser.title', 'browser.add', 'gitmap.title']) {
     assert.ok(reference.includes(key), `expected key ${key}`)
   }
