@@ -1,14 +1,14 @@
-# 测试报告：云·大肥鱼工作区（dsh-dafeiyu-workspace）2.3.0
+# 测试报告：云·大肥鱼工作区（dsh-dafeiyu-workspace）2.3.1
 
 ## 1. 概述
 
 本次为 `workspace-calendar/` 插件编写并执行了自动化测试，覆盖插件的宿主端（HTTP API、状态持久化、Git 仓库/分支/worktree 管理、GitHub/GitLab 集成、大肥鱼日历 TODO）与客户端（模块加载、状态存储、请求封装、插槽注册、8 种语言词典、样式与清单）。
 
 - 测试日期：2026-12-25
-- 测试对象：`workspace-calendar`（npm 包 `dsh-dafeiyu-workspace`，版本 `2.3.0`）
+- 测试对象：`workspace-calendar`（npm 包 `dsh-dafeiyu-workspace`，版本 `2.3.1`）
 - 测试方式：自动化测试（Node.js 内置测试运行器），离线、可重复执行
 - 测试命令：在 `workspace-calendar/` 下执行 `npm test`
-- 输出结果：**69 个测试用例，69 通过，0 失败，0 跳过**（总耗时约 88.6 秒）
+- 输出结果：**70 个测试用例，70 通过，0 失败，0 跳过**（总耗时约 208.9 秒）
 
 ## 2. 测试环境
 
@@ -36,23 +36,23 @@
 
 | 测试文件 | 用例数 | 通过 | 失败 | 覆盖范围 |
 | --- | ---: | ---: | ---: | --- |
-| `test/client.test.mjs` | 7 | 7 | 0 | 客户端模块加载、Store、请求封装、插槽注册、词典、样式、locale/package 清单 |
+| `test/client.test.mjs` | 8 | 8 | 0 | 客户端模块加载、Store、请求封装、插槽注册、词典、样式、locale/package 清单 |
 | `test/host-config.test.mjs` | 11 | 11 | 0 | 配置默认值、配置读写/导入/导出、凭据迁移、健康检查、诊断、工作根目录 |
 | `test/host-github.test.mjs` | 8 | 8 | 0 | GitHub 仓库列表/搜索、标记识别、创建/复用/删除、组织仓库、GitLab 审查刷新、审查重试 |
 | `test/host-task.test.mjs` | 16 | 16 | 0 | 任务初始化、worktree、分支分配、完成/提交、删除/清理、同步、后台任务、聊天编辑/清空、准备门禁 |
 | `test/host-todo.test.mjs` | 13 | 13 | 0 | TODO CRUD/校验/归档/导出导入、工作区关联、转换、本地模式、云端同步与冲突解决 |
 | `test/host-workspace.test.mjs` | 14 | 14 | 0 | 目录检查、云工作区提升/降级/关联、文档与标记、确保仓库、归档恢复、Git map、打开 VS Code |
-| **合计** | **69** | **69** | **0** | — |
+| **合计** | **70** | **70** | **0** | — |
 
 原始执行摘要（节选）：
 
 ```text
-# tests 69
-# pass 69
+# tests 70
+# pass 70
 # fail 0
 # cancelled 0
 # skipped 0
-# duration_ms 88570.2354
+# duration_ms 208888.1461
 ```
 
 ## 5. 功能覆盖矩阵
@@ -86,7 +86,7 @@
 | 云端 TODO 同步 | 自动创建私有日历仓库与 `.dsh-calendar.json`；推送/采纳/冲突检测；`overwrite`/`discard`/`copy` 三种冲突解决；冲突不会静默覆盖 |
 | GitHub / GitLab | 仓库列表与搜索；`.dsh-cloud.json` 与 AGENTS.md 标记识别；孤儿仓库；组织归属；无 token/owner 查询失败的错误转告；GitLab MR 刷新；审查重试的空 diff 与状态校验 |
 | 聊天与准备门禁 | `session/created` 后延迟初始化任务；`prepare-retry` 创建并进入 worktree；准备门禁在未就绪时阻断、就绪时校验工作目录；`clear-chat` 替换会话；`edit-message` 预览、fork、重发与旧会话清理 |
-| 客户端 | 9 个 chunk 全部通过模块加载器注册且依赖关系正确；Store 订阅/更新；请求错误格式化（网络错误、HTTP 错误、服务端错误码）；所有侧边栏/主区/插件配置/会话头部/覆盖层/聊天用户操作插槽注册；8 种语言 533 个键完全对齐；样式注入与销毁；package/cordis/locale 清单 |
+| 客户端 | 9 个 chunk 全部通过模块加载器注册且依赖关系正确；Store 订阅/更新；请求错误格式化（网络错误、HTTP 错误、服务端错误码）；所有侧边栏/主区/插件配置/会话头部/覆盖层/聊天用户操作插槽注册；8 种语言 543 个键完全对齐；样式注入与销毁；package/cordis/locale 清单 |
 
 ## 6. 未覆盖或受限部分
 
