@@ -270,9 +270,11 @@
           ? t('gitmap.background.sync')
           : task.kind === 'prepare'
             ? t('gitmap.background.prepare')
-            : task.kind === 'remote-cleanup'
-              ? t('gitmap.background.remoteCleanup')
-              : t('gitmap.background.sessionCleanup')
+            : task.kind === 'task-delete'
+              ? t('gitmap.background.taskDelete')
+              : task.kind === 'remote-cleanup'
+                ? t('gitmap.background.remoteCleanup')
+                : t('gitmap.background.sessionCleanup')
 
         const backgroundStatus = task => t(`gitmap.background.${task.status}`)
 

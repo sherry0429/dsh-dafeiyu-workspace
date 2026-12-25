@@ -4261,14 +4261,14 @@ function createRuntime(ctx, config) {
   }
 
   /** Default branch for a workspace repository. */
-  async function detectDefaultBranch(directory) {
+  async function detectDefaultBranch(directory, options = {}) {
     const key = pathKey(directory)
     const cached = defaultBranchCache.get(key)
     if (cached !== undefined && Date.now() - cached.at < 60_000) return cached.value
     let branch = ''
     const symbolic = await git(directory, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
     if (symbolic.ok && symbolic.out !== '') branch = symbolic.out.replace(/^origin\//, '')
-    if (branch === '') {
+    if (branch === '' && options.skipRemote !== true) {
       const remote = await remoteUrl(directory)
       const info = remote === undefined ? undefined : parseRemoteInfo(remote)
       const token = await resolveGitTokenForRemoteValue(remote)
@@ -4429,7 +4429,7 @@ function createRuntime(ctx, config) {
         .some(id => id !== undefined && id !== null && archivedIds.has(String(id)))
     const pathMissing = !existsSync(workspace.path)
     const branch = typeof task.branch === 'string' ? task.branch : ''
-    const defaultBranch = pathMissing ? 'main' : await detectDefaultBranch(workspace.path)
+    const defaultBranch = pathMissing ? 'main' : await detectDefaultBranch(workspace.path, { skipRemote: options.skipRemoteCheck === true })
     const existsLocal = branch !== '' && !pathMissing ? await branchExists(workspace.path, branch) : false
     const mergeInfo = existsLocal ? await branchMergeInfo(workspace.path, branch, defaultBranch) : { merged: true, ahead: 0 }
     const refs = branch !== '' ? await collectBranchRefs(workspace.id, workspace.path, branch, sessionId) : []
@@ -4617,6 +4617,9 @@ function createRuntime(ctx, config) {
   async function deleteTaskRemoteBranch(workspace, info, remoteBranches) {
     if (info.branch.name === '' || info.branch.isDefault || info.branch.sharedBy.length > 0) {
       return { deleted: false, skipped: true }
+    }
+    if (info.branch.existsRemote === false) {
+      return { deleted: true, skipped: true }
     }
     if (remoteBranches instanceof Set && !remoteBranches.has(info.branch.name)) {
       return { deleted: true, skipped: true }
@@ -5902,6 +5905,60 @@ function createRuntime(ctx, config) {
     return { ok: true, added, updated, skipped, total: Object.values(state.todos ?? {}).filter(todo => !todo.deletedAt).length }
   }
 
+  const DELETE_PREVIEW_TTL_MS = 5 * 60_000
+  const deletePreviews = new Map()
+
+  /** Drop expired deletion previews and keep the map bounded. */
+  function pruneDeletePreviews(now = Date.now()) {
+    for (const [token, entry] of deletePreviews) {
+      if (now - entry.at > DELETE_PREVIEW_TTL_MS) deletePreviews.delete(token)
+    }
+    while (deletePreviews.size >= 200) {
+      const oldest = [...deletePreviews.entries()].sort((left, right) => left[1].at - right[1].at)[0]
+      if (oldest === undefined) break
+      deletePreviews.delete(oldest[0])
+    }
+  }
+
+  /** Bind a deletion preview to its task so confirm can reuse it without a second inspection. */
+  function issueDeletePreview(workspaceId, sessionId, info) {
+    const now = Date.now()
+    pruneDeletePreviews(now)
+    const token = randomUUID()
+    deletePreviews.set(token, {
+      at: now,
+      workspaceId: String(workspaceId),
+      sessionId: String(sessionId),
+      branch: info.task?.branch ?? '',
+      worktreePath: info.task?.worktreePath ?? null,
+      info,
+    })
+    return { token, expiresAt: new Date(now + DELETE_PREVIEW_TTL_MS).toISOString() }
+  }
+
+  /** Whether a task still points at the branch/worktree described by a preview. */
+  function deletePreviewMatchesTask(entry, task) {
+    const branch = typeof task.branch === 'string' ? task.branch : ''
+    if (String(entry.branch ?? '') !== branch) return false
+    const previewWorktree = entry.worktreePath ?? null
+    const currentWorktree = task.worktreePath ?? null
+    if (previewWorktree === null || previewWorktree === '') return currentWorktree === null || currentWorktree === ''
+    if (currentWorktree === null || currentWorktree === '') return false
+    return samePath(previewWorktree, currentWorktree)
+  }
+
+  /** Take a valid, unexpired preview for this workspace/session/task. */
+  function takeDeletePreview(token, workspaceId, sessionId, task) {
+    const key = String(token ?? '')
+    if (key === '') return undefined
+    const entry = deletePreviews.get(key)
+    if (entry === undefined) return undefined
+    if (Date.now() - entry.at > DELETE_PREVIEW_TTL_MS) { deletePreviews.delete(key); return undefined }
+    if (entry.workspaceId !== String(workspaceId) || entry.sessionId !== String(sessionId)) return undefined
+    if (!deletePreviewMatchesTask(entry, task)) return undefined
+    return { token: key, info: entry.info }
+  }
+
   /** Delete one archived task: session, worktree, local branch, and remote branch. */
   async function deleteTask(sessionId, options = {}) {
     await ensureStateLoaded()
@@ -5923,7 +5980,11 @@ function createRuntime(ctx, config) {
     if (found.task.deletedAt) return { ok: true, sessionId: String(sessionId), alreadyDeleted: true }
     const taskKey = Object.keys(found.record.tasks ?? {}).find(key => found.record.tasks[key] === found.task) ?? String(sessionId)
     if (options.dryRun === true) {
-      return inspectCleanup(workspace.id, sessionId, { skipRemoteCheck: options.skipRemoteCheck === true })
+      // A preview is local-only: remote branch existence is resolved in the
+      // background when the user confirms, so opening the dialog never waits
+      // for an SSH/HTTPS round-trip.
+      const info = await inspectCleanup(workspace.id, sessionId, { skipRemoteCheck: true })
+      return { ...info, deletePreview: issueDeletePreview(workspace.id, sessionId, info) }
     }
     if (options.skipRemoteCheck !== true) {
       const info = await inspectCleanup(workspace.id, sessionId)
@@ -5946,49 +6007,198 @@ function createRuntime(ctx, config) {
         const warning = currentInfo.warnings.find(item => item.code === 'worktree-dirty' || item.code === 'branch-unmerged')
         throw cleanupError(warning?.code ?? 'force-required', warning?.message ?? 'force is required', 400)
       }
-      try {
-        await ctx.workspaceRegistry.archiveSession(sessionId, { stopActivity: true })
-      } catch (error) {
-        ctx.logger.warn(`workspace-calendar: could not stop task ${sessionId}: ${String(error)}`)
-      }
-      const worktreeResult = await removeTaskWorktree(workspace, currentInfo, options.force === true)
-      const remoteResult = await deleteTaskRemoteBranch(workspace, currentInfo, options.remoteBranches)
-      const localResult = await deleteTaskBranch(workspace, currentInfo, options.force === true)
-      const sessionResult = await deleteSessionRecord(sessionId)
-      const now = new Date().toISOString()
-      await withState(st => {
-        const target = st.workspaces[String(workspace.id)]?.tasks?.[String(taskKey)]
-        if (target !== undefined) {
-          target.deletedAt = now
-          target.cleanup = {
-            at: now,
-            branch: currentInfo.task.branch,
-            worktreePath: currentInfo.task.worktreePath,
-            localBranchDeletedAt: localResult.deleted ? now : null,
-            remoteBranchDeletedAt: remoteResult.deleted ? now : null,
-            sessionDeletedAt: sessionResult.fileDeleted ? now : null,
-            sessionFileDeleted: sessionResult.fileDeleted === true,
-            remotePending: remoteResult.pending ?? null,
-            sessionDeletePending: sessionResult.pending ?? null,
-            warnings: currentInfo.warnings.map(item => item.code),
-          }
+      return cleanupTaskWithInfo(workspace, sessionId, taskKey, currentInfo, options)
+    })
+  }
+
+  /** Apply the local cleanup for one task using an already inspected snapshot. */
+  async function cleanupTaskWithInfo(workspace, sessionId, taskKey, info, options = {}) {
+    try {
+      await ctx.workspaceRegistry.archiveSession(sessionId, { stopActivity: true })
+    } catch (error) {
+      ctx.logger.warn(`workspace-calendar: could not stop task ${sessionId}: ${String(error)}`)
+    }
+    const worktreeResult = await removeTaskWorktree(workspace, info, options.force === true)
+    let remoteResult
+    if (options.deferRemote === true) {
+      if (info.branch.name === '' || info.branch.isDefault || info.branch.sharedBy.length > 0) {
+        remoteResult = { deleted: false, skipped: true }
+      } else if (info.branch.existsRemote === false) {
+        remoteResult = { deleted: true, skipped: true }
+      } else {
+        remoteResult = {
+          deleted: false,
+          pending: {
+            branch: info.branch.name,
+            at: new Date().toISOString(),
+            attempts: 0,
+            lastError: null,
+          },
         }
-      })
-      return {
-        ok: true,
-        sessionId: String(sessionId),
-        branch: currentInfo.task.branch,
-        deletedAt: now,
-        worktreeRemoved: worktreeResult.removed === true,
-        localBranchDeleted: localResult.deleted === true,
-        remoteBranchDeleted: remoteResult.deleted === true,
-        remotePending: remoteResult.pending !== undefined && remoteResult.pending !== null,
-        sessionDeleted: sessionResult.fileDeleted === true,
-        sessionFileDeleted: sessionResult.fileDeleted === true,
-        sessionDeletePending: sessionResult.pending !== undefined && sessionResult.pending !== null,
-        warnings: currentInfo.warnings.map(item => item.code),
+      }
+    } else {
+      remoteResult = await deleteTaskRemoteBranch(workspace, info, options.remoteBranches)
+    }
+    const localResult = await deleteTaskBranch(workspace, info, options.force === true)
+    const sessionResult = await deleteSessionRecord(sessionId)
+    const now = new Date().toISOString()
+    await withState(st => {
+      const target = st.workspaces[String(workspace.id)]?.tasks?.[String(taskKey)]
+      if (target !== undefined) {
+        target.deletedAt = now
+        target.cleanup = {
+          at: now,
+          branch: info.task.branch,
+          worktreePath: info.task.worktreePath,
+          localBranchDeletedAt: localResult.deleted ? now : null,
+          remoteBranchDeletedAt: remoteResult.deleted ? now : null,
+          sessionDeletedAt: sessionResult.fileDeleted ? now : null,
+          sessionFileDeleted: sessionResult.fileDeleted === true,
+          remotePending: remoteResult.pending ?? null,
+          sessionDeletePending: sessionResult.pending ?? null,
+          warnings: info.warnings.map(item => item.code),
+        }
       }
     })
+    return {
+      ok: true,
+      sessionId: String(sessionId),
+      branch: info.task.branch,
+      deletedAt: now,
+      worktreeRemoved: worktreeResult.removed === true,
+      localBranchDeleted: localResult.deleted === true,
+      remoteBranchDeleted: remoteResult.deleted === true,
+      remotePending: remoteResult.pending !== undefined && remoteResult.pending !== null,
+      remoteDeferred: options.deferRemote === true && remoteResult.pending !== undefined && remoteResult.pending !== null,
+      sessionDeleted: sessionResult.fileDeleted === true,
+      sessionFileDeleted: sessionResult.fileDeleted === true,
+      sessionDeletePending: sessionResult.pending !== undefined && sessionResult.pending !== null,
+      warnings: info.warnings.map(item => item.code),
+    }
+  }
+
+  /** Run a queued task deletion off the request path. */
+  async function runTaskDeleteTask(workspace, sessionId, taskKey, info, options, task) {
+    const now = () => new Date().toISOString()
+    task.status = 'running'
+    task.startedAt = now()
+    task.updatedAt = task.startedAt
+    try {
+      // Resolve remote branch existence once, outside the workspace lock and
+      // outside the foreground request. A missing remote branch means the
+      // deferred cleanup must never run `git push --delete`.
+      let preparedInfo = info
+      const branch = preparedInfo.branch ?? {}
+      if (branch.name !== '' && !branch.isDefault && (branch.sharedBy?.length ?? 0) === 0 && branch.existsRemote !== true && branch.existsRemote !== false) {
+        try {
+          const probe = await remoteBranchExistsAt(workspace.path, branch.name)
+          preparedInfo = { ...preparedInfo, branch: { ...branch, existsRemote: probe.exists } }
+        } catch (error) {
+          ctx.logger.warn(`workspace-calendar: remote branch probe failed for ${branch.name}: ${String(error)}`)
+        }
+      }
+      const result = await withWorkspaceCleanupLock(workspace.id, async () => {
+        const current = state.workspaces[String(workspace.id)]?.tasks?.[String(taskKey)]
+        if (current === undefined) throw cleanupError('unknown-task', `unknown task: ${sessionId}`, 404)
+        if (current.deletedAt) return { ok: true, sessionId: String(sessionId), alreadyDeleted: true }
+        let currentInfo = preparedInfo
+        const stillMatches = current.archivedAt !== undefined && current.archivedAt !== null
+          && deletePreviewMatchesTask({
+            branch: preparedInfo.task?.branch ?? '',
+            worktreePath: preparedInfo.task?.worktreePath ?? null,
+          }, current)
+        if (!stillMatches) {
+          currentInfo = await inspectCleanup(workspace.id, sessionId, { skipRemoteCheck: true })
+          if (!currentInfo.canDelete) {
+            const blocker = currentInfo.blockers[0]
+            throw cleanupError(blocker.code, blocker.message, 400)
+          }
+          if (currentInfo.requiresForce && options.force !== true) {
+            const warning = currentInfo.warnings.find(item => item.code === 'worktree-dirty' || item.code === 'branch-unmerged')
+            throw cleanupError(warning?.code ?? 'force-required', warning?.message ?? 'force is required', 400)
+          }
+          currentInfo = { ...currentInfo, branch: { ...currentInfo.branch, existsRemote: preparedInfo.branch?.existsRemote ?? null } }
+        }
+        return cleanupTaskWithInfo(workspace, sessionId, taskKey, currentInfo, { force: options.force === true, deferRemote: true })
+      })
+      task.result = result
+      task.status = 'done'
+      task.error = null
+    } catch (error) {
+      task.status = 'failed'
+      task.error = String(error?.message ?? error)
+    } finally {
+      task.finishedAt = now()
+      task.updatedAt = task.finishedAt
+      task.cancelable = false
+      pruneBackgroundTasks()
+    }
+  }
+
+  /**
+   * Confirm a deletion without waiting for it. The preview is reused when it is
+   * still valid; otherwise only a local-only inspection runs. Remote work is
+   * handled by the background task and its deferred cleanup queue.
+   */
+  async function startDeleteTask(sessionId, options = {}) {
+    await ensureStateLoaded()
+    const scopedWorkspaceId = options.workspaceId === undefined || options.workspaceId === null || String(options.workspaceId) === ''
+      ? undefined
+      : String(options.workspaceId)
+    const findScopedTask = () => {
+      if (scopedWorkspaceId === undefined) return findTask(sessionId)
+      const record = state.workspaces[scopedWorkspaceId]
+      if (record === undefined) return undefined
+      const task = findTaskInRecord(record, sessionId)
+      return task === undefined ? undefined : { record, task }
+    }
+    const found = findScopedTask()
+    if (found === undefined) throw cleanupError('unknown-task', `unknown task: ${sessionId}`, 404)
+    const workspace = ctx.workspaceRegistry.get(found.record.workspaceId)
+    if (workspace === undefined) throw cleanupError('unknown-workspace', `unknown workspace: ${found.record.workspaceId}`, 404)
+    if (!taskEnabled(found.record)) throw cleanupError('not_task_workspace', 'workspace does not have task branches', 400)
+    if (found.task.deletedAt) return { ok: true, sessionId: String(sessionId), alreadyDeleted: true, background: false }
+    const active = [...backgroundTasks.values()].find(task => task.kind === 'task-delete'
+      && String(task.workspaceId) === String(workspace.id)
+      && String(task.sessionId) === String(sessionId)
+      && (task.status === 'queued' || task.status === 'running'))
+    if (active !== undefined) {
+      return { ok: true, sessionId: String(sessionId), taskId: active.id, background: true, queued: true, alreadyRunning: true }
+    }
+    const taskKey = Object.keys(found.record.tasks ?? {}).find(key => found.record.tasks[key] === found.task) ?? String(sessionId)
+    const preview = takeDeletePreview(options.previewToken, workspace.id, sessionId, found.task)
+    const info = preview?.info ?? await inspectCleanup(workspace.id, sessionId, { skipRemoteCheck: true })
+    if (!info.canDelete) {
+      const blocker = info.blockers[0]
+      throw cleanupError(blocker.code, blocker.message, blocker.code === 'unknown-task' ? 404 : 400)
+    }
+    if (info.requiresForce && options.force !== true) {
+      const warning = info.warnings.find(item => item.code === 'worktree-dirty' || item.code === 'branch-unmerged')
+      throw cleanupError(warning?.code ?? 'force-required', warning?.message ?? 'force is required', 400)
+    }
+    const now = new Date().toISOString()
+    const id = `task-delete:${workspace.id}:${sessionId}:${randomUUID()}`
+    const background = {
+      id,
+      kind: 'task-delete',
+      workspaceId: String(workspace.id),
+      sessionId: String(sessionId),
+      title: found.task.branch ?? found.task.title ?? String(sessionId),
+      status: 'queued',
+      progress: { done: 0, total: 1 },
+      startedAt: null,
+      updatedAt: now,
+      finishedAt: null,
+      cancelRequested: false,
+      cancelable: false,
+      error: null,
+      detail: { branch: found.task.branch ?? null, sessionId: String(sessionId) },
+      result: null,
+    }
+    backgroundTasks.set(id, background)
+    if (preview !== undefined) deletePreviews.delete(preview.token)
+    void runTaskDeleteTask(workspace, sessionId, taskKey, info, { force: options.force === true }, background)
+    return { ok: true, sessionId: String(sessionId), taskId: id, background: true, queued: true, alreadyRunning: false }
   }
 
   /** Clean every archived task of one workspace. */
@@ -6239,11 +6449,14 @@ function createRuntime(ctx, config) {
           await withState(st => {
             const target = st.workspaces[workspaceId]?.tasks?.[sessionId]
             if (target === undefined || !target.cleanup) return
-            if (remoteDone) {
+            // Only touch the part that was actually pending: a successful
+            // local deletion already wrote the other half and a remote-only
+            // retry must not erase its sessionFileDeleted/sessionDeletedAt.
+            if (pendingRemote !== null && remoteDone) {
               target.cleanup.remotePending = null
               if (remoteDeleted) target.cleanup.remoteBranchDeletedAt = new Date().toISOString()
             }
-            if (sessionDone) {
+            if (pendingSession !== null && sessionDone) {
               target.cleanup.sessionDeletePending = null
               target.cleanup.sessionFileDeleted = sessionFileDeleted
               target.cleanup.sessionDeletedAt = sessionFileDeleted ? new Date().toISOString() : null
@@ -6986,9 +7199,17 @@ function createRuntime(ctx, config) {
         case 'task-delete': {
           const sessionId = query.get('sessionId')
           if (sessionId === null || sessionId === '') throw new Error('sessionId is required')
-          return json(await deleteTask(sessionId, {
-            dryRun: query.get('dryRun') === '1',
+          const workspaceId = query.get('workspaceId') ?? undefined
+          if (query.get('dryRun') === '1') {
+            return json(await deleteTask(sessionId, {
+              workspaceId,
+              dryRun: true,
+            }))
+          }
+          return json(await startDeleteTask(sessionId, {
+            workspaceId,
             force: query.get('force') === '1',
+            previewToken: query.get('previewToken') ?? '',
           }))
         }
         case 'session-delete': {

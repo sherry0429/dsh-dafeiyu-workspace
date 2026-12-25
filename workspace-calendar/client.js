@@ -205,10 +205,16 @@
             requestId: typeof input?.requestId === 'string' && input.requestId !== '' ? input.requestId : newRequestId(),
           })
           const retryReview = sessionId => postApi('retry-review', { sessionId, requestId: newRequestId() })
-          const taskDeleteInfo = sessionId => api('task-delete', { sessionId, dryRun: '1' })
+          const taskDeleteInfo = (sessionId, options = {}) => api('task-delete', {
+            sessionId,
+            workspaceId: options.workspaceId,
+            dryRun: '1',
+          })
           const deleteTask = (sessionId, options = {}) => api('task-delete', {
             sessionId,
+            workspaceId: options.workspaceId,
             force: options.force ? '1' : undefined,
+            previewToken: options.previewToken,
           })
           const cleanupWorkspace = (workspaceId, options = {}) => api('cleanup', {
             workspaceId,
