@@ -315,6 +315,7 @@
         .wc-flow-modal { width: min(560px, 100%); }
         .wc-flow-step { display: flex; flex-direction: column; gap: 10px; }
         .wc-flow-step-title { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+        .wc-flow-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
         .wc-flow-options { display: flex; flex-direction: column; gap: 6px; }
         .wc-flow-card { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; width: 100%; padding: 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); text-align: left; cursor: pointer; }
         .wc-flow-card:hover { border-color: var(--dsw-alias-brand-primary); }
