@@ -19,6 +19,7 @@
         VscodeIcon, BranchIcon, PlusIcon, MoreIcon, CloseIcon, RefreshIcon, ArchiveIcon, TrashIcon, EditIcon,
         GitMapIcon, CloudIcon, LinkIcon, IconButton, TextButton, Spinner, Modal, Toast,
         VscodeMissing, TaskDeleteDialog, CleanupDialog, CloudDeleteDialog, EmptyState, Portal,
+        isMainTask, mainTaskDisplayTitle,
       } = runtime
 
       /* ------------------------------------------------------------------ */
@@ -52,6 +53,13 @@
         const index = Math.max(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\'))
         const base = index === -1 ? normalized : normalized.slice(index + 1)
         return sanitizeRepoName(base)
+      }
+
+      /** Main-branch tasks always lead; running and recent tasks follow. */
+      function compareWorkspaceTasks(left, right) {
+        if (left.mainTask !== right.mainTask) return left.mainTask ? -1 : 1
+        if (left.running !== right.running) return left.running ? -1 : 1
+        return right.updatedMs - left.updatedMs
       }
 
       /**
@@ -837,6 +845,8 @@
         const renderTask = (workspace, sessionId, hostTask) => {
           const summary = sessionList.byId[sessionId]
           const title = hostTask?.title || summary?.displayTitle || summary?.title || t('task.untitled')
+          const mainTask = isMainTask(hostTask, title)
+          const displayTitle = mainTask ? mainTaskDisplayTitle(title) : title
           const archived = archivedSet.has(sessionId)
           const managed = hostById.get(workspace.workspaceId)?.managed === true
           const trackedTask = hostTask?.taskId !== undefined && hostTask?.taskId !== null
@@ -878,7 +888,7 @@
           const running = status?.running === true || (status?.running === undefined && summary?.running === true)
           const completedUnread = status?.completionUnread === true
           const pending = status?.pendingInteraction !== undefined && status?.pendingInteraction !== null
-          const leading = archived
+          const statusDot = archived
             ? null
             : pending
               ? h('span', { className: 'wc-dot wc-dot-pending', title: t('task.statusPending') })
@@ -886,17 +896,29 @@
                 ? h('span', { className: 'wc-dot wc-dot-running', title: t('task.statusRunning') })
                 : completedUnread
                   ? h('span', { className: 'wc-dot wc-dot-done', title: t('task.statusDone') })
-                  : renderSlotSafe('sidebar.session.row.leading', { sessionId })
+                  : null
+          const leading = mainTask
+            ? h('span', { className: 'wc-task-leading wc-task-main-leading' },
+              h('span', {
+                className: 'wc-task-main-badge',
+                title: t('task.mainTask'),
+                'aria-label': t('task.mainTask'),
+              }, 'M'),
+              statusDot,
+            )
+            : archived
+              ? null
+              : statusDot ?? renderSlotSafe('sidebar.session.row.leading', { sessionId })
           return h('div', {
             key: sessionId,
-            ...sessionTriggerProps(sessionId, title),
-            className: `wc-task ${archived ? 'wc-task-archived' : ''}`,
+            ...sessionTriggerProps(sessionId, displayTitle),
+            className: `wc-task ${archived ? 'wc-task-archived' : ''} ${mainTask ? 'wc-task-main' : ''}`,
             role: 'treeitem',
             'aria-selected': currentSessionId === sessionId,
             onClick: () => { void openTask(sessionId, archived) },
           },
             h('span', { className: 'wc-task-leading' }, leading),
-            h('span', { className: 'wc-task-title' }, title),
+            h('span', { className: 'wc-task-title' }, displayTitle),
             h('span', { className: 'wc-task-trailing' },
               prepareLabel !== null
                 ? h('span', {
@@ -909,17 +931,17 @@
             ),
             h('span', { className: 'wc-task-actions', onClick: event => { event.stopPropagation() } },
               renderFactorySlot('contextMenu.button', {
-                target: { kind: 'session', value: { sessionId, displayTitle: title } },
+                target: { kind: 'session', value: { sessionId, displayTitle } },
                 label: t('task.menu'),
                 className: 'wc-icon-btn',
               }),
               (!archived || !managed) && typeof renderSlot === 'function'
-                ? renderSlot('sidebar.workspaces.session.row.action', { sessionId, displayTitle: title })
+                ? renderSlot('sidebar.workspaces.session.row.action', { sessionId, displayTitle })
                 : null,
               archived && managed
                 ? h(IconButton, {
                   label: t('task.delete'),
-                  onClick: () => openTaskDeleteModal(sessionId, title, workspace.workspaceId),
+                  onClick: () => openTaskDeleteModal(sessionId, displayTitle, workspace.workspaceId),
                 }, h(TrashIcon, { size: 15 }))
                 : null,
             ),
@@ -950,11 +972,10 @@
             const running = status?.running === true || (status?.running === undefined && summary?.running === true)
             const updatedAt = summary?.updatedAt ?? task.updatedAt ?? task.createdAt ?? null
             const updatedMs = typeof updatedAt === 'number' ? updatedAt : (Date.parse(updatedAt) || 0)
-            return { ...task, running, updatedMs }
-          }).sort((left, right) => {
-            if (left.running !== right.running) return left.running ? -1 : 1
-            return right.updatedMs - left.updatedMs
-          })
+            const title = task.title ?? summary?.displayTitle ?? summary?.title ?? ''
+            const mainTask = isMainTask(task, title)
+            return { ...task, title, mainTask, running, updatedMs }
+          }).sort(compareWorkspaceTasks)
           const archived = workspaceArchived
           // The archived tab also lists unarchived workspaces that still own
           // archived tasks. Treat those rows as archived too: no new-task "+"
@@ -1374,6 +1395,9 @@
         LinkRepoModal,
         fixedMenuStyle,
         isArchivedWorkspaceView,
+        isMainTask,
+        mainTaskDisplayTitle,
+        compareWorkspaceTasks,
         WorkspaceBrowser,
         WorkspaceBrowserInner,
       }

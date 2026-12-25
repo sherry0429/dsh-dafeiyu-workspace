@@ -18,6 +18,7 @@
         formatDateTime, daysInMonth, sameDay, CalendarIcon, TodoListIcon, ChevronIcon, VscodeIcon, PlusIcon,
         CloseIcon, RefreshIcon, ArchiveIcon, TrashIcon, EditIcon, SyncIcon, CheckIcon, IconButton, TextButton,
         Modal, Toast, VscodeMissing, TaskDeleteDialog, repoStatusLabel, newRequestId,
+        isMainTask, mainTaskDisplayTitle,
         STAR_URL,
       } = runtime
 
@@ -182,6 +183,8 @@
         const [draft, setDraft] = React.useState(task.branch ?? '')
         React.useEffect(() => { setDraft(task.branch ?? '') }, [task.branch])
         const title = task.title || session?.displayTitle || session?.title || t('task.untitled')
+        const mainTask = isMainTask(task, title)
+        const displayTitle = mainTask ? mainTaskDisplayTitle(title) : title
         const listId = `wc-branch-list-${task.sessionId}`
         const apply = () => {
           const branch = draft.trim()
@@ -197,9 +200,18 @@
             : prepare?.status === 'cancelled'
               ? h('span', { className: 'wc-badge wc-badge-archived' }, t('task.prepareCancelled'))
               : null
-        return h('div', { className: `wc-drawer-task ${task.archived ? 'wc-drawer-task-archived' : ''}` },
+        return h('div', { className: `wc-drawer-task ${task.archived ? 'wc-drawer-task-archived' : ''} ${mainTask ? 'wc-drawer-task-main' : ''}` },
           h('div', { className: 'wc-drawer-task-head' },
-            h('div', { className: 'wc-drawer-task-title' }, title),
+            h('div', { className: 'wc-drawer-task-title' },
+              mainTask
+                ? h('span', {
+                  className: 'wc-task-main-badge',
+                  title: t('task.mainTask'),
+                  'aria-label': t('task.mainTask'),
+                }, 'M')
+                : null,
+              h('span', { className: 'wc-drawer-task-title-text' }, displayTitle),
+            ),
             task.archived ? h('span', { className: 'wc-badge wc-badge-archived' }, t('calendar.drawer.archivedBadge')) : null,
             prepareBadge,
           ),

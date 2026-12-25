@@ -111,6 +111,25 @@ test('archived workspace rows include archived-task groups when hiding actions',
   assert.equal(isArchived(false, 'all'), false)
 })
 
+test('main tasks are detected, shown without the storage prefix, and sorted first', async () => {
+  const loaded = await loadClientModules()
+  const { isMainTask, mainTaskDisplayTitle } = loaded.runtime
+  const { compareWorkspaceTasks } = loaded.browser
+  assert.equal(isMainTask({ mainTask: true }, 'M Demo'), true)
+  assert.equal(isMainTask({ mainTask: false }, 'M Demo'), true)
+  assert.equal(isMainTask({ mainTask: false }, 'Demo'), false)
+  assert.equal(mainTaskDisplayTitle('M Demo'), 'Demo')
+  assert.equal(mainTaskDisplayTitle('Demo'), 'Demo')
+  const ordered = [
+    { name: 'running', running: true, updatedMs: 30, mainTask: false },
+    { name: 'main', running: false, updatedMs: 10, mainTask: true },
+    { name: 'recent', running: false, updatedMs: 20, mainTask: false },
+  ].sort(compareWorkspaceTasks).map(item => item.name)
+  assert.deepEqual(ordered, ['main', 'running', 'recent'])
+  assert.match(loaded.stylesModule.CSS, /\.wc-task-main-badge \{[^}]*border-radius: 999px;[^}]*font-weight: 800;/)
+  assert.match(loaded.stylesModule.CSS, /\.wc-task-main \{[^}]*var\(--dsw-alias-brand-primary\)/)
+})
+
 test('client runtime stores support snapshots, subscriptions and updates', async () => {
   const loaded = await loadClientModules()
   const store = loaded.runtime.createStore({ count: 0 })
@@ -234,7 +253,7 @@ test('locale dictionaries cover all eight languages with identical key sets and 
       assert.notEqual(value.trim(), '', `${language}.${key} must not be empty`)
     }
   }
-  assert.equal(reference.length, 543)
+  assert.equal(reference.length, 544)
   for (const key of ['panel.title', 'panel.description', 'panel.gitmap', 'browser.title', 'browser.add', 'gitmap.title']) {
     assert.ok(reference.includes(key), `expected key ${key}`)
   }
