@@ -82,9 +82,15 @@
        * single explicit place to start initialization.
        */
       function TaskInitOverlay(props) {
-        const { t, currentSessionStore } = props
+        const { t, currentSessionStore, usePanelInfo } = props
         const snapshot = useStore(stateStore)
         const sessionId = useStore(currentSessionStore)
+        // A task overlay belongs to the conversation column only. While a
+        // sidebar panel (calendar, repository map, ...) is active, that column
+        // shows the panel instead, so the mask must not stay on top of it.
+        const activePanelId = typeof usePanelInfo === 'function'
+          ? usePanelInfo(info => info?.activePanelId ?? null)
+          : null
         const [busy, setBusy] = React.useState(false)
         React.useEffect(() => {
           if (sessionId !== undefined && sessionId !== null && sessionId !== '') void refreshState()
@@ -101,7 +107,8 @@
         }
         const status = task?.prepare?.status
         const initializing = status === 'queued' || status === 'running'
-        const visible = status === 'idle' || initializing || status === 'failed' || status === 'cancelled'
+        const visible = activePanelId === null
+          && (status === 'idle' || initializing || status === 'failed' || status === 'cancelled')
         const rect = useChatPaneRect(visible)
         if (!visible) return null
         const retry = status === 'failed' || status === 'cancelled'

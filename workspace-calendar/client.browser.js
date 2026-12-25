@@ -25,6 +25,26 @@
       /* Workspace browser                                                  */
       /* ------------------------------------------------------------------ */
 
+      /** Client-side mirror of the host slug used for repository names. */
+      function sanitizeRepoName(value) {
+        const slug = Array.from(String(value ?? '')
+          .normalize('NFKC')
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}._-]+/gu, '-')
+          .replace(/^-+|-+$/g, ''))
+          .slice(0, 48)
+          .join('')
+        return slug || 'workspace'
+      }
+
+      /** Derive a sensible default repository name from a selected directory. */
+      function repoNameFromPath(value) {
+        const normalized = String(value ?? '').replace(/[\\/]+$/, '')
+        const index = Math.max(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\'))
+        const base = index === -1 ? normalized : normalized.slice(index + 1)
+        return sanitizeRepoName(base)
+      }
+
       /**
        * The directory-flow occupant. It offers a regular or cloud workspace and,
        * for a cloud workspace without Git, links an existing cloud repository.
@@ -55,6 +75,7 @@
         const [selectedRepo, setSelectedRepo] = React.useState(null)
         const [manualUrl, setManualUrl] = React.useState('')
         const [choice, setChoice] = React.useState('create')
+        const [repoName, setRepoName] = React.useState('')
         const [localBusy, setLocalBusy] = React.useState(false)
         const [error, setError] = React.useState(null)
         const working = localBusy || busy === true
@@ -67,6 +88,7 @@
           setRepos({ status: 'idle', items: [], error: null })
           setRepoQuery('')
           setManualUrl('')
+          setRepoName('')
           setSelectedRepo(presetRepo ?? null)
           if (presetRepo !== null && presetRepo !== undefined) {
             setMode('cloud')
@@ -113,6 +135,7 @@
             }
             const info = await inspectPath({ path: picked })
             setInspection(info)
+            setRepoName(repoNameFromPath(info?.path ?? picked))
             if (presetRepo !== null && presetRepo !== undefined) {
               setSelectedRepo(presetRepo)
               setChoice(info?.hasGit === true && info?.remoteUrl ? 'adopt' : 'repo')
@@ -174,6 +197,12 @@
         const confirm = async () => {
           if (inspection === null) return
           const base = { mode: 'cloud', path: pathValue }
+          const name = repoName.trim()
+          const requireName = () => {
+            if (name !== '') return true
+            setError(t('flow.repoNameRequired'))
+            return false
+          }
           const repoIntent = repo => ({
             ...base,
             create: false,
@@ -187,11 +216,13 @@
             if (choice === 'adopt' && inspection.remoteUrl) {
               await finish({ ...base, create: false, localOnly: false, repoUrl: inspection.remoteUrl, origin: 'adopted' }, pathValue)
             } else if (choice === 'local') {
-              await finish({ ...base, create: false, localOnly: true, origin: 'adopted' }, pathValue)
+              if (!requireName()) return
+              await finish({ ...base, create: false, localOnly: true, origin: 'adopted', repoName: name }, pathValue)
             } else if (choice === 'repo' && selectedRepo !== null) {
               await finish(repoIntent(selectedRepo), pathValue)
             } else {
-              await finish({ ...base, create: true, localOnly: false, origin: 'created' }, pathValue)
+              if (!requireName()) return
+              await finish({ ...base, create: true, localOnly: false, origin: 'created', repoName: name }, pathValue)
             }
             return
           }
@@ -212,10 +243,12 @@
             return
           }
           if (choice === 'local') {
-            await finish({ ...base, create: false, localOnly: true, origin: 'adopted' }, pathValue)
+            if (!requireName()) return
+            await finish({ ...base, create: false, localOnly: true, origin: 'adopted', repoName: name }, pathValue)
             return
           }
-          await finish({ ...base, create: true, localOnly: false, origin: 'created' }, pathValue)
+          if (!requireName()) return
+          await finish({ ...base, create: true, localOnly: false, origin: 'created', repoName: name }, pathValue)
         }
 
         const filteredRepos = repos.items.filter(repo => {
@@ -223,6 +256,7 @@
           if (query === '') return true
           return `${repo.fullName} ${repo.name}`.toLowerCase().includes(query)
         })
+        const needsRepoName = choice === 'create' || choice === 'local'
 
         const option = (value, label, description) => h('button', {
           key: value,
@@ -294,6 +328,24 @@
               option('create', t('flow.createNew')),
               option('local', t('flow.localOnly')),
             ),
+          needsRepoName
+            ? h('label', { className: 'wc-flow-field' },
+              h('span', null, choice === 'local' ? t('flow.localRepoName') : t('flow.cloudRepoName')),
+              h('input', {
+                className: 'wc-input',
+                value: repoName,
+                placeholder: t('flow.repoNamePlaceholder'),
+                'aria-label': choice === 'local' ? t('flow.localRepoName') : t('flow.cloudRepoName'),
+                onChange: event => { setRepoName(event.target.value); setError(null) },
+                onKeyDown: event => {
+                  if (event.key !== 'Enter' || working || repoName.trim() === '') return
+                  event.preventDefault()
+                  void confirm()
+                },
+              }),
+              h('span', { className: 'wc-flow-note' }, t('flow.repoNameHint')),
+            )
+            : null,
         )
 
         const stepRepos = h('div', { className: 'wc-flow-step' },
@@ -349,7 +401,7 @@
                 ? h(TextButton, { tone: 'primary', disabled: working || selectedRepo === null, onClick: () => { setStep('inspect') } }, t('flow.next'))
                 : step === 'manual'
                   ? h(TextButton, { tone: 'primary', disabled: working || manualUrl.trim() === '', onClick: () => { setChoice('manual'); setStep('inspect') } }, t('flow.next'))
-                  : h(TextButton, { tone: 'primary', disabled: working, onClick: () => { void confirm() } },
+                  : h(TextButton, { tone: 'primary', disabled: working || (needsRepoName && repoName.trim() === ''), onClick: () => { void confirm() } },
                     working ? h(Spinner, { size: 12 }) : null,
                     working ? t('flow.preparing') : t('flow.confirm')),
         )
@@ -519,6 +571,7 @@
         const [linkRepos, setLinkRepos] = React.useState({ loading: false, items: [], error: null })
         const [busy, setBusy] = React.useState(null)
         const [draft, setDraft] = React.useState('')
+        const [promoteDraft, setPromoteDraft] = React.useState('')
         const sectionScroller = useSectionScroller?.()
         const hostById = React.useMemo(() => {
           const map = new Map()
@@ -543,9 +596,10 @@
           setExpanded(current => current[workspace.workspaceId] ? current : { ...current, [workspace.workspaceId]: true })
         }, [currentSessionId, workspaceSnapshot.items])
         React.useEffect(() => {
-          if (modal?.kind === 'rename') setDraft(modal.title)
-          else if (modal?.kind === 'branch') setDraft(modal.branch ?? '')
-          else setDraft('')
+          if (modal?.kind === 'rename') { setDraft(modal.title); setPromoteDraft('') }
+          else if (modal?.kind === 'branch') { setDraft(modal.branch ?? ''); setPromoteDraft('') }
+          else if (modal?.kind === 'promote') { setDraft(''); setPromoteDraft(sanitizeRepoName(modal.title)) }
+          else { setDraft(''); setPromoteDraft('') }
         }, [modal])
 
         const deleteAlertRef = React.useRef(new Set())
@@ -1182,8 +1236,8 @@
               !modalRemote && calendar.data?.config?.githubConfigured
                 ? h(TextButton, {
                   tone: 'primary',
-                  disabled: busy === `promote:${modal?.workspaceId}`,
-                  onClick: () => { void runPromote(modal.workspaceId, { create: true, origin: 'created' }) },
+                  disabled: busy === `promote:${modal?.workspaceId}` || promoteDraft.trim() === '',
+                  onClick: () => { void runPromote(modal.workspaceId, { create: true, origin: 'created', repoName: promoteDraft.trim() }) },
                 },
                   busy === `promote:${modal?.workspaceId}` ? h(Spinner, { size: 12 }) : null,
                   busy === `promote:${modal?.workspaceId}` ? t('modal.promoting') : t('modal.promoteCreate'))
@@ -1191,14 +1245,29 @@
               !modalRemote
                 ? h(TextButton, {
                   tone: calendar.data?.config?.githubConfigured ? 'default' : 'primary',
-                  disabled: busy === `promote:${modal?.workspaceId}`,
-                  onClick: () => { void runPromote(modal.workspaceId, { create: false, localOnly: true, origin: 'adopted' }) },
+                  disabled: busy === `promote:${modal?.workspaceId}` || promoteDraft.trim() === '',
+                  onClick: () => { void runPromote(modal.workspaceId, { create: false, localOnly: true, origin: 'adopted', repoName: promoteDraft.trim() }) },
                 },
                   busy === `promote:${modal?.workspaceId}` ? h(Spinner, { size: 12 }) : null,
                   busy === `promote:${modal?.workspaceId}` ? t('modal.promoting') : t('modal.promoteLocal'))
                 : null,
             ),
-          }, !modalRemote && !calendar.data?.config?.githubConfigured ? h('div', { className: 'wc-modal-note' }, t('modal.promoteNoToken')) : null),
+          }, h(React.Fragment, null,
+            !modalRemote
+              ? h('label', { className: 'wc-flow-field' },
+                h('span', null, t('modal.promoteRepoName')),
+                h('input', {
+                  className: 'wc-input',
+                  value: promoteDraft,
+                  placeholder: t('flow.repoNamePlaceholder'),
+                  'aria-label': t('modal.promoteRepoName'),
+                  onChange: event => setPromoteDraft(event.target.value),
+                }),
+                h('span', { className: 'wc-modal-note' }, t('modal.promoteRepoNameHint')),
+              )
+              : null,
+            !modalRemote && !calendar.data?.config?.githubConfigured ? h('div', { className: 'wc-modal-note' }, t('modal.promoteNoToken')) : null,
+          )),
           h(Modal, {
             open: modal?.kind === 'demote',
             title: t('modal.demoteWorkspace'),

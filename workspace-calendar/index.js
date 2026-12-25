@@ -156,12 +156,13 @@ function pathKey(directory) {
 
 /** Slug suitable for repository and directory names. */
 function slugify(input) {
-  const value = String(input ?? '')
-    .normalize('NFKD')
+  const value = Array.from(String(input ?? '')
+    .normalize('NFKC')
     .toLowerCase()
-    .replace(/[^\w.-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/[^\p{L}\p{N}._-]+/gu, '-')
+    .replace(/^-+|-+$/g, ''))
     .slice(0, 48)
+    .join('')
   return value || 'workspace'
 }
 
