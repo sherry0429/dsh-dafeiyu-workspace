@@ -97,6 +97,9 @@
         }, [sessionId])
         let task
         for (const workspace of snapshot.data?.workspaces ?? []) {
+          // Ordinary workspaces do not run the task-branch workflow; any task
+          // records left over from a previous cloud promotion are inactive.
+          if (workspace.managed !== true && workspace.taskBranches !== true) continue
           for (const item of workspace.tasks ?? []) {
             if (String(item.sessionId) === String(sessionId) || String(item.currentSessionId) === String(sessionId)) {
               task = item

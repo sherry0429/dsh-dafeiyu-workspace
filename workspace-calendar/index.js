@@ -493,6 +493,7 @@ function createRuntime(ctx, config) {
         requestResults: {},
         sessionCleanupQueue: [],
         todoSync: { repo: null, lastSyncAt: null, error: null, conflicts: [] },
+        migrations: {},
       })
       await fs.mkdir(path.dirname(stateFile), { recursive: true })
       try {
@@ -517,6 +518,7 @@ function createRuntime(ctx, config) {
         state.todoSync = { repo: null, lastSyncAt: null, error: null, conflicts: [] }
       }
       if (!Array.isArray(state.todoSync.conflicts)) state.todoSync.conflicts = []
+      if (!state.migrations || typeof state.migrations !== 'object') state.migrations = {}
       let recordsChanged = false
       for (const record of Object.values(state.workspaces)) {
         if (typeof record.workspaceKey !== 'string' || record.workspaceKey === '') {
@@ -594,6 +596,21 @@ function createRuntime(ctx, config) {
             recordsChanged = true
           }
         }
+      }
+      // Earlier versions left taskBranches enabled after demoting a cloud
+      // workspace, which made ordinary workspaces wait for cloud task
+      // initialization. Clear those stale leftovers once; explicit ordinary
+      // task-branch opt-ins (and TODO conversions) are kept.
+      if (state.migrations.demotedTaskBranches !== 1) {
+        for (const record of Object.values(state.workspaces)) {
+          const converted = record.conversion !== undefined && record.conversion !== null
+          if (record.managed !== true && record.taskBranches === true
+            && record.taskBranchesExplicit !== true && !converted) {
+            record.taskBranches = false
+          }
+        }
+        state.migrations.demotedTaskBranches = 1
+        recordsChanged = true
       }
       for (const todo of Object.values(state.todos)) {
         if (todo === null || typeof todo !== 'object') continue
@@ -1775,6 +1792,11 @@ function createRuntime(ctx, config) {
       const current = st.workspaces[id]
       if (current !== undefined) {
         current.managed = false
+        // A demoted workspace returns to ordinary workspace behavior: it no
+        // longer owns task branches/worktrees, so tasks must not wait for the
+        // cloud task-initialization flow. Preserve task branches only when the
+        // ordinary workspace enabled them explicitly before promotion.
+        current.taskBranches = current.taskBranchesExplicit === true
         current.autoReviewEnabled = false
         current.gitStatus = 'unmanaged'
         current.gitError = null
@@ -3950,6 +3972,7 @@ function createRuntime(ctx, config) {
     await withState(st => {
       const current = ensureWorkspaceRecord(st, workspace, false)
       current.taskBranches = true
+      current.taskBranchesExplicit = true
     })
     return { ok: true, workspaceId: String(workspaceId), taskBranches: true, initialized: !info.hasGit }
   }
@@ -5400,7 +5423,11 @@ function createRuntime(ctx, config) {
     await withState(st => {
       const record = ensureWorkspaceRecord(st, workspace, kind === 'managed')
       record.taskBranches = true
-      if (kind === 'managed') record.managed = true
+      if (kind === 'managed') {
+        record.managed = true
+      } else {
+        record.taskBranchesExplicit = true
+      }
       record.conversion = {
         ...(record.conversion ?? {}),
         todoId: id,
