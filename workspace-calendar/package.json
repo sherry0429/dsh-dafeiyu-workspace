@@ -22,6 +22,9 @@
     "cloud-workspace"
   ],
   "type": "module",
+  "scripts": {
+    "test": "node --test test/client.test.mjs test/host-config.test.mjs test/host-github.test.mjs test/host-task.test.mjs test/host-todo.test.mjs test/host-workspace.test.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
