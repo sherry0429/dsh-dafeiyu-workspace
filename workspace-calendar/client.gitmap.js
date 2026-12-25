@@ -272,9 +272,11 @@
             ? t('gitmap.background.prepare')
             : task.kind === 'task-delete'
               ? t('gitmap.background.taskDelete')
-              : task.kind === 'remote-cleanup'
-                ? t('gitmap.background.remoteCleanup')
-                : t('gitmap.background.sessionCleanup')
+              : task.kind === 'workspace-cleanup'
+                ? t('gitmap.background.workspaceCleanup')
+                : task.kind === 'remote-cleanup'
+                  ? t('gitmap.background.remoteCleanup')
+                  : t('gitmap.background.sessionCleanup')
 
         const backgroundStatus = task => t(`gitmap.background.${task.status}`)
 
@@ -307,10 +309,10 @@
               ),
               task.detail?.branch ? h('div', { className: 'wc-gitmap-sub-detail' }, t('gitmap.background.branch', { branch: task.detail.branch })) : null,
               task.detail?.sessionId ? h('div', { className: 'wc-gitmap-sub-detail' }, t('gitmap.background.session', { id: task.detail.sessionId })) : null,
-              task.kind === 'sync' ? h('div', { className: 'wc-progress' },
+              task.kind === 'sync' || task.kind === 'workspace-cleanup' ? h('div', { className: 'wc-progress' },
                 h('div', { className: 'wc-progress-fill', style: { width: `${percent}%` } }),
               ) : null,
-              task.kind === 'sync' ? h('div', { className: 'wc-modal-note' }, t('gitmap.background.progress', { done, total })) : null,
+              task.kind === 'sync' || task.kind === 'workspace-cleanup' ? h('div', { className: 'wc-modal-note' }, t('gitmap.background.progress', { done, total })) : null,
               task.nextRetryAt ? h('div', { className: 'wc-modal-note' }, t('gitmap.background.nextRetry', { time: formatDateTime(task.nextRetryAt) })) : null,
               task.error ? h('div', { className: 'wc-error' }, task.error) : null,
             ),

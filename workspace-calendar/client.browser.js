@@ -37,6 +37,15 @@
         return slug || 'workspace'
       }
 
+      /**
+       * Whether a workspace row is shown as archived: either the workspace
+       * itself is archived, or it is the archived-task group in the archived
+       * tab. Both hide the new-task "+" and keep only directory/cleanup actions.
+       */
+      function isArchivedWorkspaceView(workspaceArchived, taskMode) {
+        return workspaceArchived === true || taskMode === 'archived'
+      }
+
       /** Derive a sensible default repository name from a selected directory. */
       function repoNameFromPath(value) {
         const normalized = String(value ?? '').replace(/[\\/]+$/, '')
@@ -610,7 +619,7 @@
           let changed = false
           for (const item of calendar.data?.workspaces ?? []) {
             for (const task of item.background ?? []) {
-              if (task.kind !== 'task-delete') continue
+              if (task.kind !== 'task-delete' && task.kind !== 'workspace-cleanup') continue
               next.set(task.id, task)
               const previous = seen.get(task.id)
               const finished = task.status === 'done' || task.status === 'failed'
@@ -618,7 +627,16 @@
               if (finished && ((previous !== undefined && previous.status !== task.status) || (previous === undefined && startedByUs))) {
                 changed = true
                 deleteAlertRef.current.delete(task.id)
-                if (task.status === 'failed') {
+                if (task.kind === 'workspace-cleanup') {
+                  const summary = task.result?.summary ?? {}
+                  if (task.status === 'failed') {
+                    notify(t('toast.cleanupFailed', { message: task.error ?? t('common.unknown') }), 'error')
+                  } else if ((summary.failed ?? 0) > 0) {
+                    notify(t('toast.cleanupPartial', { n: summary.failed }), 'error')
+                  } else {
+                    notify(t('toast.cleanupDone', { n: summary.deleted ?? 0 }))
+                  }
+                } else if (task.status === 'failed') {
                   notify(t('toast.taskDeleteFailed', { message: task.error ?? t('common.unknown') }), 'error')
                 } else {
                   const pending = []
@@ -938,6 +956,10 @@
             return right.updatedMs - left.updatedMs
           })
           const archived = workspaceArchived
+          // The archived tab also lists unarchived workspaces that still own
+          // archived tasks. Treat those rows as archived too: no new-task "+"
+          // and only the directory/cleanup menu actions.
+          const archivedView = isArchivedWorkspaceView(workspaceArchived, taskMode)
           return h('div', { key: workspace.workspaceId, className: 'wc-workspace' },
             h('div', {
               className: `wc-workspace-row ${expandedHere ? 'wc-workspace-open' : ''} ${host?.managed === true ? 'wc-workspace-row-managed' : ''}`,
@@ -959,7 +981,7 @@
               archived ? h('span', { className: 'wc-badge wc-badge-archived' }, t('workspace.archived')) : null,
               host?.pathMissing ? h('span', { className: 'wc-badge wc-badge-error' }, t('workspace.missing')) : null,
               h('span', { className: 'wc-workspace-actions', onClick: event => { event.stopPropagation() } },
-                archived
+                archivedView
                   ? null
                   : h(IconButton, {
                     label: t('workspace.newTask'),
@@ -984,7 +1006,7 @@
               h('div', { className: 'wc-menu wc-menu-fixed', style: fixedMenuStyle(menu.rect), role: 'menu', onClick: event => event.stopPropagation() },
                 h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openDirectory(workspace.workspaceId) } },
                   h(FolderIcon, { size: 14 }), t('workspace.openDirectory')),
-                archived
+                archivedView
                   ? h('button', { type: 'button', className: 'wc-menu-item', onClick: () => { setMenu(null); openCleanupModal(workspace.workspaceId, workspace.title) } },
                     h(ArchiveIcon, { size: 14 }), t('browser.cleanupArchived'))
                   : h(React.Fragment, null,
@@ -1197,6 +1219,12 @@
             onClose: () => setModal(null),
             onDone: result => {
               setModal(null)
+              if (result?.background === true) {
+                if (typeof result.taskId === 'string') deleteAlertRef.current.add(result.taskId)
+                notify(t('toast.cleanupStarted'))
+                void refresh()
+                return
+              }
               const summary = result?.summary ?? {}
               if ((summary.failed ?? 0) > 0) notify(t('toast.cleanupPartial', { n: summary.failed }), 'error')
               else notify(t('toast.cleanupDone', { n: summary.deleted ?? 0 }))
@@ -1345,6 +1373,7 @@
         CloudDirectoryFlowInner,
         LinkRepoModal,
         fixedMenuStyle,
+        isArchivedWorkspaceView,
         WorkspaceBrowser,
         WorkspaceBrowserInner,
       }

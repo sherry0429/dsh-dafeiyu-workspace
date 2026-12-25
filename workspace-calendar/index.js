@@ -6229,12 +6229,8 @@ function createRuntime(ctx, config) {
     return { ok: true, sessionId: String(sessionId), taskId: id, background: true, queued: true, alreadyRunning: false }
   }
 
-  /** Clean every archived task of one workspace. */
-  async function cleanupWorkspace(workspaceId, options = {}) {
-    await ensureStateLoaded()
-    const workspace = ctx.workspaceRegistry.get(workspaceId)
-    if (workspace === undefined) throw cleanupError('unknown-workspace', `unknown workspace: ${workspaceId}`, 404)
-    const record = state.workspaces[String(workspace.id)]
+  /** Collect archived sessions/tasks that a workspace cleanup would remove. */
+  function archivedCleanupCandidates(workspace, record) {
     const taskCapable = taskEnabled(record)
     // Use the task records themselves, keyed by their current session id. The
     // registry's session id list can differ after an edit/clear, and two
@@ -6255,6 +6251,84 @@ function createRuntime(ctx, config) {
         seen.add(sessionId)
       }
     }
+    return { taskCapable, candidates }
+  }
+
+  /**
+   * Queue a workspace cleanup off the request path. The dialog receives a task
+   * id immediately; progress and completion show up in the background task
+   * list, just like a single task deletion.
+   */
+  async function startWorkspaceCleanup(workspaceId, options = {}) {
+    await ensureStateLoaded()
+    const workspace = ctx.workspaceRegistry.get(workspaceId)
+    if (workspace === undefined) throw cleanupError('unknown-workspace', `unknown workspace: ${workspaceId}`, 404)
+    const record = state.workspaces[String(workspace.id)]
+    const active = [...backgroundTasks.values()].find(task => task.kind === 'workspace-cleanup'
+      && String(task.workspaceId) === String(workspace.id)
+      && (task.status === 'queued' || task.status === 'running'))
+    if (active !== undefined) {
+      return { ok: true, workspaceId: String(workspace.id), taskId: active.id, background: true, queued: true, alreadyRunning: true }
+    }
+    const { candidates } = archivedCleanupCandidates(workspace, record)
+    const now = new Date().toISOString()
+    const id = `workspace-cleanup:${workspace.id}:${randomUUID()}`
+    const background = {
+      id,
+      kind: 'workspace-cleanup',
+      workspaceId: String(workspace.id),
+      title: workspace.title,
+      status: 'queued',
+      progress: { done: 0, total: candidates.length },
+      startedAt: null,
+      updatedAt: now,
+      finishedAt: null,
+      cancelRequested: false,
+      cancelable: false,
+      error: null,
+      detail: {},
+      result: null,
+    }
+    backgroundTasks.set(id, background)
+    void runWorkspaceCleanupTask(workspace, options, background)
+    return { ok: true, workspaceId: String(workspace.id), taskId: id, background: true, queued: true, alreadyRunning: false }
+  }
+
+  /** Run a queued workspace cleanup off the request path. */
+  async function runWorkspaceCleanupTask(workspace, options, task) {
+    const now = () => new Date().toISOString()
+    task.status = 'running'
+    task.startedAt = now()
+    task.updatedAt = task.startedAt
+    try {
+      const result = await cleanupWorkspace(workspace.id, {
+        force: options.force === true,
+        onProgress: progress => {
+          task.progress = { done: progress.done, total: progress.total }
+          task.updatedAt = now()
+        },
+      })
+      task.result = result
+      task.status = 'done'
+      task.error = null
+    } catch (error) {
+      task.status = 'failed'
+      task.error = String(error?.message ?? error)
+    } finally {
+      task.finishedAt = now()
+      task.updatedAt = task.finishedAt
+      task.cancelable = false
+      pruneBackgroundTasks()
+    }
+  }
+
+  /** Clean every archived task of one workspace. */
+  async function cleanupWorkspace(workspaceId, options = {}) {
+    await ensureStateLoaded()
+    const workspace = ctx.workspaceRegistry.get(workspaceId)
+    if (workspace === undefined) throw cleanupError('unknown-workspace', `unknown workspace: ${workspaceId}`, 404)
+    const record = state.workspaces[String(workspace.id)]
+    const { taskCapable, candidates } = archivedCleanupCandidates(workspace, record)
     const tasks = []
     let deletable = 0
     let blocked = 0
@@ -6314,6 +6388,11 @@ function createRuntime(ctx, config) {
       }
     }
     const remoteBranches = taskCapable ? await remoteBranchNamesAt(workspace.path) : null
+    const reportProgress = (done, total) => {
+      if (typeof options.onProgress === 'function') options.onProgress({ done, total })
+    }
+    reportProgress(0, candidates.length)
+    let processed = 0
     for (const candidate of candidates) {
       const task = candidate.task
       try {
@@ -6345,6 +6424,8 @@ function createRuntime(ctx, config) {
           code: error?.code ?? null,
         })
       }
+      processed += 1
+      reportProgress(processed, candidates.length)
     }
     const deleted = tasks.filter(item => item.status === 'deleted').length
     const failed = tasks.filter(item => item.status === 'failed').length
@@ -7250,8 +7331,10 @@ function createRuntime(ctx, config) {
           if (workspaceId === null || workspaceId === '') throw new Error('workspaceId is required')
           const scope = query.get('scope') ?? 'archived'
           if (scope !== 'archived') throw new Error(`unsupported cleanup scope: ${scope}`)
-          return json(await cleanupWorkspace(workspaceId, {
-            dryRun: query.get('dryRun') === '1',
+          if (query.get('dryRun') === '1') {
+            return json(await cleanupWorkspace(workspaceId, { dryRun: true }))
+          }
+          return json(await startWorkspaceCleanup(workspaceId, {
             force: query.get('force') === '1',
           }))
         }

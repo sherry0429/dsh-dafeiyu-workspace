@@ -391,12 +391,15 @@ test('cleanup removes all archived tasks of a workspace with preview and force',
   assert.equal(preview.summary.deletable, 2)
   assert.equal(preview.summary.blocked, 0)
 
-  const cleaned = expectOk(await h.invoke('cleanup', { query: { workspaceId: 'task-ws', force: '1' } }))
-  assert.equal(cleaned.dryRun, false)
-  assert.equal(cleaned.summary.total, 2)
-  assert.equal(cleaned.summary.deleted, 2)
-  assert.equal(cleaned.summary.failed, 0)
-  const after = await h.readState()
+  const started = expectOk(await h.invoke('cleanup', { query: { workspaceId: 'task-ws', force: '1' } }))
+  assert.equal(started.background, true)
+  assert.equal(started.queued, true)
+  assert.ok(started.taskId.startsWith('workspace-cleanup:'))
+  const after = await waitFor(async () => {
+    const current = await h.readState()
+    const tasks = current.workspaces['task-ws'].tasks
+    return [SESSION_ID, secondSession].every(sessionId => tasks[sessionId]?.deletedAt) ? current : undefined
+  }, { timeout: 15_000 })
   for (const sessionId of [SESSION_ID, secondSession]) {
     assert.ok(after.workspaces['task-ws'].tasks[sessionId].deletedAt)
   }
