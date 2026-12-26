@@ -1,11 +1,11 @@
-# 测试报告：云·大肥鱼工作区（dsh-dafeiyu-workspace）2.3.1
+# 测试报告：云·大肥鱼工作区（dsh-dafeiyu-workspace）2.3.2
 
 ## 1. 概述
 
 本次为 `workspace-calendar/` 插件编写并执行了自动化测试，覆盖插件的宿主端（HTTP API、状态持久化、Git 仓库/分支/worktree 管理、GitHub/GitLab 集成、大肥鱼日历 TODO）与客户端（模块加载、状态存储、请求封装、插槽注册、8 种语言词典、样式与清单）。
 
 - 测试日期：2026-12-25
-- 测试对象：`workspace-calendar`（npm 包 `dsh-dafeiyu-workspace`，版本 `2.3.1`）
+- 测试对象：`workspace-calendar`（npm 包 `dsh-dafeiyu-workspace`，版本 `2.3.2`）
 - 测试方式：自动化测试（Node.js 内置测试运行器），离线、可重复执行
 - 测试命令：在 `workspace-calendar/` 下执行 `npm test`
 - 输出结果：**70 个测试用例，70 通过，0 失败，0 跳过**（总耗时约 208.9 秒）
