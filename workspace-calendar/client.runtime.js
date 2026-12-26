@@ -22,6 +22,19 @@
       const GITMAP_PANEL_ID = 'workspace-gitmap'
       const API = '/api/workspace-calendar'
       const STAR_URL = 'https://github.com/sherry0429/dsh-dafeiyu-workspace'
+
+      /** Whether a task is the workspace's default main-branch task. */
+      function isMainTask(taskOrTitle, title) {
+        if (typeof taskOrTitle === 'object' && taskOrTitle !== null && taskOrTitle.mainTask === true) return true
+        const text = title ?? (typeof taskOrTitle === 'string' ? taskOrTitle : taskOrTitle?.title)
+        return /^M\s+/.test(String(text ?? ''))
+      }
+
+      /** Remove the storage-only "M " prefix from a main task's display title. */
+      function mainTaskDisplayTitle(title) {
+        return String(title ?? '').replace(/^M\s+/, '')
+      }
+
       reportClientDiagnostic('factory-start')
 
       /* ------------------------------------------------------------------ */
@@ -758,6 +771,8 @@
         formatDate,
         daysInMonth,
         sameDay,
+        isMainTask,
+        mainTaskDisplayTitle,
         iconBase,
         CalendarIcon,
         FolderIcon,

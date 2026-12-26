@@ -6674,7 +6674,7 @@ function createRuntime(ctx, config) {
       const taskCapable = taskEnabled(record)
       const gitInfo = await workspaceGitInfo(workspace.path)
       const branches = taskCapable && existsSync(workspace.path) ? await listBranches(workspace.path) : []
-      const tasks = workspace.sessionIds.map(sessionId => {
+      const taskItems = workspace.sessionIds.map(sessionId => {
         const sid = String(sessionId)
         const header = headers.get(sid)
         const task = taskCapable ? record?.tasks?.[sid] : undefined
@@ -6702,7 +6702,12 @@ function createRuntime(ctx, config) {
           prepare: task?.prepare ?? null,
           error: task?.error ?? null,
         }
-      }).filter(Boolean).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))
+      }).filter(Boolean)
+      taskItems.sort((left, right) => {
+        if (left.mainTask !== right.mainTask) return left.mainTask ? -1 : 1
+        return String(right.createdAt).localeCompare(String(left.createdAt))
+      })
+      const tasks = taskItems
       const taskRecords = Object.values(record?.tasks ?? {})
       const cleanup = {
         pendingRemote: taskRecords.filter(task => task.cleanup?.remotePending).length,
